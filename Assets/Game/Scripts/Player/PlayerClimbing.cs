@@ -36,7 +36,7 @@ public class PlayerClimbing : MonoBehaviour
     public float bottomExitYThreshold = 0.15f;
 
     [Tooltip("How long the bottom step-off takes (move to Bottom Stand / offset + sprite turn).")]
-    public float bottomDismountDuration = 0.00001f;
+    public float bottomDismountDuration = 0.05f;
 
     [Header("Jump Off")]
     [Tooltip("Optional InputAction to drop off the ladder. If empty, falls back to default Interact bindings (Space / X / A).")]
@@ -613,7 +613,7 @@ public class PlayerClimbing : MonoBehaviour
             motor.LockFacing(arc[0]);
         }
 
-        float duration = Mathf.Max(0.02f, bottomDismountDuration);
+        float duration = Mathf.Max(0.005f, bottomDismountDuration);
         float t = 0f;
         while (t < duration)
         {
@@ -693,35 +693,32 @@ public class PlayerClimbing : MonoBehaviour
     }
 
     /// <summary>
-    /// 8-dir turn from climb facing to the opposite step-off facing.
-    /// NW → W → SW → S → SE (west side). NE → E → SE → S → SW (east side).
+    /// Short, stylized turn for the bottom dismount. We skip the extra octants
+    /// so the sprite reads a quick step-off instead of a full 180 sweep.
     /// </summary>
     static Vector2[] BuildFacingArc(Vector2 from, Vector2 to)
     {
         int start = FaceOctantIndex(from);
         int end = FaceOctantIndex(to);
-        // Prefer swinging through the climb's lateral side (NW through west).
-        int step = from.x < -0.01f ? -1 : 1;
 
-        int count = 1;
-        int i = start;
-        while (i != end)
+        switch (start)
         {
-            i = (i + step + 8) % 8;
-            count++;
-            if (count > 8)
-                break;
+            case 7: return BuildFacingArc(7, 5, 3); // NW -> SW -> SE
+            case 1: return BuildFacingArc(1, 3, 5); // NE -> SE -> SW
+            case 0: return BuildFacingArc(0, 6, 4); // N  -> W  -> S
         }
 
-        var arc = new Vector2[count];
-        i = start;
-        for (int n = 0; n < count; n++)
-        {
-            arc[n] = OctantFacing(i);
-            if (n < count - 1)
-                i = (i + step + 8) % 8;
-        }
+        return BuildFacingArc(start, end);
+    }
 
+    static Vector2[] BuildFacingArc(params int[] octants)
+    {
+        if (octants == null || octants.Length == 0)
+            return new[] { Vector2.down };
+
+        var arc = new Vector2[octants.Length];
+        for (int n = 0; n < octants.Length; n++)
+            arc[n] = OctantFacing(octants[n]);
         return arc;
     }
 
