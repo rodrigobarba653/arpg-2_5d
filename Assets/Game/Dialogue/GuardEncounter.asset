@@ -52,7 +52,7 @@ MonoBehaviour:
           text: 
         portraitMode: 0
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 0}
         portraitVariants: []
         nextNodeId: line_2
         chatboxAim: 0
@@ -76,10 +76,14 @@ MonoBehaviour:
           text: Suck my balls, dude!
         - characterId: ax
           text: Eat shit, bro!
-        portraitMode: 0
+        portraitMode: 1
         portraitExpression: Neutral
         portraitSprite: {fileID: 0}
-        portraitVariants: []
+        portraitVariants:
+        - characterId: jyn
+          sprite: {fileID: 21300000, guid: 068f8cff7996b47edbe41f71c1a46637, type: 3}
+        - characterId: ax
+          sprite: {fileID: 21300000, guid: 19b17e2411c6c4722be84ee1bdb69fce, type: 3}
         nextNodeId: line_3
         chatboxAim: 1
         typewriterCharsPerSecond: 0
