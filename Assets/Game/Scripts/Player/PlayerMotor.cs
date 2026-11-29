@@ -40,6 +40,13 @@ public class PlayerMotor : MonoBehaviour
     public float wallPushForce = 4f;
     public float slopeCheckDistance = 0.6f;
 
+    [Tooltip("Minimum into-ground / downward stick speed while grounded on a slope.")]
+    public float groundStickMin = 2f;
+
+    [Tooltip("How hard to stick relative to speed × tan(slope). 1 = geometric follow; >1 keeps contact at high walk speeds.")]
+    [Range(1f, 3f)]
+    public float groundStickMargin = 1.35f;
+
     bool onSteepSlope;
     bool slopeSupported;
     Vector3 slopeNormal;
@@ -280,7 +287,7 @@ public class PlayerMotor : MonoBehaviour
         float vyBeforeGravity = verticalVelocity.y;
         bool groundedBeforeMove = traceMove && controller.isGrounded;
 
-        CheckSlope();
+        CheckSlope(speed);
 
         // A slope/flat seam often drops CharacterController.isGrounded for several
         // frames while the feet are still on walkable ground. Keep the stick so
@@ -288,13 +295,16 @@ public class PlayerMotor : MonoBehaviour
         bool stickToGround = controller.isGrounded
             || (slopeSupported && verticalVelocity.y <= 0.5f);
 
+        float groundAngle = Vector3.Angle(groundNormal, Vector3.up);
+        float groundStick = ResolveGroundStick(speed, groundAngle);
+
         if (disableCustomSlopeMovement)
         {
             if (controller.isGrounded && verticalVelocity.y < 0f)
-                verticalVelocity.y = -2f;
+                verticalVelocity.y = -groundStickMin;
         }
         else if (stickToGround && !onSteepSlope && verticalVelocity.y < 0f)
-            verticalVelocity.y = -2f;
+            verticalVelocity.y = -groundStick;
 
         verticalVelocity.y += gravity * Time.deltaTime;
 
@@ -306,7 +316,6 @@ public class PlayerMotor : MonoBehaviour
         }
         else
         {
-            float groundAngle = Vector3.Angle(groundNormal, Vector3.up);
             // A jump while holding downhill still has the controller grounded for a
             // frame, and this projection was throwing away the upward velocity.
             if (stickToGround && !onSteepSlope && groundAngle > 3f
@@ -319,8 +328,9 @@ public class PlayerMotor : MonoBehaviour
                 // Preserve movement speed along the slope.
                 slopedMove = slopedMove.normalized * finalMove.magnitude;
 
-                // Preserve ground contact.
-                slopedMove -= groundNormal * 1f;
+                // Stick scales with walk speed × slope steepness so fast movement
+                // still hugs declines instead of launching off.
+                slopedMove -= groundNormal * groundStick;
 
                 finalMove = slopedMove;
             }
@@ -359,6 +369,17 @@ public class PlayerMotor : MonoBehaviour
 
         Vector3 positionBeforeMove = traceMove ? transform.position : default;
         CollisionFlags moveFlags = controller.Move(finalMove * Time.deltaTime);
+
+        // High walk speeds can still clear the capsule past the floor for a frame
+        // even after projection. Pull back down by the same velocity-relative amount.
+        if (!disableCustomSlopeMovement
+            && stickToGround
+            && !onSteepSlope
+            && verticalVelocity.y <= 0.5f)
+        {
+            TrySnapToGround(speed, groundAngle);
+        }
+
         if (traceMove)
             diagnostics.RecordMotor(BuildMoveObservation(positionBeforeMove, finalMove, vyBeforeGravity, groundedBeforeMove, moveFlags));
     }
@@ -860,7 +881,50 @@ public class PlayerMotor : MonoBehaviour
     {
         return rawInput;
     }
-    void CheckSlope()
+    float ResolveGroundStick(float planarSpeed, float groundAngleDeg)
+    {
+        float angleRad = Mathf.Clamp(groundAngleDeg, 0f, 89f) * Mathf.Deg2Rad;
+        float needed = Mathf.Abs(planarSpeed) * Mathf.Tan(angleRad) * groundStickMargin;
+        return Mathf.Max(groundStickMin, needed);
+    }
+
+    void TrySnapToGround(float planarSpeed, float groundAngleDeg)
+    {
+        if (!controller)
+            return;
+
+        float maxDrop = ResolveGroundStick(planarSpeed, groundAngleDeg) * Time.deltaTime;
+        maxDrop = Mathf.Max(maxDrop, controller.skinWidth + 0.02f);
+        if (maxDrop <= 0.0001f)
+            return;
+
+        float radius = Mathf.Clamp(controller.radius * 0.4f, 0.05f, 0.1f);
+        Vector3 origin = transform.position
+                       + controller.center
+                       + Vector3.up * 0.05f;
+
+        if (!Physics.SphereCast(
+                origin,
+                radius,
+                Vector3.down,
+                out RaycastHit hit,
+                maxDrop + 0.05f,
+                ~0,
+                QueryTriggerInteraction.Ignore))
+            return;
+
+        float gap = hit.distance - 0.05f;
+        if (gap <= 0.001f || gap > maxDrop)
+            return;
+
+        float hitAngle = Vector3.Angle(hit.normal, Vector3.up);
+        if (hitAngle > controller.slopeLimit + 0.5f)
+            return;
+
+        controller.Move(Vector3.down * gap);
+    }
+
+    void CheckSlope(float planarSpeed = 0f)
     {
         onSteepSlope = false;
         slopeSupported = false;
@@ -895,13 +959,18 @@ public class PlayerMotor : MonoBehaviour
             groundNormal = hit.normal;
             float slopeAngle = Vector3.Angle(hit.normal, Vector3.up);
             float feetReach = 0.1f + controller.height * 0.5f - radius;
+            // Fast walks clear more floor per frame; keep support a bit longer.
+            float supportSlack = 0.15f
+                + Mathf.Abs(planarSpeed) * Time.deltaTime
+                  * Mathf.Tan(Mathf.Clamp(slopeAngle, 0f, 89f) * Mathf.Deg2Rad)
+                  * groundStickMargin;
 
             if (slopeAngle > controller.slopeLimit)
             {
                 onSteepSlope = true;
                 slopeNormal = hit.normal;
             }
-            else if (hit.distance <= feetReach + 0.15f)
+            else if (hit.distance <= feetReach + supportSlack)
                 slopeSupported = true;
 
             if (traceSlope)
