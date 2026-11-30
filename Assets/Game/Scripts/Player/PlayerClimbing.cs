@@ -31,6 +31,10 @@ public class PlayerClimbing : MonoBehaviour
     [Tooltip("Y threshold relative to ladder topPoint at which the player is auto-ejected to the floor above.")]
     public float topExitYThreshold = 0.15f;
 
+    [Tooltip("Max planar distance from the ladder top/platform to allow climb-down. " +
+             "Also clears a stale TopMount if the player has walked away without an OnTriggerExit.")]
+    public float topMountMaxDistance = 1.35f;
+
     [Header("Bottom Exit")]
     [Tooltip("If the player descends below this offset from the bottomPoint AND is grounded, they leave the ladder cleanly.")]
     public float bottomExitYThreshold = 0.15f;
@@ -166,6 +170,12 @@ public class PlayerClimbing : MonoBehaviour
         if (topMountSettleTimer > 0f)
             topMountSettleTimer -= Time.deltaTime;
 
+        // TopMount can stick after a top dismount if OnTriggerExit never fires
+        // (teleport place, disabled colliders, etc.). Drop it once we walk away.
+        if (!isClimbing && !playingClimbEnd && topMountLadder != null
+            && !IsNearTopMount(topMountLadder))
+            ClearTopMountState();
+
         if (playingClimbEnd)
             return;
 
@@ -299,7 +309,15 @@ public class PlayerClimbing : MonoBehaviour
     {
         if (topMountLadder == null) return;
         if (playingClimbEnd) return;
+        if (dismountIdleTimer > 0f) return;
+        if (ignoreLadder) return;
         if (motor == null) return;
+
+        if (!IsNearTopMount(topMountLadder))
+        {
+            ClearTopMountState();
+            return;
+        }
 
         // Finishing a climb leaves the player inside this trigger. That stay
         // does not reverse. Pushing down, or leaving and stepping back on, does.
@@ -312,6 +330,42 @@ public class PlayerClimbing : MonoBehaviour
         if (climbEndRoutine != null)
             StopCoroutine(climbEndRoutine);
         climbEndRoutine = StartCoroutine(PlayClimbEnd(topMountLadder, true));
+    }
+
+    bool IsNearTopMount(Ladder ladder)
+    {
+        if (ladder == null)
+            return false;
+
+        float maxDist = Mathf.Max(0.35f, topMountMaxDistance);
+        float maxDistSq = maxDist * maxDist;
+
+        if (PlanarDistanceSq(ladder.GetTopDismount()) <= maxDistSq)
+            return true;
+
+        if (ladder.platformPoint != null
+            && PlanarDistanceSq(ladder.platformPoint.position) <= maxDistSq)
+            return true;
+
+        if (ladder.topPoint != null
+            && PlanarDistanceSq(ladder.topPoint.position) <= maxDistSq)
+            return true;
+
+        return false;
+    }
+
+    float PlanarDistanceSq(Vector3 worldPoint)
+    {
+        Vector3 delta = transform.position - worldPoint;
+        delta.y = 0f;
+        return delta.sqrMagnitude;
+    }
+
+    void ClearTopMountState()
+    {
+        topMountLadder = null;
+        topMountReady = false;
+        topMountFromLanding = false;
     }
 
     bool WasClimbDownPressed()
