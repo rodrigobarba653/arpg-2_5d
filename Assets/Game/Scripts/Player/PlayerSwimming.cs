@@ -48,6 +48,7 @@ public class PlayerSwimming : MonoBehaviour
     public float dipOvershoot = 0.05f;
 
     Transform sprite;
+    Transform feetBody;
     BillboardToCamera billboard;
     Vector3 spriteRest;
     bool spriteRestCached;
@@ -85,6 +86,18 @@ public class PlayerSwimming : MonoBehaviour
             sprite = animator.transform;
         if (sprite != null)
             billboard = sprite.GetComponent<BillboardToCamera>();
+
+        CacheFeetBody();
+    }
+
+    void CacheFeetBody()
+    {
+        feetBody = null;
+        // Runtime bootstrap puts FeetBody under SpriteBody (usually the animator).
+        Transform root = sprite != null ? sprite : transform;
+        feetBody = root.Find("FeetBody");
+        if (feetBody == null)
+            feetBody = transform.Find("FeetBody");
     }
 
     void CacheAnimatorParameter()
@@ -158,6 +171,9 @@ public class PlayerSwimming : MonoBehaviour
             animator.Update(0f);
         }
 
+        // Feet overlay fights Swim / SwimIdle — hide while in water.
+        SetFeetBodyVisible(false);
+
         // 🔥 7. fix transición
         StartCoroutine(ForceSwimTransition());
     }
@@ -185,15 +201,29 @@ public class PlayerSwimming : MonoBehaviour
             animator.Update(0f);
         }
 
+        SetFeetBodyVisible(true);
+
         // 🔺 fix transición
         StartCoroutine(ForceExitTransition());
         RestoreSprite();
+    }
+
+    void SetFeetBodyVisible(bool visible)
+    {
+        if (feetBody == null)
+            CacheFeetBody();
+        if (feetBody == null)
+            return;
+        if (feetBody.gameObject.activeSelf != visible)
+            feetBody.gameObject.SetActive(visible);
     }
 
     IEnumerator ForceSwimTransition()
     {
         motor.LockMovement(true);
         yield return null;
+        // FeetBody may bootstrap on the first frame — hide again if it appeared.
+        SetFeetBodyVisible(false);
         motor.LockMovement(false);
     }
 

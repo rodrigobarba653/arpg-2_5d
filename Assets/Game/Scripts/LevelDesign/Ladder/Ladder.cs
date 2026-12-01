@@ -31,16 +31,17 @@ public enum ClimbFacingDir
 public class Ladder : MonoBehaviour
 {
     [Header("Points")]
-    [Tooltip("World position where the ladder ends at the top. When the player " +
-             "reaches this Y, they exit forward onto the floor above.")]
+    [Tooltip("Top of the RUNG COLUMN only. Used to mount from the ledge onto the " +
+             "ladder and as the climb ceiling. Keep this below the platform floor. " +
+             "Top dismount stand position is Platform Point — not this.")]
     public Transform topPoint;
 
     [Tooltip("Optional bottom point. When the player descends past this Y AND is " +
              "grounded, they exit cleanly.")]
     public Transform bottomPoint;
 
-    [Tooltip("Where the player stands on the platform after climbing off. Move this " +
-             "with the ledge if the ladder gets longer. The climb-off animation walks here.")]
+    [Tooltip("Where the player STANDS after climbing off at the top. Separate from " +
+             "Top Point on purpose: Top Point = rungs, Platform Point = ledge exit.")]
     public Transform platformPoint;
 
     [Tooltip("Where the player stands after climbing all the way down. Used when Place At Bottom Stand is on.")]
@@ -131,6 +132,38 @@ public class Ladder : MonoBehaviour
         return d.normalized;
     }
 
+    /// <summary>World Y of the rung column top (Top Point).</summary>
+    public float GetRungTopY()
+    {
+        if (topPoint != null)
+            return topPoint.position.y;
+        if (platformPoint != null)
+            return platformPoint.position.y;
+        return transform.position.y;
+    }
+
+    /// <summary>
+    /// Y where climbing UP leaves the rung column and plays the top dismount
+    /// toward Platform Point. Still measured from Top Point — Platform Point is
+    /// the stand target, not the climb trigger (it usually sits above the floor).
+    /// </summary>
+    public float GetTopExitTriggerY(float threshold)
+    {
+        return GetRungTopY() - Mathf.Max(0f, threshold);
+    }
+
+    /// <summary>True when feet are on/above the ledge stand (Platform Point).</summary>
+    public bool IsOnPlatformLedge(Vector3 feet, float slack = 0.35f)
+    {
+        if (platformPoint != null)
+            return feet.y >= platformPoint.position.y - slack;
+        return feet.y >= GetTopExitTriggerY(0.15f);
+    }
+
+    /// <summary>
+    /// Stand position after a top dismount. Always prefers Platform Point.
+    /// Top Point is only used as the swing anchor for facing offset.
+    /// </summary>
     public Vector3 GetTopDismount()
     {
         Vector3 point;
@@ -242,13 +275,12 @@ public class Ladder : MonoBehaviour
 
     void OnDrawGizmosSelected()
     {
+        // Green = rung column top (mount / climb ceiling).
+        // Magenta = platform stand after top dismount.
         if (topPoint != null)
         {
             Gizmos.color = Color.green;
             Gizmos.DrawWireSphere(topPoint.position, 0.15f);
-
-            Gizmos.color = Color.cyan;
-            Gizmos.DrawLine(topPoint.position, GetTopDismount());
         }
 
         if (bottomPoint != null)
@@ -262,7 +294,10 @@ public class Ladder : MonoBehaviour
             Gizmos.color = Color.magenta;
             Gizmos.DrawWireSphere(GetTopDismount(), 0.15f);
             if (topPoint != null)
+            {
+                Gizmos.color = Color.cyan;
                 Gizmos.DrawLine(topPoint.position, GetTopDismount());
+            }
         }
 
         if (bottomStand != null)

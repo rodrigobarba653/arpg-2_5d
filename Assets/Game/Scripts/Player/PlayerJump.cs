@@ -165,8 +165,9 @@ public class PlayerJump : MonoBehaviour
         if (traceGround)
             jumpProbeHit = false;
 
-        // While climbing we own vertical motion — don't treat CC contacts as ground.
-        if (climbing != null && climbing.IsClimbing())
+        // While on the rungs we own vertical motion — don't treat CC contacts as ground.
+        // Bottom step-off is Idle on the floor, so it must still count as grounded.
+        if (climbing != null && climbing.IsOnLadderRungs())
         {
             isGrounded = false;
             return;
