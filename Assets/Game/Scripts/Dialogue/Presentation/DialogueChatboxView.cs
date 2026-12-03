@@ -25,10 +25,10 @@ public class DialogueChatboxView : MonoBehaviour
     public float textLeftWithoutPortrait = 28f;
 
     [Tooltip("Minimum bubble width (ref / sizeDelta units).")]
-    public float minWidth = 760f;
+    public float minWidth = 760f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Maximum bubble width (ref / sizeDelta units).")]
-    public float maxWidth = 1100f;
+    public float maxWidth = 1100f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Minimum body height counts as this many text lines (does not force wrapping).")]
     [Min(1f)]
@@ -167,12 +167,12 @@ public class DialogueChatboxView : MonoBehaviour
         {
             var portraitRect = portraitRoot.transform as RectTransform;
             if (portraitRect != null)
-                height = Mathf.Max(height, portraitRect.sizeDelta.y + 48f);
+                height = Mathf.Max(height, portraitRect.sizeDelta.y + DialogueBubbleKitBuilder.Scaled(48f));
         }
 
         // Room for 9-slice chrome + speaker + min body lines.
-        const float minSliceHeight = 260f;
-        const float maxHeight = 780f;
+        float minSliceHeight = DialogueBubbleKitBuilder.Scaled(260f);
+        float maxHeight = DialogueBubbleKitBuilder.Scaled(780f);
         float minHeight = Mathf.Max(minSliceHeight, top + minBodyH + bottom + slack);
         bool capped = height > maxHeight;
         height = Mathf.Clamp(height, minHeight, maxHeight);

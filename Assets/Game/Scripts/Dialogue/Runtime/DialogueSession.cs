@@ -988,8 +988,8 @@ public class DialogueSession
         float heightRef = service.LayoutSettings != null ? service.LayoutSettings.interactiveHeightRef : 220f;
         if (screenPinned)
         {
-            widthRef = Mathf.Max(widthRef, 1100f);
-            heightRef = Mathf.Max(heightRef, 320f);
+            widthRef = Mathf.Max(widthRef, DialogueBubbleKitBuilder.Scaled(1100f));
+            heightRef = Mathf.Max(heightRef, DialogueBubbleKitBuilder.Scaled(320f));
         }
         view.rectTransform.sizeDelta = new Vector2(widthRef, heightRef);
 
@@ -1001,9 +1001,11 @@ public class DialogueSession
 
     Vector2 GetScreenBannerSizeHint(DialogueLayoutSolver layout)
     {
-        float widthRef = 1100f;
-        float heightRef = service.LayoutSettings != null ? service.LayoutSettings.interactiveHeightRef : 320f;
-        heightRef = Mathf.Max(heightRef, 320f);
+        float widthRef = DialogueBubbleKitBuilder.Scaled(1100f);
+        float heightRef = service.LayoutSettings != null
+            ? service.LayoutSettings.interactiveHeightRef
+            : DialogueBubbleKitBuilder.Scaled(320f);
+        heightRef = Mathf.Max(heightRef, DialogueBubbleKitBuilder.Scaled(320f));
         return new Vector2(layout.RefToScreen(widthRef), layout.RefToScreen(heightRef));
     }
 

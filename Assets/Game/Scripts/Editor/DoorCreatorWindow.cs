@@ -353,7 +353,7 @@ public class DoorCreatorWindow : EditorWindow
         trig.isTrigger = true;
         trig.radius = triggerRadius;
 
-        // Key doors need the prompt for "press E to open"
+        // Key doors need the prompt for "press Interact to open"
         if (door.GetComponent<InteractivePromptTrigger>() == null)
             Undo.AddComponent<InteractivePromptTrigger>(door.gameObject);
     }

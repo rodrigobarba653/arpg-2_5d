@@ -43,7 +43,7 @@ MonoBehaviour:
         nodeId: line_1
         speakerKind: 2
         speakerId: soldier_melee_cc9672c5
-        speakerDisplayName: Caiaphas
+        speakerDisplayName: Commander Caiaphas
         text: They must have closed when your hideout was compromised
         textVariants:
         - characterId: jyn
@@ -89,7 +89,7 @@ MonoBehaviour:
         nodeId: line_3
         speakerKind: 2
         speakerId: soldier_melee_cc9672c5
-        speakerDisplayName: Caiaphas
+        speakerDisplayName: Commander Caiaphas
         text: Look around and see if you can find a way to open it
         textVariants: []
         portraitMode: 1

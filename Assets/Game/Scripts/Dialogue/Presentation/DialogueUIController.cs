@@ -154,9 +154,10 @@ public class DialogueUIController : MonoBehaviour
         if (kit != null && kit.dialogueFrame != null)
         {
             // UI Kit v2 chrome — progression / layout solver unchanged.
-            Vector2 size = small
-                ? new Vector2(520f, 220f)
-                : (screenBanner ? new Vector2(1100f, 320f) : new Vector2(760f, 280f));
+            Vector2 size = DialogueBubbleKitBuilder.Scaled(
+                small
+                    ? new Vector2(520f, 220f)
+                    : (screenBanner ? new Vector2(1100f, 320f) : new Vector2(760f, 280f)));
             var kitView = DialogueBubbleKitBuilder.Build(
                 parent,
                 name,
@@ -171,8 +172,8 @@ public class DialogueUIController : MonoBehaviour
                 withTail: withTail);
             if (!small)
             {
-                kitView.minWidth = screenBanner ? 900f : 760f;
-                kitView.maxWidth = screenBanner ? 1400f : 1100f;
+                kitView.minWidth = DialogueBubbleKitBuilder.Scaled(screenBanner ? 900f : 760f);
+                kitView.maxWidth = DialogueBubbleKitBuilder.Scaled(screenBanner ? 1400f : 1100f);
                 kitView.minBodyLineCount = 3f;
             }
 
@@ -190,7 +191,8 @@ public class DialogueUIController : MonoBehaviour
         var go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(parent, false);
         var rt = go.GetComponent<RectTransform>();
-        rt.sizeDelta = small ? new Vector2(540f, 210f) : new Vector2(760f, 340f);
+        rt.sizeDelta = DialogueBubbleKitBuilder.Scaled(
+            small ? new Vector2(540f, 210f) : new Vector2(760f, 340f));
 
         var bg = go.AddComponent<Image>();
         bg.color = small
@@ -209,21 +211,26 @@ public class DialogueUIController : MonoBehaviour
             prt.anchorMin = new Vector2(0f, 0.5f);
             prt.anchorMax = new Vector2(0f, 0.5f);
             prt.pivot = new Vector2(0f, 0.5f);
-            prt.anchoredPosition = new Vector2(20f, 0f);
-            prt.sizeDelta = new Vector2(280f, 280f);
+            prt.anchoredPosition = DialogueBubbleKitBuilder.Scaled(new Vector2(20f, 0f));
+            prt.sizeDelta = DialogueBubbleKitBuilder.Scaled(new Vector2(280f, 280f));
             portraitImage = portraitRoot.GetComponent<Image>();
             portraitImage.preserveAspect = true;
             portraitImage.color = Color.white;
             portraitRoot.SetActive(false);
         }
 
-        float textLeftNoPortrait = small ? 20f : 28f;
-        float textLeftWithPortrait = small ? 20f : 320f;
-        float headerHeight = small ? 48f : 56f;
-        float headerPad = 8f;
+        float textLeftNoPortrait = DialogueBubbleKitBuilder.Scaled(small ? 20f : 28f);
+        float textLeftWithPortrait = DialogueBubbleKitBuilder.Scaled(small ? 20f : 320f);
+        float headerHeight = DialogueBubbleKitBuilder.Scaled(small ? 48f : 56f);
+        float headerPad = DialogueBubbleKitBuilder.Scaled(8f);
         float bodyTop = headerHeight + headerPad;
+        float padR = DialogueBubbleKitBuilder.Scaled(28f);
 
-        var speakerGo = CreateTmp("Speaker", go.transform, small ? 34f : 40f, FontStyles.Bold);
+        var speakerGo = CreateTmp(
+            "Speaker",
+            go.transform,
+            DialogueBubbleKitBuilder.Scaled(small ? 34f : 40f),
+            FontStyles.Bold);
         speakerGo.enableWordWrapping = false;
         speakerGo.overflowMode = TextOverflowModes.Ellipsis;
         var speakerRt = speakerGo.rectTransform;
@@ -231,14 +238,18 @@ public class DialogueUIController : MonoBehaviour
         speakerRt.anchorMax = new Vector2(1f, 1f);
         speakerRt.pivot = new Vector2(0f, 1f);
         speakerRt.offsetMin = new Vector2(textLeftNoPortrait, -headerHeight);
-        speakerRt.offsetMax = new Vector2(-28f, -4f);
+        speakerRt.offsetMax = new Vector2(-padR, -DialogueBubbleKitBuilder.Scaled(4f));
 
-        var bodyGo = CreateTmp("Body", go.transform, small ? 44f : 50f, FontStyles.Normal);
+        var bodyGo = CreateTmp(
+            "Body",
+            go.transform,
+            DialogueBubbleKitBuilder.Scaled(small ? 44f : 50f),
+            FontStyles.Normal);
         var bodyRt = bodyGo.rectTransform;
         bodyRt.anchorMin = Vector2.zero;
         bodyRt.anchorMax = Vector2.one;
-        bodyRt.offsetMin = new Vector2(textLeftNoPortrait, small ? 22f : 28f);
-        bodyRt.offsetMax = new Vector2(-28f, -bodyTop);
+        bodyRt.offsetMin = new Vector2(textLeftNoPortrait, DialogueBubbleKitBuilder.Scaled(small ? 22f : 28f));
+        bodyRt.offsetMax = new Vector2(-padR, -bodyTop);
 
         var view = go.AddComponent<DialogueChatboxView>();
         view.rectTransform = rt;

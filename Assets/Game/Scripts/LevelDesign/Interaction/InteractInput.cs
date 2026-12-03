@@ -2,19 +2,12 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Shared "interact" input used by switches, doors, pickups, etc.
+/// Shared "interact" input used by switches, doors, pickups, EventRunners, etc.
 ///
 /// If a script provides its own InputActionReference (assigned in inspector),
-/// that one is used. Otherwise the static fallback action is enabled with
-/// sensible defaults:
-///   Keyboard: Enter, E
-///   Gamepad : ButtonSouth (X on PlayStation, A on Xbox)
-///
-/// KNOWN CONFLICT (Sprint 01 — binding migration deferred):
-/// Jump in PlayerControls also binds Gamepad ButtonSouth. On gamepad, a single
-/// South press can fire both Jump and Interact in the same frame. Do not change
-/// those bindings in Sprint 01; preserve current feel. A formal Interact action
-/// + remapping will be a later dedicated pass.
+/// that one is used. Otherwise the static fallback action is enabled with:
+///   Keyboard: Enter, K  (K matches PlayerControls face-row: West=J, North=K, East=L)
+///   Gamepad : ButtonNorth (Triangle on PlayStation, Y on Xbox)
 ///
 /// When <see cref="GameplayLock"/> holds the Interact channel, presses are ignored.
 /// </summary>
@@ -28,9 +21,9 @@ public static class InteractInput
         {
             _default = new InputAction("Interact", InputActionType.Button);
             _default.AddBinding("<Keyboard>/enter");
-            _default.AddBinding("<Keyboard>/e");
-            // Preserved intentionally — see class summary for South/Jump conflict.
-            _default.AddBinding("<Gamepad>/buttonSouth");
+            // Face-button North keyboard twin in PlayerControls (was Spell; Spell moved to R1/R).
+            _default.AddBinding("<Keyboard>/k");
+            _default.AddBinding("<Gamepad>/buttonNorth");
             _default.Enable();
         }
 

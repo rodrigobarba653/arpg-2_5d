@@ -226,7 +226,7 @@
                 {
                     "name": "",
                     "id": "dcfbb32b-af21-4cc0-9fde-30a879ccc717",
-                    "path": "<Gamepad>/buttonNorth",
+                    "path": "<Gamepad>/rightShoulder",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -237,7 +237,7 @@
                 {
                     "name": "",
                     "id": "75d2cc0d-dfda-45a5-b08a-1aa25a32be9e",
-                    "path": "<Keyboard>/k",
+                    "path": "<Keyboard>/r",
                     "interactions": "",
                     "processors": "",
                     "groups": "",

@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Dialogue-owned input actions (survive PlayerInput disable under GameplayLock).
 ///
-/// Confirm = Enter / E / Gamepad South (matches Interact feel).
+/// Confirm = Enter / E / K / Gamepad South + North (Triangle also advances,
+/// matching world Interact on North).
 /// Cancel  = Esc / Gamepad East (never Confirm).
 /// Fast Forward = Right Shoulder / Left Shift only — NOT hold-Confirm
 /// (hold-Confirm was auto-finishing the next line after advance).
@@ -171,7 +172,9 @@ public static class DialogueInput
         confirm = new InputAction("DialogueConfirm", InputActionType.Button);
         confirm.AddBinding("<Keyboard>/enter");
         confirm.AddBinding("<Keyboard>/e");
+        confirm.AddBinding("<Keyboard>/k");
         confirm.AddBinding("<Gamepad>/buttonSouth");
+        confirm.AddBinding("<Gamepad>/buttonNorth");
         confirm.Enable();
 
         cancel = new InputAction("DialogueCancel", InputActionType.Button);

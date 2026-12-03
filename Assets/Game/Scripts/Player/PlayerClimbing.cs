@@ -862,7 +862,7 @@ public class PlayerClimbing : MonoBehaviour
         if (jumpOffAction != null && jumpOffAction.action != null)
             return jumpOffAction.action.WasPressedThisFrame();
 
-        // Fallback: reuse the generic Interact action (Space / E / X gamepad).
+        // Fallback: reuse the generic Interact action (Enter / K / North).
         return InteractInput.WasPressedThisFrame(null);
     }
 

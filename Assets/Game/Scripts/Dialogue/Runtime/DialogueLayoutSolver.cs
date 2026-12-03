@@ -357,11 +357,23 @@ public class DialogueLayoutSolver
         ApplyInteractiveWidth(view, size.x);
         UseFittedHeight(view, ref size);
 
-        Vector2 raw = anchorScreen + slot.localOffsetScreen + manual;
+        Vector2 offset = slot.localOffsetScreen;
+        float avoidMul = 1f;
+        if (slot.isPlayer && settings != null)
+        {
+            // Own player bubble: pull in toward the body (NPC boxes still use full offsets).
+            float pull = settings.playerChatboxOffsetScale > 0.01f
+                ? settings.playerChatboxOffsetScale
+                : 1f;
+            offset *= pull;
+            avoidMul = settings.playerSelfAvoidScale > 0.01f
+                ? settings.playerSelfAvoidScale
+                : 1f;
+        }
+
+        Vector2 raw = anchorScreen + offset + manual;
         Vector2 pos = ClampPivotPosition(raw, size, pivot, safe);
-        Rect avoid = BuildSpeakerAvoidRect(
-            anchorScreen,
-            slot.isPlayer && settings != null ? settings.playerAvoidScale : 1f);
+        Rect avoid = BuildSpeakerAvoidRect(anchorScreen, avoidMul);
         pos = NudgeClearOfRect(pos, size, pivot, avoid, slot.side, safe);
 
         view.rectTransform.pivot = pivot;

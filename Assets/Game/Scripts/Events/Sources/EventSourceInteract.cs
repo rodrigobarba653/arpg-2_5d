@@ -5,9 +5,8 @@ using UnityEngine.InputSystem;
 /// Starts the assigned <see cref="EventRunner"/> when the player is inside this
 /// trigger volume and presses Interact.
 ///
-/// NOTE (Sprint 01): Interact still uses <see cref="InteractInput"/> defaults
-/// (E / Enter / Gamepad South). South also fires Jump — documented conflict;
-/// binding migration is deferred. Do not remap here.
+/// Uses <see cref="InteractInput"/> defaults (K / Enter / Gamepad North)
+/// unless <see cref="interactAction"/> overrides them.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class EventSourceInteract : MonoBehaviour

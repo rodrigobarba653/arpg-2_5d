@@ -17,19 +17,19 @@ public class DialogueLayoutSettings
     public float speakerOffsetRef = 24f;
 
     [Tooltip("Interactive chatbox minimum width in Canvas reference units.")]
-    public float interactiveMinWidthRef = 760f;
+    public float interactiveMinWidthRef = 760f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Interactive chatbox max width in Canvas reference units.")]
-    public float interactiveMaxWidthRef = 1100f;
+    public float interactiveMaxWidthRef = 1100f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Interactive chatbox height hint in Canvas reference units.")]
-    public float interactiveHeightRef = 340f;
+    public float interactiveHeightRef = 340f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Ambient chatbox width in Canvas reference units.")]
-    public float ambientWidthRef = 540f;
+    public float ambientWidthRef = 540f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Ambient chatbox height in Canvas reference units.")]
-    public float ambientHeightRef = 210f;
+    public float ambientHeightRef = 210f * DialogueBubbleKitBuilder.SizeScale;
 
     [Tooltip("Extra upward lift when ambient follows the NPC (ref units). Keeps the box a bit above the head / speechAnchor.")]
     public float ambientLiftRef = 72f;
@@ -42,9 +42,17 @@ public class DialogueLayoutSettings
     public float speakerAvoidWidthRef = 96f;
     public float speakerAvoidHeightRef = 160f;
 
-    [Tooltip("Multiplier applied to avoid rects for the player party member (keep bubbles off Jyn/Ax).")]
+    [Tooltip("Avoid-rect scale when placing OTHER speakers' boxes near the player (keep NPC bubbles off Jyn/Ax).")]
     [Min(1f)]
     public float playerAvoidScale = 1.75f;
+
+    [Tooltip("Avoid-rect scale for the player's OWN chatbox. Lower = sits closer to the body.")]
+    [Range(0.4f, 1.5f)]
+    public float playerSelfAvoidScale = 0.85f;
+
+    [Tooltip("Scales conversation offset for the player's own chatbox (1 = default lift/side gap, lower = closer).")]
+    [Range(0.35f, 1.25f)]
+    public float playerChatboxOffsetScale = 0.7f;
 
     [Tooltip("Reject a slot if it covers this fraction of the character avoid rect (0-1).")]
     [Range(0.01f, 1f)]

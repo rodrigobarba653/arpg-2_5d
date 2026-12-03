@@ -8,12 +8,18 @@ using UnityEngine.UI;
 /// </summary>
 public static class DialogueBubbleKitBuilder
 {
-    public const float DefaultPortraitSize = 220f;
-    public const float DefaultTailSize = 48f;
+    /// <summary>Global chatbox scale (panel + portrait + tail + fonts). 1.1 = 10% larger.</summary>
+    public const float SizeScale = 1.1f;
+
+    public const float DefaultPortraitSize = 220f * SizeScale;
+    public const float DefaultTailSize = 48f * SizeScale;
     /// <summary>Shrinks 9-slice corner/edge chrome (frame + body). Higher = smaller.</summary>
     // With sprite PPU 100 + canvas ref 100: borderPx / multiplier ≈ on-screen corner size.
     // 264/2.1 ≈ 126px corners / 100/2.1 ≈ 48px edge stroke.
     public const float DefaultSlicePpuMultiplier = 2.1f;
+
+    public static float Scaled(float value) => value * SizeScale;
+    public static Vector2 Scaled(Vector2 value) => value * SizeScale;
 
     public static DialogueChatboxView Build(
         RectTransform parent,
@@ -103,8 +109,9 @@ public static class DialogueBubbleKitBuilder
             prt.anchorMin = new Vector2(0f, 0.5f);
             prt.anchorMax = new Vector2(0f, 0.5f);
             prt.pivot = new Vector2(0.5f, 0.5f);
-            // Keep 18px inset from the left edge of the bubble.
-            prt.anchoredPosition = new Vector2(18f + DefaultPortraitSize * 0.5f, 0f);
+            // Keep inset from the left edge of the bubble (scales with portrait).
+            float portraitInset = Scaled(18f);
+            prt.anchoredPosition = new Vector2(portraitInset + DefaultPortraitSize * 0.5f, 0f);
             prt.sizeDelta = new Vector2(DefaultPortraitSize, DefaultPortraitSize);
 
             // No PortraitFrame — only the image (and optional soft bg) in the slot.
@@ -129,18 +136,18 @@ public static class DialogueBubbleKitBuilder
         }
 
         // Extra padding so text sits inside the coral frame, not on the stroke.
-        float padL = 52f;
-        float padR = 52f;
-        float padB = 44f;
-        float padT = 34f; // keep speaker clear of the top stroke
+        float padL = Scaled(52f);
+        float padR = Scaled(52f);
+        float padB = Scaled(44f);
+        float padT = Scaled(34f); // keep speaker clear of the top stroke
         float textLeftNoPortrait = padL;
         // Portrait column + gap so text clears the portrait slot.
-        float textLeftWithPortrait = 18f + DefaultPortraitSize + 28f;
+        float textLeftWithPortrait = Scaled(18f) + DefaultPortraitSize + Scaled(28f);
         float textLeft = (withPortraitSlot && portraitSprite != null) ? textLeftWithPortrait : textLeftNoPortrait;
-        float headerHeight = 40f;
-        float speakerBodyGap = 2f; // tighter name → body
-        float speakerSize = size.y < 200f ? 24f : 28f;
-        float bodySize = size.y < 200f ? 28f : 34f;
+        float headerHeight = Scaled(40f);
+        float speakerBodyGap = Scaled(2f); // tighter name → body
+        float speakerSize = size.y < Scaled(200f) ? Scaled(24f) : Scaled(28f);
+        float bodySize = size.y < Scaled(200f) ? Scaled(28f) : Scaled(34f);
 
         var speakerTmp = CreateTmp("Speaker", go.transform, font, speakerSize, UiKitSprites.Cyan, FontStyles.Bold);
         var speakerRt = speakerTmp.rectTransform;
@@ -175,8 +182,8 @@ public static class DialogueBubbleKitBuilder
             var cRt = continueImg.rectTransform;
             cRt.anchorMin = cRt.anchorMax = new Vector2(1f, 0f);
             cRt.pivot = new Vector2(1f, 0f);
-            cRt.sizeDelta = new Vector2(28f, 22f);
-            cRt.anchoredPosition = new Vector2(-36f, 28f);
+            cRt.sizeDelta = Scaled(new Vector2(28f, 22f));
+            cRt.anchoredPosition = Scaled(new Vector2(-36f, 28f));
             continueImg.gameObject.SetActive(false);
         }
 

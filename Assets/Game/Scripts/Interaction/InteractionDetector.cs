@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class InteractionDetector : MonoBehaviour
 {
-    [Tooltip("Optional override. Empty = InteractInput defaults (E / Enter / South).")]
+    [Tooltip("Optional override. Empty = InteractInput defaults (K / Enter / North).")]
     public InputActionReference interactAction;
 
     [Tooltip("Extra padding when scanning registry (max of radii already per-object).")]
