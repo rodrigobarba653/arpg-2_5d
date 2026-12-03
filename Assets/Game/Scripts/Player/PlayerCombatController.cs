@@ -540,6 +540,8 @@ public class PlayerCombatController : MonoBehaviour
             motor.LockFacing(aim.facing2D);
 
         // Already in attack range → keep facing/anim, skip positional lunge.
+        // Exception: after a connecting hit, soft targeting keeps a non-zero
+        // scale so follow-up steps still step in (see MeleeSoftTargeting latch).
         if (aim.steered && aim.speedScale <= 0.001f)
             return;
 

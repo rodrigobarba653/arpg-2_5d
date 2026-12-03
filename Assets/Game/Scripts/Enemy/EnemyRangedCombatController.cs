@@ -52,11 +52,13 @@ public class EnemyRangedCombatController : MonoBehaviour
              "below. Animation events are still supported (idempotent), but not required.")]
     public bool useTimerBasedFiring = true;
 
-    [Tooltip("Seconds from StartAttack to the projectile spawn (Shoot).")]
-    public float shootDelay = 0.3f;
+    [Tooltip("Seconds from StartAttack to the projectile spawn (Shoot). " +
+             "With Lock Movement During Attack, this is also how long the enemy stands still " +
+             "before the shot — give the player time to roll (e.g. 0.5).")]
+    public float shootDelay = 0.5f;
 
     [Tooltip("Seconds from StartAttack to the end of the attack (EndAttack). Must be >= shootDelay.")]
-    public float attackEndDelay = 0.6f;
+    public float attackEndDelay = 0.7f;
 
     [Header("Charge")]
     [Tooltip("Play a short muzzle charge during the shot wind-up so the player can see the shot coming. Off leaves other shooters unchanged.")]
@@ -84,11 +86,13 @@ public class EnemyRangedCombatController : MonoBehaviour
     public float beamImpactScale = 0.45f;
 
     [Header("Aim Marker")]
-    [Tooltip("Circle on the ground around the player during the wind-up. It follows them and shrinks, then freezes. Other shooters leave this off.")]
+    [Tooltip("Circle on the ground around the player during the wind-up. Shrinks as a telegraph. Other shooters leave this off.")]
     public bool showAimMarker;
 
-    [Tooltip("Seconds before the shot when the circle stops following. Movement after this is what leaves the shot.")]
-    public float aimLockLead = 0.04f;
+    [Tooltip("Seconds before the shot when aim (and the circle) stop following the player. " +
+             "Set this equal to Shoot Delay (e.g. 0.5) so the whole telegraph is locked and a roll can dodge. " +
+             "Tiny values (0.04) keep tracking until the last instant — the shot will still hit a rolling player.")]
+    public float aimLockLead = 0.5f;
 
     [Tooltip("Circle size at the start of the wind-up.")]
     public float aimMarkerStartRadius = 1.35f;
@@ -107,6 +111,8 @@ public class EnemyRangedCombatController : MonoBehaviour
     float nextAttackTime;
     bool orbitArmed;
     float orbitReadyAt;
+    bool orbitPaused;
+    float orbitRemaining;
     float attackStartedAt;
     bool isAttacking;
     bool shotFired;
@@ -147,6 +153,11 @@ public class EnemyRangedCombatController : MonoBehaviour
         if (!player)
             return;
 
+        // Hold still for the whole telegraph so chase/strafe cannot keep closing
+        // after this script commits to a shot (AI may run earlier in the frame).
+        if (isAttacking && lockMovementDuringAttack && motor != null)
+            motor.Stop();
+
         // ===== Timer-based firing =====
         if (isAttacking && useTimerBasedFiring)
         {
@@ -158,7 +169,7 @@ public class EnemyRangedCombatController : MonoBehaviour
             if (!shotFired && elapsed >= shootDelay)
                 Shoot();
 
-            if (elapsed >= attackEndDelay)
+            if (elapsed >= Mathf.Max(attackEndDelay, shootDelay))
                 EndAttack();
         }
 
@@ -168,13 +179,13 @@ public class EnemyRangedCombatController : MonoBehaviour
 
         if (ai != null && ai.isAlerting)
         {
-            DisarmOrbitCountdown();
+            PauseOrbitCountdown();
             return;
         }
 
         if (ai != null && ai.isDefending)
         {
-            DisarmOrbitCountdown();
+            PauseOrbitCountdown();
             return;
         }
 
@@ -182,6 +193,13 @@ public class EnemyRangedCombatController : MonoBehaviour
             return;
 
         if (EnemyClock.time < hitStunUntil)
+        {
+            PauseOrbitCountdown();
+            return;
+        }
+
+        // Walking home / leash return must not fire from a leftover orbit arm.
+        if (ai != null && (ai.IsReturningToPatrol || (!ai.IsChasing && !ai.IsOpeningRushing)))
         {
             DisarmOrbitCountdown();
             return;
@@ -197,7 +215,8 @@ public class EnemyRangedCombatController : MonoBehaviour
         if (ai != null)
             ai.TickCloseInMix(dist);
 
-        if (dist > attackDistance)
+        float exitRange = attackDistance * 1.2f + 0.25f;
+        if (dist > exitRange && !(ai != null && ai.InOrbit(dist)))
         {
             DisarmOrbitCountdown();
             return;
@@ -217,9 +236,12 @@ public class EnemyRangedCombatController : MonoBehaviour
             bool closeOwnsGun = reactions.CloseActive && !reactions.WantsCloseShoot;
             if (!reactions.AllowsRangedAttack || closeOwnsGun)
             {
-                // A pending melee roll is not a shot, so a Hold must not wipe the gun timer.
-                if (!closesIn || !insidePunch || closeInShot)
+                // Hold / Defend / Step Back pause the gun timer instead of wiping it.
+                // Close-owned melee still disarms so a later orbit starts fresh.
+                if (closeOwnsGun)
                     DisarmOrbitCountdown();
+                else
+                    PauseOrbitCountdown();
                 return;
             }
         }
@@ -234,21 +256,32 @@ public class EnemyRangedCombatController : MonoBehaviour
         }
 
         bool mobile = motor != null && motor.moveType != EnemyMotor.EnemyMoveType.Fixed;
-        bool holdFireUntilOrbit = mobile && (ai == null || !ai.ClosesIn);
+        bool openingRush = ai != null && ai.IsOpeningRushing;
+        bool holdFireUntilOrbit = mobile && (ai == null || !ai.ClosesIn) && !openingRush && !reactionShot;
         if (holdFireUntilOrbit && ai != null && !ai.InOrbit(dist))
         {
             DisarmOrbitCountdown();
             return;
         }
 
+        if (openingRush || reactionShot)
+        {
+            if (EnemyClock.time < nextAttackTime)
+                return;
+            if (!bypassAttackScheduler && !EnemyAttackScheduler.Instance.TryReserve(this))
+                return;
+            StartAttack();
+            if (closesIn && insidePunch)
+                ai.ConsumeCloseInChoice();
+            if (openingRush)
+                ai.NotifyOpeningRushStrike();
+            reactions?.CancelReaction();
+            return;
+        }
+
         if (mobile)
         {
-            if (!orbitArmed)
-            {
-                orbitArmed = true;
-                float fresh = EnemyClock.time + attackCooldown;
-                orbitReadyAt = nextAttackTime > EnemyClock.time ? nextAttackTime : fresh;
-            }
+            ArmOrbitCountdown();
 
             if (EnemyClock.time < orbitReadyAt)
                 return;
@@ -258,6 +291,9 @@ public class EnemyRangedCombatController : MonoBehaviour
             return;
         }
 
+        if (dist > attackDistance)
+            return;
+
         if (!bypassAttackScheduler && !EnemyAttackScheduler.Instance.TryReserve(this))
             return;
 
@@ -266,26 +302,58 @@ public class EnemyRangedCombatController : MonoBehaviour
             ai.ConsumeCloseInChoice();
     }
 
+    void PauseOrbitCountdown()
+    {
+        if (!orbitArmed || orbitPaused)
+            return;
+
+        orbitPaused = true;
+        orbitRemaining = Mathf.Max(0f, orbitReadyAt - EnemyClock.time);
+    }
+
+    void ArmOrbitCountdown()
+    {
+        if (orbitPaused)
+        {
+            orbitPaused = false;
+            orbitArmed = true;
+            orbitReadyAt = EnemyClock.time + orbitRemaining;
+            return;
+        }
+
+        if (orbitArmed)
+            return;
+
+        orbitArmed = true;
+        float fresh = EnemyClock.time + attackCooldown;
+        orbitReadyAt = nextAttackTime > EnemyClock.time ? nextAttackTime : fresh;
+    }
+
     void DisarmOrbitCountdown()
     {
         orbitArmed = false;
+        orbitPaused = false;
+        orbitRemaining = 0f;
     }
 
     void StartAttack()
     {
         isAttacking = true;
         orbitArmed = false;
+        orbitPaused = false;
+        orbitRemaining = 0f;
         attackStartedAt = EnemyClock.time;
         shotFired = false;
 
         if (motor != null && lockMovementDuringAttack)
             motor.Stop();
 
-        // Without a marker the aim locks now, for the whole wind-up.
-        // With a marker it keeps following until aimLockLead seconds remain.
+        // Lock aim for the telegraph. aimLockLead == shootDelay (or no marker)
+        // freezes immediately so the player can roll out of the locked line.
         lockedAimDir = Vector3.zero;
         hasLockedAimPoint = false;
-        aimFrozen = !showAimMarker;
+        float lead = Mathf.Clamp(aimLockLead, 0f, Mathf.Max(0f, shootDelay));
+        aimFrozen = !showAimMarker || lead >= Mathf.Max(0.05f, shootDelay) - 0.001f;
 
         if (player != null)
         {
@@ -402,15 +470,16 @@ public class EnemyRangedCombatController : MonoBehaviour
             return;
 
         float lead = Mathf.Clamp(aimLockLead, 0f, Mathf.Max(0f, shootDelay));
-        float lockAt = shootDelay - lead;
+        float lockAt = Mathf.Max(0f, shootDelay - lead);
 
+        // Keep tracking only until lockAt; after that the ring stays on the frozen point.
         if (!aimFrozen && player != null)
             CaptureTrackedAim(player);
 
         if (!aimFrozen && elapsed >= lockAt)
             aimFrozen = true;
 
-        float shrinkTime = Mathf.Max(0.05f, lockAt);
+        float shrinkTime = Mathf.Max(0.05f, shootDelay);
         float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / shrinkTime));
         float radius = Mathf.Lerp(aimMarkerStartRadius, aimMarkerRadius, t);
         DrawAimRing(radius);

@@ -29,6 +29,12 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
             h += line; // destination
         else if (modeIndex == (int)MoveCharacterAction.DestinationMode.RelativeOffset)
             h += line; // relativeOffset
+        else if (modeIndex == (int)MoveCharacterAction.DestinationMode.WaypointPath)
+        {
+            SerializedProperty waypoints = property.FindPropertyRelative("waypoints");
+            h += (waypoints != null ? EditorGUI.GetPropertyHeight(waypoints, true) : line) + 2f;
+            h += line; // waypointPauseSeconds
+        }
         else
             h += line; // worldPosition
 
@@ -66,6 +72,8 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
         SerializedProperty destination = property.FindPropertyRelative("destination");
         SerializedProperty worldPosition = property.FindPropertyRelative("worldPosition");
         SerializedProperty relativeOffset = property.FindPropertyRelative("relativeOffset");
+        SerializedProperty waypoints = property.FindPropertyRelative("waypoints");
+        SerializedProperty waypointPause = property.FindPropertyRelative("waypointPauseSeconds");
         SerializedProperty speed = property.FindPropertyRelative("speed");
         SerializedProperty stopDistance = property.FindPropertyRelative("stopDistance");
         SerializedProperty timeoutSeconds = property.FindPropertyRelative("timeoutSeconds");
@@ -104,6 +112,28 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
                 relativeOffset,
                 new GUIContent("Relative Offset", "Added to the character's position when the move starts (e.g. X=2)."));
             y += line + 2f;
+        }
+        else if (modeIndex == (int)MoveCharacterAction.DestinationMode.WaypointPath)
+        {
+            if (waypoints != null)
+            {
+                float wh = EditorGUI.GetPropertyHeight(waypoints, true);
+                EditorGUI.PropertyField(
+                    new Rect(position.x, y, full, wh),
+                    waypoints,
+                    new GUIContent("Waypoints", "Followed in order. Nulls skipped. Ends at the last valid Transform."),
+                    true);
+                y += wh + 2f;
+            }
+
+            if (waypointPause != null)
+            {
+                EditorGUI.PropertyField(
+                    new Rect(position.x, y, full, line),
+                    waypointPause,
+                    new GUIContent("Waypoint Pause", "Seconds to wait after each waypoint except the last."));
+                y += line + 2f;
+            }
         }
         else
         {

@@ -33,6 +33,7 @@ public static class DialogueAuthoringOps
         var line = new DialogueLineNode
         {
             nodeId = "line_1",
+            speakerKind = DialogueSpeakerKind.ActivePlayer,
             speakerId = ActivePlayerSpeakerId,
             text = "",
             portraitExpression = "Neutral",
@@ -111,6 +112,7 @@ public static class DialogueAuthoringOps
         var line = new DialogueLineNode
         {
             nodeId = NextUniqueNodeId(asset, "line"),
+            speakerKind = DialogueSpeakerKind.ActivePlayer,
             speakerId = ActivePlayerSpeakerId,
             text = "",
             portraitExpression = "Neutral",
@@ -199,6 +201,7 @@ public static class DialogueAuthoringOps
             var follow = new DialogueLineNode
             {
                 nodeId = NextUniqueNodeId(asset, "line"),
+                speakerKind = DialogueSpeakerKind.ActivePlayer,
                 speakerId = ActivePlayerSpeakerId,
                 text = "",
                 portraitExpression = "Neutral",
@@ -284,20 +287,24 @@ public static class DialogueAuthoringOps
         DialogueLineNode previousLine = null;
         for (int i = 0; i < asset.nodes.Count; i++)
         {
-            if (asset.nodes[i] is DialogueLineNode line)
+            DialogueNode n = asset.nodes[i];
+            if (n is DialogueEndNode)
+                continue;
+
+            if (n is DialogueLineNode line)
             {
                 if (previousLine != null)
                     previousLine.nextNodeId = line.nodeId;
                 previousLine = line;
             }
-            else if (asset.nodes[i] is DialogueChoiceNode || asset.nodes[i] is DialogueConditionNode)
+            else if (n is DialogueChoiceNode || n is DialogueConditionNode)
             {
                 // Stop auto-chaining across branches; author owns those links.
                 previousLine = null;
             }
         }
 
-        if (previousLine != null && string.IsNullOrEmpty(previousLine.nextNodeId))
+        if (previousLine != null)
         {
             DialogueEndNode end = FindFirstEnd(asset);
             if (end == null)
@@ -306,8 +313,14 @@ public static class DialogueAuthoringOps
                 previousLine.nextNodeId = end.nodeId;
         }
 
-        if (string.IsNullOrEmpty(asset.entryNodeId) && asset.nodes.Count > 0 && asset.nodes[0] != null)
-            asset.entryNodeId = asset.nodes[0].nodeId;
+        for (int i = 0; i < asset.nodes.Count; i++)
+        {
+            if (asset.nodes[i] != null && !(asset.nodes[i] is DialogueEndNode))
+            {
+                asset.entryNodeId = asset.nodes[i].nodeId;
+                break;
+            }
+        }
     }
 
     public static void AddRememberChoiceConsequence(DialogueAsset asset, DialogueChoiceOption option)
@@ -492,6 +505,7 @@ public static class DialogueAuthoringOps
             return new DialogueLineNode
             {
                 nodeId = line.nodeId,
+                speakerKind = line.speakerKind,
                 speakerId = line.speakerId,
                 speakerDisplayName = line.speakerDisplayName,
                 text = line.text,

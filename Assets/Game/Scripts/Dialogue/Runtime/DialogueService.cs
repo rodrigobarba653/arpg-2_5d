@@ -124,6 +124,8 @@ public class DialogueService : MonoBehaviour
         }
 
         Instance = this;
+        if (roster == null)
+            roster = Resources.Load<CharacterPortraitRoster>("PortraitRoster");
         // DontDestroyOnLoad only accepts root objects — detach if placed under a scene parent.
         if (transform.parent != null)
             transform.SetParent(null, true);

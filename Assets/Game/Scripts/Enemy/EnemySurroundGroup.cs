@@ -13,6 +13,7 @@ using UnityEngine;
 public static class EnemySurroundGroup
 {
     static readonly Dictionary<Transform, List<EnemyAI>> groups = new Dictionary<Transform, List<EnemyAI>>();
+    static readonly Dictionary<Transform, EnemyAI> openingRushOwner = new Dictionary<Transform, EnemyAI>();
 
     public static void Register(Transform player, EnemyAI enemy)
     {
@@ -38,6 +39,49 @@ public static class EnemySurroundGroup
             if (list.Count == 0)
                 groups.Remove(player);
         }
+
+        ReleaseOpeningRush(player, enemy);
+    }
+
+    /// <summary>
+    /// Only one pusher at a time may claim the opening rush at a player.
+    /// Others spread to surround slots and wait their turn to attack.
+    /// </summary>
+    public static bool TryClaimOpeningRush(Transform player, EnemyAI enemy)
+    {
+        if (player == null || enemy == null)
+            return false;
+
+        if (openingRushOwner.TryGetValue(player, out EnemyAI owner))
+        {
+            if (owner == null || !owner.isActiveAndEnabled)
+            {
+                openingRushOwner[player] = enemy;
+                return true;
+            }
+
+            return owner == enemy;
+        }
+
+        openingRushOwner[player] = enemy;
+        return true;
+    }
+
+    public static void ReleaseOpeningRush(Transform player, EnemyAI enemy)
+    {
+        if (player == null || enemy == null)
+            return;
+
+        if (openingRushOwner.TryGetValue(player, out EnemyAI owner) && owner == enemy)
+            openingRushOwner.Remove(player);
+    }
+
+    public static bool IsOpeningRusher(Transform player, EnemyAI enemy)
+    {
+        return player != null
+            && enemy != null
+            && openingRushOwner.TryGetValue(player, out EnemyAI owner)
+            && owner == enemy;
     }
 
     /// <summary>World-space offset from the player's position that this enemy

@@ -1,0 +1,104 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 16e688529d7c646ddbe5cc9fac36f184, type: 3}
+  m_Name: ValcyrB1-ClosedDoor-CenterDoor
+  m_EditorClassIdentifier: Assembly-CSharp::DialogueAsset
+  dialogueId: valcyrb1_closeddoor_centerdoor
+  entryNodeId: line_2
+  defaultTypewriterCharsPerSecond: 48
+  lockGameplay: 1
+  originKind: 0
+  originSpeakerId: 
+  overrideChoicePresentation: 0
+  choicePresentation:
+    placement: 0
+    marginRef: 24
+    offsetRef: {x: 0, y: 0}
+    maxWidthRef: 720
+    maxHeightRef: 420
+    gapFromBubbleRef: 24
+  pinBubblesOnShow: 1
+  bubbleLifetime: 1
+  keepRecentCount: 2
+  nodes:
+  - rid: 1924403773340123517
+  - rid: 1924403773340123515
+  - rid: 1924403773340123518
+  - rid: 1924403773340123516
+  references:
+    version: 2
+    RefIds:
+    - rid: 1924403773340123515
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_1
+        speakerKind: 2
+        speakerId: soldier_melee_cc9672c5
+        speakerDisplayName: Caiaphas
+        text: They must have closed when your hideout was compromised
+        textVariants:
+        - characterId: jyn
+          text: 
+        - characterId: ax
+          text: 
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_3
+        chatboxAim: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924403773340123516
+      type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: end
+    - rid: 1924403773340123517
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_2
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: The door seem to be closed!
+        textVariants: []
+        portraitMode: 0
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_1
+        chatboxAim: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924403773340123518
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_3
+        speakerKind: 2
+        speakerId: soldier_melee_cc9672c5
+        speakerDisplayName: Caiaphas
+        text: Look around and see if you can find a way to open it
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: end
+        chatboxAim: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1

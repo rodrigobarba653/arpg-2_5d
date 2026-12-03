@@ -4,6 +4,7 @@ using UnityEngine;
 /// Designer chart for how this enemy answers the player's intent.
 /// Each row is 10 points split across Press, Step Back, and Hold.
 /// Defend shows when this enemy can defend. Shoot shows when it is a long-range attacker.
+/// First contact / rush is owned by EnemyAI Engage Style (Push / Orbit), not this chart.
 /// A long-range enemy that keeps its distance and can also swing gets a second block for when the player steps in.
 /// Close In does not use that block. Inside the punch it rolls melee or shot. A reaction still cancels an attack that has not started, and a started attack finishes before the reaction plays.
 /// </summary>
@@ -107,6 +108,7 @@ public class EnemyReactionChart : MonoBehaviour
 
     public float StepBackDistance => stepBackDistance;
     public float HoldStrafeSpeed => holdStrafeSpeed;
+    public bool HasReaction => hasReaction;
     public bool AllowsAttack => !hasReaction || reaction == Reaction.Press;
     public bool WantsStepBack => !CloseActive && hasReaction && reaction == Reaction.StepBack;
     public bool WantsHold => !CloseActive && hasReaction && reaction == Reaction.Hold;
@@ -114,7 +116,10 @@ public class EnemyReactionChart : MonoBehaviour
     public bool WantsShoot => !CloseActive && hasReaction && reaction == Reaction.Shoot;
 
     /// <summary>No reaction, Press, or Shoot. Hold, Step Back, and Defend wait.</summary>
-    public bool AllowsRangedAttack => !hasReaction || reaction == Reaction.Press || reaction == Reaction.Shoot;
+    public bool AllowsRangedAttack =>
+        !hasReaction
+        || reaction == Reaction.Press
+        || reaction == Reaction.Shoot;
 
     public bool CloseActive => ShowsCloseModule && hasClose;
     public bool WantsCloseMelee => CloseActive && (closeReaction == CloseReaction.Melee || closeReaction == CloseReaction.MeleeAndStepBack);
@@ -254,7 +259,20 @@ public class EnemyReactionChart : MonoBehaviour
         }
 
         float closeRange = ai.MeleeRange(melee);
-        bool closeNow = dist <= closeRange;
+        float exitRange = closeRange * 1.25f + 0.15f;
+
+        // Enter at punch range; leave with hysteresis so the edge does not re-roll.
+        bool closeNow = wasClose || hasClose
+            ? dist <= exitRange
+            : dist <= closeRange;
+
+        // Step Back / Melee+StepBack stay latched until the opened gap is reached.
+        if (hasClose && (closeReaction == CloseReaction.StepBack || closeReaction == CloseReaction.MeleeAndStepBack))
+        {
+            float backTo = ai.stopDistance + stepBackDistance;
+            if (dist < backTo)
+                closeNow = true;
+        }
 
         if (!closeNow)
             ClearClose();
@@ -273,6 +291,19 @@ public class EnemyReactionChart : MonoBehaviour
     void ClearClose()
     {
         hasClose = false;
+    }
+
+    /// <summary>
+    /// Clears a Defend roll after the guard starts so the same reaction cannot re-fire.
+    /// Leaves close-range rolls alone.
+    /// </summary>
+    public void ConsumeDefend()
+    {
+        if (!hasReaction || reaction != Reaction.Defend)
+            return;
+
+        hasReaction = false;
+        tiedToSwing = false;
     }
 
     CloseReaction RollClose(CloseRow row)

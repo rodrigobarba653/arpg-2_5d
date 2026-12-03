@@ -36,7 +36,7 @@ public class EnemyMotor : MonoBehaviour
     /// Covers AI orbit and reaction Hold the same way, regardless of script order.
     /// </summary>
     [HideInInspector]
-    public float strafeSpeedMultiplier = 0.4f;
+    public float strafeSpeedMultiplier = 0.25f;
 
     public float GetActiveSpeed()
     {
@@ -46,7 +46,7 @@ public class EnemyMotor : MonoBehaviour
         // Sidestepping while looking at the player always slows down, whether
         // EnemyAI set speedScale this frame or a reaction drove SetMoveAndFacing.
         if (faceMoveSeparately)
-            scale = Mathf.Min(scale, Mathf.Clamp(strafeSpeedMultiplier, 0.15f, 1f));
+            scale = Mathf.Min(scale, Mathf.Clamp(strafeSpeedMultiplier, 0.1f, 1f));
 
         return speed * scale;
     }
@@ -103,6 +103,15 @@ public class EnemyMotor : MonoBehaviour
             agent.updatePosition = false;
             agent.updateRotation = false;
 
+            // Keep agent footprint close to the capsule that actually moves.
+            if (controller != null)
+            {
+                float scale = Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
+                agent.radius = Mathf.Max(0.05f, controller.radius * scale);
+                agent.height = Mathf.Max(agent.radius * 2f, controller.height * Mathf.Max(0.01f, transform.lossyScale.y));
+                agent.baseOffset = 0f;
+            }
+
             // Always start disabled: Unity logs "Failed to create agent..." if an
             // enabled agent wakes with no baked NavMesh. Re-enable in Start when safe.
             agent.enabled = false;
@@ -158,7 +167,9 @@ public class EnemyMotor : MonoBehaviour
             hitFacingLockTimer -= EnemyClock.deltaTime;
         }
 
-        activeSpeedOverride = -1f;
+        // Do not clear activeSpeedOverride here. Motor.Update (-100) runs before
+        // EnemyAI (-50), so Move() consumes the value AI wrote last frame. AI
+        // resets and rewrites the override each Update.
     }
 
     void Move()
@@ -331,6 +342,11 @@ public class EnemyMotor : MonoBehaviour
         v.y = 0f;
         return v.magnitude;
     }
+
+    /// <summary>True while AI asked to move this frame — steadier than CC velocity for anims.</summary>
+    public bool HasMoveIntent => moveDirection.sqrMagnitude > 0.0001f;
+
+    public Vector3 MoveIntent => moveDirection;
 
     public bool IsGrounded()
     {

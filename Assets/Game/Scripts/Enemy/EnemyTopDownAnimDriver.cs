@@ -13,6 +13,8 @@ public class EnemyTopDownAnimDriver : MonoBehaviour
     float moveDeadzoneSqr;
 
     Vector3 lastMoveDir = Vector3.forward;
+    bool movingLatched;
+    float movingLatchUntil;
 
     /// <summary>Flat facing the blend tree is showing. Same vector as MoveX / MoveY.</summary>
     public Vector3 SpriteFacing { get; private set; } = Vector3.forward;
@@ -73,8 +75,22 @@ public class EnemyTopDownAnimDriver : MonoBehaviour
 
         bool defending = ai != null && ai.isDefending;
         float speed = defending ? 0f : motor.GetSpeed();
+        bool intent = !defending && motor.HasMoveIntent;
+        bool speedMoving = speed > moveDeadzone;
 
-        bool isMoving = speed > moveDeadzone;
+        // Prefer move intent over CC velocity so micro-stops on the ring do not
+        // flicker Idle. A short latch covers the frame Stop clears intent early.
+        if (intent || speedMoving)
+        {
+            movingLatched = true;
+            movingLatchUntil = Time.time + 0.08f;
+        }
+        else if (movingLatched && Time.time >= movingLatchUntil)
+        {
+            movingLatched = false;
+        }
+
+        bool isMoving = !defending && movingLatched;
 
         Vector3 dir = defending ? ai.DefendFacing : GetMoveDirection();
 
@@ -126,6 +142,12 @@ public class EnemyTopDownAnimDriver : MonoBehaviour
 
     Vector3 GetMoveDirection()
     {
+        if (motor.HasMoveIntent)
+            return motor.MoveIntent;
+
+        if (!motor.controller)
+            return Vector3.zero;
+
         Vector3 v = motor.controller.velocity;
         v.y = 0f;
 

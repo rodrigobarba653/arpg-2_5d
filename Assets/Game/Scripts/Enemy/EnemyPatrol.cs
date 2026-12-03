@@ -34,6 +34,10 @@ public class EnemyPatrol : MonoBehaviour
              "wherever it left off.")]
     public bool restartOnResume = false;
 
+    [Tooltip("When returning from a chase/leash, pick the nearest reachable waypoint " +
+             "by NavMesh path length (falls back to straight-line distance).")]
+    public bool pickNearestOnReturn = true;
+
     [Header("Gizmos")]
     public bool drawGizmos = true;
     public Color gizmoColor = new Color(0.2f, 0.8f, 1f, 0.8f);
@@ -43,8 +47,28 @@ public class EnemyPatrol : MonoBehaviour
     float waitTimer;
     bool finished;
     bool wasActiveLastFrame;
+    bool preferNearestNextResume;
 
     public bool HasRoute => waypoints != null && waypoints.Length > 0;
+
+    /// <summary>Centroid of valid waypoints, or this transform if none.</summary>
+    public Vector3 GetHomePosition()
+    {
+        if (!HasRoute)
+            return transform.position;
+
+        Vector3 sum = Vector3.zero;
+        int count = 0;
+        for (int i = 0; i < waypoints.Length; i++)
+        {
+            if (waypoints[i] == null)
+                continue;
+            sum += waypoints[i].position;
+            count++;
+        }
+
+        return count > 0 ? sum / count : transform.position;
+    }
 
     /// <summary>
     /// Drive the motor toward the current waypoint, handle the wait, and
@@ -55,19 +79,30 @@ public class EnemyPatrol : MonoBehaviour
         if (!HasRoute || motor == null)
             return;
 
-        // Detect "just resumed patrol" — optionally restart route.
-        if (!wasActiveLastFrame && restartOnResume)
+        // Detect "just resumed patrol" — optionally restart route or snap to nearest.
+        if (!wasActiveLastFrame)
         {
-            currentIndex = 0;
-            pingPongDir = 1;
             finished = false;
             waitTimer = 0f;
+
+            if (restartOnResume)
+            {
+                currentIndex = 0;
+                pingPongDir = 1;
+            }
+            else if (preferNearestNextResume || pickNearestOnReturn)
+            {
+                SelectNearestWaypoint(self.position);
+            }
+
+            preferNearestNextResume = false;
         }
         wasActiveLastFrame = true;
 
         if (finished)
         {
             motor.Stop();
+            EnemyNavigation.ResetPath(motor);
             return;
         }
 
@@ -85,10 +120,7 @@ public class EnemyPatrol : MonoBehaviour
         if (dist <= arriveDistance)
         {
             motor.Stop();
-
-            // Stop the agent's path while waiting so it doesn't slide.
-            if (motor.agent != null && motor.agent.enabled && motor.agent.isOnNavMesh)
-                motor.agent.ResetPath();
+            EnemyNavigation.ResetPath(motor);
 
             waitTimer -= EnemyClock.deltaTime;
             if (waitTimer <= 0f)
@@ -97,29 +129,57 @@ public class EnemyPatrol : MonoBehaviour
             return;
         }
 
-        // Pathfinding via NavMeshAgent if available, otherwise straight line.
-        Vector3 moveDir = toWp.normalized;
-
-        if (motor.agent != null && motor.agent.enabled && motor.agent.isOnNavMesh)
-        {
-            // Only re-issue when the destination actually changed (cheap perf).
-            if ((motor.agent.destination - wp.position).sqrMagnitude > 0.01f)
-                motor.agent.SetDestination(wp.position);
-
-            Vector3 desired = motor.agent.desiredVelocity;
-            desired.y = 0f;
-
-            if (desired.sqrMagnitude > 0.001f)
-                moveDir = desired.normalized;
-        }
-
-        motor.SetMoveDirection(moveDir);
+        if (EnemyNavigation.TrySteer(motor, self.position, wp.position, out Vector3 moveDir))
+            motor.SetMoveDirection(moveDir);
+        else
+            motor.Stop();
     }
 
     /// <summary>Called by EnemyAI when patrol stops (combat starts, etc).</summary>
     public void OnPatrolPaused()
     {
         wasActiveLastFrame = false;
+    }
+
+    /// <summary>
+    /// Next resume should path to the nearest waypoint (leash / aborted chase).
+    /// </summary>
+    public void RequestNearestOnResume()
+    {
+        preferNearestNextResume = true;
+        wasActiveLastFrame = false;
+    }
+
+    public void SelectNearestWaypoint(Vector3 from)
+    {
+        if (!HasRoute)
+            return;
+
+        int best = -1;
+        float bestCost = float.PositiveInfinity;
+
+        for (int i = 0; i < waypoints.Length; i++)
+        {
+            if (waypoints[i] == null)
+                continue;
+
+            float cost = EnemyNavigation.PathLength(from, waypoints[i].position);
+            if (float.IsInfinity(cost))
+            {
+                Vector3 flat = waypoints[i].position - from;
+                flat.y = 0f;
+                cost = flat.magnitude + 1000f; // Prefer real paths over straight fallback.
+            }
+
+            if (cost < bestCost)
+            {
+                bestCost = cost;
+                best = i;
+            }
+        }
+
+        if (best >= 0)
+            currentIndex = best;
     }
 
     Transform GetCurrentWaypoint()

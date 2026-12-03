@@ -34,6 +34,24 @@ public static class EventActionEditorUtility
                 case MoveCharacterAction.DestinationMode.RelativeOffset:
                     dest = $"rel ({move.relativeOffset.x:0.#},{move.relativeOffset.y:0.#},{move.relativeOffset.z:0.#})";
                     break;
+                case MoveCharacterAction.DestinationMode.WaypointPath:
+                {
+                    int n = 0;
+                    string last = "(no WP)";
+                    if (move.waypoints != null)
+                    {
+                        for (int i = 0; i < move.waypoints.Length; i++)
+                        {
+                            if (move.waypoints[i] == null)
+                                continue;
+                            n++;
+                            last = move.waypoints[i].name;
+                        }
+                    }
+
+                    dest = n <= 0 ? "(no WP)" : (n == 1 ? last : $"WP×{n} → {last}");
+                    break;
+                }
                 default:
                     dest = $"({move.worldPosition.x:0.#},{move.worldPosition.z:0.#})";
                     break;
@@ -197,6 +215,25 @@ public static class EventActionEditorUtility
 
             if (mode == MoveCharacterAction.DestinationMode.Marker && move.destination == null)
                 into.Add($"[{index}] Move Character Marker mode missing Destination.");
+
+            if (mode == MoveCharacterAction.DestinationMode.WaypointPath)
+            {
+                bool any = false;
+                if (move.waypoints != null)
+                {
+                    for (int w = 0; w < move.waypoints.Length; w++)
+                    {
+                        if (move.waypoints[w] != null)
+                        {
+                            any = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!any)
+                    into.Add($"[{index}] Move Character Waypoint Path has no Transforms.");
+            }
         }
 
         if (leaf is FaceCharacterAction face)

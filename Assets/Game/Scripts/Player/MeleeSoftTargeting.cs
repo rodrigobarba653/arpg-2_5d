@@ -69,6 +69,14 @@ public class MeleeSoftTargeting : MonoBehaviour
              "Higher than the normal cap so a short follow-up step can still reach attack spacing.")]
     [SerializeField] float latchMaxLungeScale = 8f;
 
+    [Tooltip("After a connecting hit, later steps always try to travel at least this far " +
+             "toward the enemy. Stops the follow-up from standing still when spacing math " +
+             "thinks the player is already in range (common after knockback / big hurtboxes).")]
+    [SerializeField] float latchMinTravel = 0.55f;
+
+    [Tooltip("Extra meters to step inside normal attack spacing on latched follow-ups.")]
+    [SerializeField] float latchExtraCloseIn = 0.35f;
+
     [Header("Combo Target Retention")]
     [Tooltip("Drop ComboTarget if farther than this from the player.")]
     [SerializeField] float retentionRadius = 6.5f;
@@ -370,10 +378,18 @@ public class MeleeSoftTargeting : MonoBehaviour
         float baseSpeed, float baseDuration, float easeOutPower, bool directLatch)
     {
         float spacing = ResolveAttackSpacing(enemy);
+        if (directLatch && comboStep >= 2)
+            spacing = Mathf.Max(minCenterSpacing, spacing - Mathf.Max(0f, latchExtraCloseIn));
         debugAttackSpacing = spacing;
 
         // How far we still need to travel to sit at correct attack spacing (not onto enemy center).
         float desiredTravel = Mathf.Max(0f, centerDist - spacing);
+
+        // Successful hit1 → always inch in on later steps so Attack2/3 can connect
+        // even if knockback or a fat hurtbox made spacing look "done".
+        if (directLatch && comboStep >= 2 && latchMinTravel > 0f)
+            desiredTravel = Mathf.Max(desiredTravel, latchMinTravel);
+
         debugDesiredTravel = desiredTravel;
 
         float nominal = EstimateLungeDistance(baseSpeed, baseDuration, easeOutPower);
@@ -381,6 +397,7 @@ public class MeleeSoftTargeting : MonoBehaviour
             return desiredTravel <= 0f ? minLungeScale : 1f;
 
         // Already in range → shrink/cancel positional lunge (anim still plays).
+        // Latched follow-ups keep a real scale from latchMinTravel above.
         if (desiredTravel <= 0.001f)
             return minLungeScale;
 

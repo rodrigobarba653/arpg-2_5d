@@ -274,8 +274,9 @@ public sealed class DialogueEditorWindow : EditorWindow
                     chatboxAim.enumValueIndex = (int)DialogueChatboxAim.Screen;
             }
 
-            bool isPlayer = DialogueActiveCharacter.IsActivePlayerAlias(speakerId.stringValue);
-            DrawSpeakerRow(speakerId, displayName, ref isPlayer);
+            SerializedProperty speakerKind = element.FindPropertyRelative("speakerKind");
+            bool isPlayer = false;
+            DrawSpeakerRow(speakerId, displayName, speakerKind, ref isPlayer);
             DrawChatboxAimRow(element);
             DrawPortraitRow(isPlayer, speakerId.stringValue, portraitMode, portraitSprite, portraitVariants);
 
@@ -347,36 +348,55 @@ public sealed class DialogueEditorWindow : EditorWindow
         }
     }
 
-    void DrawSpeakerRow(SerializedProperty speakerId, SerializedProperty displayName, ref bool isPlayer)
+    void DrawSpeakerRow(
+        SerializedProperty speakerId,
+        SerializedProperty displayName,
+        SerializedProperty speakerKind,
+        ref bool isPlayer)
     {
-        int mode = isPlayer ? 0 : 1;
+        int mode = ResolveSpeakerMode(speakerId, displayName, speakerKind);
         int nextMode = EditorGUILayout.Popup(
             "Speaker",
             mode,
-            new[] { "Active Player", "NPC (scene character)" });
+            new[] { "Active Player", "NPC (scene character)", "Manual (typed name)" });
+
         if (nextMode != mode)
         {
+            if (speakerKind != null)
+                speakerKind.enumValueIndex = nextMode;
+
             if (nextMode == 0)
             {
                 speakerId.stringValue = DialogueAuthoringOps.ActivePlayerSpeakerId;
                 displayName.stringValue = "";
-                isPlayer = true;
             }
-            else
+            else if (nextMode == 1)
+            {
+                if (DialogueActiveCharacter.IsActivePlayerAlias(speakerId.stringValue))
+                    speakerId.stringValue = "";
+            }
+            else if (DialogueActiveCharacter.IsActivePlayerAlias(speakerId.stringValue))
             {
                 speakerId.stringValue = "";
-                isPlayer = false;
             }
         }
-        else
+        else if (speakerKind != null && speakerKind.enumValueIndex != nextMode)
         {
-            isPlayer = nextMode == 0;
+            speakerKind.enumValueIndex = nextMode;
         }
+
+        isPlayer = nextMode == 0;
 
         if (isPlayer)
         {
             speakerId.stringValue = DialogueAuthoringOps.ActivePlayerSpeakerId;
             EditorGUILayout.LabelField("Scene Character", "Active Player (Jyn / Ax automatically)");
+            return;
+        }
+
+        if (nextMode == 2)
+        {
+            DrawManualSpeakerFields(speakerId, displayName);
             return;
         }
 
@@ -419,7 +439,7 @@ public sealed class DialogueEditorWindow : EditorWindow
         else
         {
             EditorGUILayout.HelpBox(
-                "Speaker id '" + speakerId.stringValue + "' has no DialogueSpeakerBinding in the open scenes. Pick the NPC above.",
+                "Speaker id '" + speakerId.stringValue + "' has no DialogueSpeakerBinding in the open scenes. Pick the NPC above, or switch Speaker to Manual.",
                 MessageType.Warning);
         }
 
@@ -428,6 +448,100 @@ public sealed class DialogueEditorWindow : EditorWindow
             EditorGUILayout.PropertyField(speakerId, new GUIContent("Speaker Id (advanced)"));
             EditorGUILayout.PropertyField(displayName, new GUIContent("Display Name Override"));
         }
+    }
+
+    static int ResolveSpeakerMode(
+        SerializedProperty speakerId,
+        SerializedProperty displayName,
+        SerializedProperty speakerKind)
+    {
+        if (DialogueActiveCharacter.IsActivePlayerAlias(speakerId.stringValue))
+            return 0;
+
+        if (speakerKind != null)
+        {
+            int stored = speakerKind.enumValueIndex;
+            if (stored == (int)DialogueSpeakerKind.Manual)
+                return 2;
+            if (stored == (int)DialogueSpeakerKind.SceneNpc)
+                return 1;
+            if (stored == (int)DialogueSpeakerKind.ActivePlayer)
+            {
+                // Legacy: field defaulted to ActivePlayer on old NPC lines.
+                speakerKind.enumValueIndex = (int)DialogueSpeakerKind.SceneNpc;
+                return 1;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(displayName.stringValue) &&
+            DialogueSpeakerBindingLookup.Find(speakerId.stringValue) == null)
+            return 2;
+
+        return 1;
+    }
+
+    void DrawManualSpeakerFields(SerializedProperty speakerId, SerializedProperty displayName)
+    {
+        EditorGUI.BeginChangeCheck();
+        string name = EditorGUILayout.TextField(
+            new GUIContent(
+                "Speaker Name",
+                "Shown on the chatbox. No scene NPC required — use Chatbox placement = Screen if they are off-camera."),
+            displayName.stringValue ?? "");
+        if (EditorGUI.EndChangeCheck())
+        {
+            displayName.stringValue = name;
+            if (string.IsNullOrEmpty(speakerId.stringValue) && !string.IsNullOrEmpty(name))
+                speakerId.stringValue = SyncedManualSpeakerId(name);
+        }
+
+        if (string.IsNullOrEmpty(displayName.stringValue))
+            EditorGUILayout.HelpBox("Type the name that should appear above the line.", MessageType.Warning);
+
+        if (showAdvancedIds)
+        {
+            EditorGUILayout.PropertyField(
+                speakerId,
+                new GUIContent(
+                    "Speaker Id",
+                    "Internal id for layout / portraits. Auto-filled from the name if empty."));
+        }
+        else if (!string.IsNullOrEmpty(speakerId.stringValue))
+        {
+            EditorGUILayout.LabelField(" ", "id " + speakerId.stringValue, hintStyle);
+        }
+
+        EditorGUILayout.LabelField(
+            " ",
+            "Portrait: set Custom (or add this id to the roster). Prefer Screen placement if there is no body in scene.",
+            hintStyle);
+    }
+
+    static string SyncedManualSpeakerId(string displayName)
+    {
+        if (string.IsNullOrEmpty(displayName))
+            return "manual_speaker";
+
+        var sb = new System.Text.StringBuilder(displayName.Length + 8);
+        sb.Append("manual_");
+        bool sep = true;
+        for (int i = 0; i < displayName.Length; i++)
+        {
+            char c = displayName[i];
+            if (char.IsLetterOrDigit(c))
+            {
+                sb.Append(char.ToLowerInvariant(c));
+                sep = false;
+            }
+            else if (!sep)
+            {
+                sb.Append('_');
+                sep = true;
+            }
+        }
+
+        string slug = sb.ToString().TrimEnd('_');
+        return slug.Length > 7 ? slug : "manual_speaker";
     }
 
     void DrawPortraitRow(
@@ -918,9 +1032,14 @@ public sealed class DialogueEditorWindow : EditorWindow
         if (end == null)
             end = DialogueAuthoringOps.AddEnd(asset);
 
+        // List order is authoring order. Always rewrite next links for a linear trunk
+        // so ↑/↓ cannot leave a stale next (which caused loops) or a stale entry.
         for (int i = 0; i < asset.nodes.Count; i++)
         {
             DialogueNode n = asset.nodes[i];
+            if (n is DialogueEndNode)
+                continue;
+
             if (n is DialogueLineNode line)
             {
                 if (prev != null)
@@ -940,19 +1059,21 @@ public sealed class DialogueEditorWindow : EditorWindow
                 prev = null;
             }
         }
-        if (prev != null && string.IsNullOrEmpty(prev.nextNodeId))
+
+        // Last line in the trunk always ends (overwrite stale next that pointed earlier).
+        if (prev != null)
             prev.nextNodeId = end.nodeId;
-        if (string.IsNullOrEmpty(asset.entryNodeId) || asset.FindNode(asset.entryNodeId) == null)
+
+        // Entry follows the first playable card in the list (what ↑/↓ rearranges).
+        for (int i = 0; i < asset.nodes.Count; i++)
         {
-            for (int i = 0; i < asset.nodes.Count; i++)
+            if (asset.nodes[i] != null && !(asset.nodes[i] is DialogueEndNode))
             {
-                if (asset.nodes[i] != null && !(asset.nodes[i] is DialogueEndNode))
-                {
-                    asset.entryNodeId = asset.nodes[i].nodeId;
-                    break;
-                }
+                asset.entryNodeId = asset.nodes[i].nodeId;
+                break;
             }
         }
+
         EditorUtility.SetDirty(asset);
         Bind();
         RefreshIssues();

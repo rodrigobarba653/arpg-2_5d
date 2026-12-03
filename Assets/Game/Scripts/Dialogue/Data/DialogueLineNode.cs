@@ -4,10 +4,13 @@ using UnityEngine;
 [System.Serializable]
 public class DialogueLineNode : DialogueNode
 {
-    [Tooltip("Roster character id (e.g. jyn, villager_a).")]
+    [Tooltip("Active Player / Scene NPC / Manual (typed name). Legacy assets without this field migrate in the Dialogue editor.")]
+    public DialogueSpeakerKind speakerKind = DialogueSpeakerKind.ActivePlayer;
+
+    [Tooltip("Roster / binding id (e.g. jyn, villager_a). Manual lines may use a free id.")]
     public string speakerId = "";
 
-    [Tooltip("Optional display-name override. Empty = roster / speakerId.")]
+    [Tooltip("Name shown on the chatbox. Required for Manual. Optional override for Player/NPC (empty = roster / binding).")]
     public string speakerDisplayName = "";
 
     [TextArea(2, 6)]

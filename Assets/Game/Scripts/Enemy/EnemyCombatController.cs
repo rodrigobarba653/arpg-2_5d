@@ -137,6 +137,8 @@ public class EnemyCombatController : MonoBehaviour
     float nextAttackTime;
     bool orbitArmed;
     float orbitReadyAt;
+    bool orbitPaused;
+    float orbitRemaining;
     float attackStartedAt;
     bool isAttacking;
     bool hitboxEnabledByTimer;
@@ -242,13 +244,13 @@ public class EnemyCombatController : MonoBehaviour
 
         if (ai != null && ai.isAlerting)
         {
-            DisarmOrbitCountdown();
+            PauseOrbitCountdown();
             return;
         }
 
         if (ai != null && ai.isDefending)
         {
-            DisarmOrbitCountdown();
+            PauseOrbitCountdown();
             return;
         }
 
@@ -256,6 +258,13 @@ public class EnemyCombatController : MonoBehaviour
             return;
 
         if (EnemyClock.time < hitStunUntil)
+        {
+            PauseOrbitCountdown();
+            return;
+        }
+
+        // Walking home / leash return must not swing from a leftover orbit arm.
+        if (ai != null && (ai.IsReturningToPatrol || (!ai.IsChasing && !ai.IsOpeningRushing)))
         {
             DisarmOrbitCountdown();
             return;
@@ -267,12 +276,17 @@ public class EnemyCombatController : MonoBehaviour
         if (ai != null && !ai.UsesMelee)
             return;
 
-        float dist = Vector3.Distance(transform.position, player.position);
+        // Match EnemyAI's planar distance — 3D distance was disarming the orbit
+        // countdown while they were clearly strafing on the ring.
+        Vector3 toPlayer = player.position - transform.position;
+        toPlayer.y = 0f;
+        float dist = toPlayer.magnitude;
         float range = ai != null ? ai.MeleeRange(this) : attackDistance;
+        float exitRange = range * 1.25f + 0.15f;
         if (ai != null)
             ai.TickCloseInMix(dist);
 
-        if (dist > range)
+        if (dist > exitRange && !(ai != null && ai.InOrbit(dist)))
         {
             DisarmOrbitCountdown();
             return;
@@ -314,26 +328,36 @@ public class EnemyCombatController : MonoBehaviour
 
             if (!reactions.AllowsAttack)
             {
-                DisarmOrbitCountdown();
+                PauseOrbitCountdown();
                 return;
             }
         }
 
-        // Countdown starts on the orbit, not while still walking in.
-        if (ai != null && !ai.InOrbit(dist))
+        // Opening rush: swing as soon as we're in range — don't wait for orbit/strafe.
+        if (ai != null && ai.IsOpeningRushing)
+        {
+            DisarmOrbitCountdown();
+            if (EnemyClock.time < nextAttackTime)
+                return;
+            if (!EnemyAttackScheduler.Instance.TryReserve(this))
+                return;
+            StartAttack();
+            return;
+        }
+
+        // Countdown starts on the orbit / while strafing, not while still walking in.
+        if (ai != null && !ai.InOrbit(dist) && !ai.IsStrafing)
         {
             DisarmOrbitCountdown();
             return;
         }
 
-        if (!orbitArmed)
-        {
-            orbitArmed = true;
-            float fresh = EnemyClock.time + attackCooldown;
-            orbitReadyAt = nextAttackTime > EnemyClock.time ? nextAttackTime : fresh;
-        }
+        ArmOrbitCountdown();
 
         if (EnemyClock.time < orbitReadyAt)
+            return;
+
+        if (dist > range)
             return;
 
         if (!EnemyAttackScheduler.Instance.TryReserve(this))
@@ -342,16 +366,49 @@ public class EnemyCombatController : MonoBehaviour
         StartAttack();
     }
 
+    void PauseOrbitCountdown()
+    {
+        if (!orbitArmed || orbitPaused)
+            return;
+
+        orbitPaused = true;
+        orbitRemaining = Mathf.Max(0f, orbitReadyAt - EnemyClock.time);
+    }
+
+    void ArmOrbitCountdown()
+    {
+        if (orbitPaused)
+        {
+            orbitPaused = false;
+            orbitArmed = true;
+            orbitReadyAt = EnemyClock.time + orbitRemaining;
+            return;
+        }
+
+        if (orbitArmed)
+            return;
+
+        orbitArmed = true;
+        float fresh = EnemyClock.time + attackCooldown;
+        orbitReadyAt = nextAttackTime > EnemyClock.time ? nextAttackTime : fresh;
+    }
+
     void DisarmOrbitCountdown()
     {
         orbitArmed = false;
+        orbitPaused = false;
+        orbitRemaining = 0f;
     }
 
     void StartAttack()
     {
         isAttacking = true;
         orbitArmed = false;
+        orbitPaused = false;
+        orbitRemaining = 0f;
         attackStartedAt = EnemyClock.time;
+        if (ai != null && ai.IsOpeningRushing)
+            ai.NotifyOpeningRushStrike();
         hitboxEnabledByTimer = false;
         hitboxDisabledByTimer = false;
 

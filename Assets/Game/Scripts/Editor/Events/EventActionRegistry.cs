@@ -49,6 +49,7 @@ public static class EventActionRegistry
         new Entry(typeof(CameraMoveAction), "Camera", "Camera Move", true, false),
         new Entry(typeof(CameraShakeAction), "Camera", "Camera Shake", true, false),
         new Entry(typeof(GameplayFollowOffsetAction), "Camera", "Gameplay Follow Offset", true, false),
+        new Entry(typeof(CameraFarClipAction), "Camera", "Camera Far Clip", true, false),
 
         // Characters
         new Entry(typeof(MoveCharacterAction), "Characters", "Move Character", false, false),
