@@ -39,6 +39,7 @@ MonoBehaviour:
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_1
+        speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
         text: It sounded like a door just open.
@@ -53,6 +54,9 @@ MonoBehaviour:
         portraitVariants: []
         nextNodeId: end
         chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
         typewriterCharsPerSecond: 0
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}

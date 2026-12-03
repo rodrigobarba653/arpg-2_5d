@@ -278,6 +278,7 @@ public sealed class DialogueEditorWindow : EditorWindow
             bool isPlayer = false;
             DrawSpeakerRow(speakerId, displayName, speakerKind, ref isPlayer);
             DrawChatboxAimRow(element);
+            DrawChatboxStyleRow(element);
             DrawPortraitRow(isPlayer, speakerId.stringValue, portraitMode, portraitSprite, portraitVariants);
 
             if (isPlayer)
@@ -333,19 +334,70 @@ public sealed class DialogueEditorWindow : EditorWindow
         int next = EditorGUILayout.Popup(
             new GUIContent(
                 "Chatbox placement",
-                "Follow Speaker = tail toward character. Screen = top banner, no tail (Player/NPC off-camera)."),
+                "Follow Speaker = tail toward character. Screen = docked banner, no tail (Player/NPC off-camera)."),
             idx,
             new[] { "Follow Speaker", "Screen (no pointer / off-camera)" });
         if (next != idx)
             aim.enumValueIndex = next;
 
-        if (next == (int)DialogueChatboxAim.Screen)
+        if (next != (int)DialogueChatboxAim.Screen)
+            return;
+
+        SerializedProperty modeProp = element.FindPropertyRelative("screenPositionMode");
+        SerializedProperty compassProp = element.FindPropertyRelative("screenCompass");
+
+        int modeIdx = modeProp != null ? Mathf.Clamp(modeProp.enumValueIndex, 0, 1) : 0;
+        int nextMode = EditorGUILayout.Popup(
+            new GUIContent(
+                "Screen position",
+                "Automatic = top-center. Manual = pick a compass edge or corner."),
+            modeIdx,
+            new[] { "Automatic", "Manual" });
+        if (modeProp != null && nextMode != modeIdx)
+            modeProp.enumValueIndex = nextMode;
+
+        if (nextMode == (int)DialogueScreenPositionMode.Manual && compassProp != null)
         {
-            EditorGUILayout.LabelField(
-                " ",
-                "Top of screen · large · no tail · speaker + portrait still apply",
-                hintStyle);
+            int compassIdx = Mathf.Clamp(compassProp.enumValueIndex, 0, 7);
+            int nextCompass = EditorGUILayout.Popup(
+                new GUIContent("Compass", "Where the screen banner docks on the safe area."),
+                compassIdx,
+                new[]
+                {
+                    "North",
+                    "Northeast",
+                    "East",
+                    "Southeast",
+                    "South",
+                    "Southwest",
+                    "West",
+                    "Northwest",
+                });
+            if (nextCompass != compassIdx)
+                compassProp.enumValueIndex = nextCompass;
         }
+
+        string hint = nextMode == (int)DialogueScreenPositionMode.Manual
+            ? "Manual dock · large · no tail · speaker + portrait still apply"
+            : "Automatic top-center · large · no tail · speaker + portrait still apply";
+        EditorGUILayout.LabelField(" ", hint, hintStyle);
+    }
+
+    void DrawChatboxStyleRow(SerializedProperty element)
+    {
+        SerializedProperty style = element.FindPropertyRelative("chatboxStyle");
+        if (style == null)
+            return;
+
+        int idx = Mathf.Clamp(style.enumValueIndex, 0, 1);
+        int next = EditorGUILayout.Popup(
+            new GUIContent(
+                "Chatbox color",
+                "Default = coral kit. Teal = hue-shift frame/outline toward cyan."),
+            idx,
+            new[] { "Default (coral)", "Teal" });
+        if (next != idx)
+            style.enumValueIndex = next;
     }
 
     void DrawSpeakerRow(

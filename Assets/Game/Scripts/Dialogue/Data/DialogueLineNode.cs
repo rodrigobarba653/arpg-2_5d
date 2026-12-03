@@ -36,8 +36,17 @@ public class DialogueLineNode : DialogueNode
     [Tooltip("Next node id. Empty = end conversation.")]
     public string nextNodeId = "";
 
-    [Tooltip("Follow Speaker = point at character. Screen = top banner, no tail (off-camera VO still uses Player/NPC portraits).")]
+    [Tooltip("Follow Speaker = point at character. Screen = docked banner, no tail (off-camera VO still uses Player/NPC portraits).")]
     public DialogueChatboxAim chatboxAim = DialogueChatboxAim.FollowSpeaker;
+
+    [Tooltip("Screen aim only. Automatic = top-center. Manual = pick a compass edge/corner.")]
+    public DialogueScreenPositionMode screenPositionMode = DialogueScreenPositionMode.Automatic;
+
+    [Tooltip("Screen aim + Manual only. Where the banner docks on the safe area.")]
+    public DialogueScreenCompass screenCompass = DialogueScreenCompass.North;
+
+    [Tooltip("Default = coral kit. Teal = hue-shifted frame/outline (pick per line).")]
+    public DialogueChatboxStyle chatboxStyle = DialogueChatboxStyle.Default;
 
     [Tooltip("Optional typewriter chars/sec override. 0 = use asset/service default.")]
     public float typewriterCharsPerSecond = 0f;

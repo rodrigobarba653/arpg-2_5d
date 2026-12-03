@@ -36,8 +36,15 @@ public class DialogueChatboxView : MonoBehaviour
 
     public DialoguePresentationPriority Priority { get; private set; }
 
-    /// <summary>True when spawned as a top-of-screen banner (no world tail).</summary>
+    /// <summary>True when spawned as a screen-docked banner (no world tail).</summary>
     public bool IsScreenBanner { get; set; }
+
+    /// <summary>Screen aim: Automatic (top-center) or Manual compass.</summary>
+    public DialogueScreenPositionMode ScreenPositionMode { get; set; } =
+        DialogueScreenPositionMode.Automatic;
+
+    /// <summary>Used when <see cref="ScreenPositionMode"/> is Manual.</summary>
+    public DialogueScreenCompass ScreenCompass { get; set; } = DialogueScreenCompass.North;
 
     string bodyFitText;
     bool bodyFitReady;

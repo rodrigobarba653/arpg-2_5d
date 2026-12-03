@@ -7,8 +7,8 @@ public enum DialogueChatboxAim
     FollowSpeaker = 0,
 
     /// <summary>
-    /// Top-of-screen banner, large, no tail — speaker can still be Player/NPC
-    /// (e.g. Active Player off-camera).
+    /// Screen-docked banner, large, no tail — speaker can still be Player/NPC
+    /// (e.g. Active Player off-camera). Position: Automatic (top) or Manual compass.
     /// </summary>
     Screen = 1,
 }

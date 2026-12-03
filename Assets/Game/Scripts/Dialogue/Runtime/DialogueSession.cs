@@ -362,6 +362,16 @@ public class DialogueSession
         // New (or re-shown) line: place from the character once, then pin.
         view.ClearPinnedScreenPosition();
         view.IsScreenBanner = screenPinned;
+        if (screenPinned)
+        {
+            view.ScreenPositionMode = line.screenPositionMode;
+            view.ScreenCompass = line.screenCompass;
+        }
+        else
+        {
+            view.ScreenPositionMode = DialogueScreenPositionMode.Automatic;
+            view.ScreenCompass = DialogueScreenCompass.North;
+        }
 
         Transform anchor = screenPinned
             ? null
@@ -386,6 +396,7 @@ public class DialogueSession
             speaker = DialogueActiveCharacter.FallbackDisplayName(resolvedId);
 
         view.SetSpeaker(speaker);
+        ApplyChatboxStyle(view, line.chatboxStyle);
 
         Sprite portrait = DialoguePortraitResolver.Resolve(line, line.speakerId, resolvedId, roster);
         view.SetPortrait(portrait);
@@ -796,7 +807,12 @@ public class DialogueSession
 
             if (view.IsScreenBanner || DialogueActiveCharacter.IsScreenAlias(key))
             {
-                layout.PlaceScreenTop(view, screenSizeHint, manualOffsetRef);
+                layout.PlaceScreen(
+                    view,
+                    screenSizeHint,
+                    manualOffsetRef,
+                    view.ScreenPositionMode,
+                    view.ScreenCompass);
                 ClearKitTailAim(view);
                 if (pin)
                     view.PinCurrentScreenPosition();
@@ -840,6 +856,15 @@ public class DialogueSession
         var kit = view.GetComponent<DialogueChatboxKitView>();
         if (kit != null)
             kit.ClearTailAim();
+    }
+
+    static void ApplyChatboxStyle(DialogueChatboxView view, DialogueChatboxStyle style)
+    {
+        if (view == null)
+            return;
+        var kit = view.GetComponent<DialogueChatboxKitView>();
+        if (kit != null)
+            kit.ApplyChromeStyle(style);
     }
 
     Vector2 ResolveAimScreen(string _, Transform primary, Transform fallback, Vector2 fallbackScreen)

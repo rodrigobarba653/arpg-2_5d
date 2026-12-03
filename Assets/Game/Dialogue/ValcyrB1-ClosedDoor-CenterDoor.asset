@@ -56,6 +56,9 @@ MonoBehaviour:
         portraitVariants: []
         nextNodeId: line_3
         chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
         typewriterCharsPerSecond: 0
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
@@ -79,6 +82,9 @@ MonoBehaviour:
         portraitVariants: []
         nextNodeId: line_1
         chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
         typewriterCharsPerSecond: 0
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
@@ -98,6 +104,9 @@ MonoBehaviour:
         portraitVariants: []
         nextNodeId: end
         chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
         typewriterCharsPerSecond: 0
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}

@@ -274,12 +274,28 @@ public class DialogueLayoutSolver
     }
 
     /// <summary>
-    /// Large interactive banner at the top of the safe area (no world pointer / no tail).
+    /// Large interactive banner docked on the safe area (no world pointer / no tail).
+    /// Automatic = top-center (legacy). Manual = compass edge/corner.
     /// </summary>
     public void PlaceScreenTop(
         DialogueChatboxView view,
         Vector2 sizeHint,
         Vector2 manualOffsetRef)
+    {
+        PlaceScreen(
+            view,
+            sizeHint,
+            manualOffsetRef,
+            DialogueScreenPositionMode.Automatic,
+            DialogueScreenCompass.North);
+    }
+
+    public void PlaceScreen(
+        DialogueChatboxView view,
+        Vector2 sizeHint,
+        Vector2 manualOffsetRef,
+        DialogueScreenPositionMode mode,
+        DialogueScreenCompass compass)
     {
         if (view == null || view.rectTransform == null)
             return;
@@ -292,15 +308,86 @@ public class DialogueLayoutSolver
         UseFittedHeight(view, ref size);
         size = ResolveSize(view, size, ambient: false);
 
+        // Side / corner docks: shrink a bit so East/West do not cover half the screen.
+        if (mode == DialogueScreenPositionMode.Manual && IsSideHeavyCompass(compass))
+        {
+            float maxSide = Mathf.Max(180f, safe.width * 0.48f);
+            if (size.x > maxSide)
+            {
+                ApplyInteractiveWidth(view, maxSide);
+                UseFittedHeight(view, ref size);
+                size = ResolveSize(view, size, ambient: false);
+            }
+        }
+
         Vector2 manualOffset = manualOffsetRef * (canvasScaleFactor > 0.01f ? canvasScaleFactor : 1f);
-        Vector2 pivot = new Vector2(0.5f, 1f);
-        float topPad = RefToScreen(8f);
-        Vector2 raw = new Vector2(safe.center.x, safe.yMax - topPad) + manualOffset;
+        DialogueScreenCompass dock = mode == DialogueScreenPositionMode.Manual
+            ? compass
+            : DialogueScreenCompass.North;
+        ResolveScreenDock(safe, dock, out Vector2 pivot, out Vector2 raw);
+        raw += manualOffset;
         Vector2 clamped = ClampPivotPosition(raw, size, pivot, safe);
 
         view.rectTransform.pivot = pivot;
         view.rectTransform.position = clamped;
         RegisterOccupied(view.GetScreenRect());
+    }
+
+    static bool IsSideHeavyCompass(DialogueScreenCompass compass)
+    {
+        return compass == DialogueScreenCompass.East ||
+               compass == DialogueScreenCompass.West ||
+               compass == DialogueScreenCompass.Northeast ||
+               compass == DialogueScreenCompass.Northwest ||
+               compass == DialogueScreenCompass.Southeast ||
+               compass == DialogueScreenCompass.Southwest;
+    }
+
+    void ResolveScreenDock(Rect safe, DialogueScreenCompass compass, out Vector2 pivot, out Vector2 raw)
+    {
+        float pad = RefToScreen(8f);
+        float xMin = safe.xMin + pad;
+        float xMax = safe.xMax - pad;
+        float yMin = safe.yMin + pad;
+        float yMax = safe.yMax - pad;
+        float xMid = safe.center.x;
+        float yMid = safe.center.y;
+
+        switch (compass)
+        {
+            case DialogueScreenCompass.Northeast:
+                pivot = new Vector2(1f, 1f);
+                raw = new Vector2(xMax, yMax);
+                break;
+            case DialogueScreenCompass.East:
+                pivot = new Vector2(1f, 0.5f);
+                raw = new Vector2(xMax, yMid);
+                break;
+            case DialogueScreenCompass.Southeast:
+                pivot = new Vector2(1f, 0f);
+                raw = new Vector2(xMax, yMin);
+                break;
+            case DialogueScreenCompass.South:
+                pivot = new Vector2(0.5f, 0f);
+                raw = new Vector2(xMid, yMin);
+                break;
+            case DialogueScreenCompass.Southwest:
+                pivot = new Vector2(0f, 0f);
+                raw = new Vector2(xMin, yMin);
+                break;
+            case DialogueScreenCompass.West:
+                pivot = new Vector2(0f, 0.5f);
+                raw = new Vector2(xMin, yMid);
+                break;
+            case DialogueScreenCompass.Northwest:
+                pivot = new Vector2(0f, 1f);
+                raw = new Vector2(xMin, yMax);
+                break;
+            default: // North
+                pivot = new Vector2(0.5f, 1f);
+                raw = new Vector2(xMid, yMax);
+                break;
+        }
     }
 
     /// <summary>

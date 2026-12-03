@@ -63,6 +63,9 @@ public class AmbientDialogueHandle
             speaker = line.speakerId;
 
         view.SetSpeaker(speaker);
+        var styleKit = view.GetComponent<DialogueChatboxKitView>();
+        if (styleKit != null)
+            styleKit.ApplyChromeStyle(line.chatboxStyle);
         view.SetPortrait(null); // Ambient never shows portraits.
         fullText = line.text ?? "";
         visibleChars = 0;

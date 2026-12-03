@@ -26,8 +26,12 @@ public class DialogueChatboxKitView : MonoBehaviour
     Vector2 lastAimScreen;
     bool hasAimTarget;
     float alongEdge;
+    DialogueChatboxStyle appliedStyle = DialogueChatboxStyle.Default;
 
     const float AxisBias = 1.15f;
+    const string HueShiftShaderName = "Game/UI/HueShift";
+    static Material tealHueMaterial;
+    static bool tealHueLookupFailed;
 
     public void ClearTailAim()
     {
@@ -200,6 +204,72 @@ public class DialogueChatboxKitView : MonoBehaviour
             // Mask PNG matches dialogue BG (#211824); white tint keeps multiply exact.
             tailMaskImage.color = Color.white;
         }
+
+        // Re-apply after slice harden so alpha/material restores stay intact.
+        ApplyChromeStyle(appliedStyle);
+    }
+
+    /// <summary>
+    /// Default = coral kit art. Teal = hue-shift frame + tail outline toward cyan.
+    /// Fill / mask / body stay unchanged. Safe to call every line (sticky bubbles).
+    /// </summary>
+    public void ApplyChromeStyle(DialogueChatboxStyle style)
+    {
+        appliedStyle = style;
+        Material mat = style == DialogueChatboxStyle.Teal ? GetTealHueMaterial() : null;
+
+        ApplyChromeMaterial(frameImage, mat);
+        ApplyChromeMaterial(tailOtImage, mat);
+
+        var chatbox = GetComponent<DialogueChatboxView>();
+        if (chatbox != null && chatbox.continueIndicator != null)
+        {
+            // Continue caret is already cyan-tinted; keep white multiply under teal material.
+            chatbox.continueIndicator.material = mat;
+            if (mat == null)
+                chatbox.continueIndicator.color = UiKitSprites.Cyan;
+            else
+                chatbox.continueIndicator.color = Color.white;
+        }
+    }
+
+    static void ApplyChromeMaterial(Image img, Material mat)
+    {
+        if (img == null)
+            return;
+        img.material = mat;
+        // Sprite RGB is authored coral; white multiply keeps the shader/hue path clean.
+        var c = img.color;
+        c.r = 1f;
+        c.g = 1f;
+        c.b = 1f;
+        c.a = 1f;
+        img.color = c;
+    }
+
+    static Material GetTealHueMaterial()
+    {
+        if (tealHueMaterial != null)
+            return tealHueMaterial;
+        if (tealHueLookupFailed)
+            return null;
+
+        Shader shader = Shader.Find(HueShiftShaderName);
+        if (shader == null)
+        {
+            tealHueLookupFailed = true;
+            Debug.LogWarning($"[Dialogue] Missing shader '{HueShiftShaderName}' — Teal chatbox style disabled.");
+            return null;
+        }
+
+        tealHueMaterial = new Material(shader) { name = "DialogueChatbox_TealHue", hideFlags = HideFlags.HideAndDontSave };
+        Color.RGBToHSV(UiKitSprites.Coral, out float coralH, out _, out _);
+        Color.RGBToHSV(UiKitSprites.Cyan, out float tealH, out _, out _);
+        float delta = (tealH - coralH) * 360f;
+        if (delta > 180f) delta -= 360f;
+        if (delta < -180f) delta += 360f;
+        tealHueMaterial.SetFloat("_HueShift", delta);
+        return tealHueMaterial;
     }
 
     static void HardenSliced(Image img, float ppuMul)
