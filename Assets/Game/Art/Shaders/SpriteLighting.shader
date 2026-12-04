@@ -963,8 +963,9 @@ Shader "Game/Sprite Lighting"
                 finalRGB += ApplyRimLimiter(rimRGB);
             }
 
-            // Combat writes an HDR white (or ClearFlash black). Paint toward
-            // plain white instead of adding it, so the hit does not bloom.
+            // Combat writes FlashColor (player hit tint, enemy bleach, or
+            // ClearFlash black). Blend toward that color — not hardcoded white —
+            // so Hit Flash Color / enemy flash tints are respected.
             // Near-black FlashColor must leave lighting untouched.
             float3 flashRGB = max((float3)_FlashColor.rgb, 0.0);
             float flashAmount = saturate(max(flashRGB.r, max(flashRGB.g, flashRGB.b)));
@@ -972,7 +973,9 @@ Shader "Game/Sprite Lighting"
             {
                 if (_FlashStrength > 0.001)
                     flashAmount *= saturate((float)_FlashStrength);
-                finalRGB = lerp(finalRGB, float3(1.0, 1.0, 1.0), flashAmount);
+                // Saturate the target so HDR whites (e.g. white*2) still bleach
+                // without blooming past 1.
+                finalRGB = lerp(finalRGB, saturate(flashRGB), flashAmount);
             }
 
             return float4(finalRGB,baseColor.a);

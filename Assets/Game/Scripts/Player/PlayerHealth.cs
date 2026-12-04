@@ -49,22 +49,25 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private float flickerDuration = 0.3f;
     [SerializeField] private float flickerInterval = 0.05f;
 
+    [Header("Hit Flash")]
+    [Tooltip("White flash on the body + child SpriteLightingControllers while the flicker runs.")]
+    [SerializeField] private Color hitFlashColor = Color.white;
+    [SerializeField, Range(0f, 1f)] private float hitFlashStrength = 1f;
+
     [Header("Camera Shake")]
     [SerializeField] private CameraShakeCinemachine cameraShake;
-    [SerializeField] private float hitShakeDuration = 0.10f;
-    [SerializeField] private float hitShakeMagnitude = 0.06f;
-
-    Renderer rend;
-    Material mat;
-    Color originalColor;
+    [SerializeField] private float hitShakeDuration = 0.18f;
+    [SerializeField] private float hitShakeMagnitude = 0.14f;
 
     SpriteRenderer[] spriteRenderers;
+    SpriteLightingController[] lightingControllers;
 
     Animator animator;
     PlayerMotor motor;
 
     Coroutine damageRoutine;
     Coroutine flickerRoutine;
+    Coroutine hitFlashRoutine;
 
     // Polled in Update — when reached, isTakingDamage is forced off. This is a
     // safety net so the player never gets stuck unable to attack / roll if the
@@ -76,25 +79,17 @@ public class PlayerHealth : MonoBehaviour
     /// where swap is denied around the moment of a hit.</summary>
     public float DamageLockEndTime => damageLockEndTime;
 
-    static readonly int TintColorID = Shader.PropertyToID("_TintColor");
+    static readonly int FlashColorID = Shader.PropertyToID("_FlashColor");
 
     void Awake()
     {
-        rend = GetComponentInChildren<Renderer>();
         spriteRenderers = GetComponentsInChildren<SpriteRenderer>(true);
+        lightingControllers = GetComponentsInChildren<SpriteLightingController>(true);
         animator = GetComponentInChildren<Animator>();
         motor = GetComponent<PlayerMotor>();
 
         if (cameraShake == null)
             cameraShake = FindFirstObjectByType<CameraShakeCinemachine>();
-
-        if (rend != null)
-        {
-            mat = rend.material;
-
-            if (mat.HasProperty(TintColorID))
-                originalColor = mat.GetColor(TintColorID);
-        }
     }
 
     void OnEnable()
@@ -134,6 +129,12 @@ public class PlayerHealth : MonoBehaviour
             StopCoroutine(flickerRoutine);
             flickerRoutine = null;
         }
+        if (hitFlashRoutine != null)
+        {
+            StopCoroutine(hitFlashRoutine);
+            hitFlashRoutine = null;
+        }
+        ClearHitFlash();
     }
 
     void Update()
@@ -225,7 +226,7 @@ public class PlayerHealth : MonoBehaviour
             motor.LockMovement(true);
 
         // =========================
-        // ✨ FLICKER
+        // ✨ FLICKER + WHITE FLASH
         // =========================
         // Only run the visual flicker on the ACTIVE party member. On a dormant
         // party member (hidden by PartyMemberControl), toggling the renderers
@@ -238,9 +239,13 @@ public class PlayerHealth : MonoBehaviour
         {
             if (flickerRoutine != null)
                 StopCoroutine(flickerRoutine);
+            if (hitFlashRoutine != null)
+                StopCoroutine(hitFlashRoutine);
 
             SetRenderersVisible(true);
+            ApplyHitFlash(true);
             flickerRoutine = StartCoroutine(FlickerRoutine());
+            hitFlashRoutine = StartCoroutine(HitFlashRoutine());
         }
 
         // =========================
@@ -253,6 +258,11 @@ public class PlayerHealth : MonoBehaviour
 
             if (flickerRoutine != null)
                 StopCoroutine(flickerRoutine);
+
+            if (hitFlashRoutine != null)
+                StopCoroutine(hitFlashRoutine);
+
+            ClearHitFlash();
 
             if (isActiveMember)
                 SetRenderersVisible(true);
@@ -285,6 +295,74 @@ public class PlayerHealth : MonoBehaviour
         flickerRoutine = null;
     }
 
+    IEnumerator HitFlashRoutine()
+    {
+        // Keep the bleach on for the full flicker window, then clear.
+        yield return new WaitForSeconds(flickerDuration);
+        ClearHitFlash();
+        hitFlashRoutine = null;
+    }
+
+    void ApplyHitFlash(bool on)
+    {
+        if (on)
+        {
+            if (lightingControllers != null)
+            {
+                for (int i = 0; i < lightingControllers.Length; i++)
+                {
+                    SpriteLightingController lighting = lightingControllers[i];
+                    if (lighting == null) continue;
+                    lighting.TriggerFlash(hitFlashColor, hitFlashStrength);
+                }
+            }
+
+            // Fallback for sprites without SpriteLightingController: push
+            // _FlashColor / white tint onto every child SpriteRenderer.
+            if (lightingControllers == null || lightingControllers.Length == 0)
+                WriteFlashFallback(hitFlashColor * hitFlashStrength);
+            return;
+        }
+
+        ClearHitFlash();
+    }
+
+    void ClearHitFlash()
+    {
+        if (lightingControllers != null)
+        {
+            for (int i = 0; i < lightingControllers.Length; i++)
+            {
+                SpriteLightingController lighting = lightingControllers[i];
+                if (lighting == null) continue;
+                lighting.ClearFlash();
+            }
+        }
+
+        if (lightingControllers == null || lightingControllers.Length == 0)
+            WriteFlashFallback(Color.black);
+    }
+
+    void WriteFlashFallback(Color color)
+    {
+        if (spriteRenderers == null) return;
+
+        for (int i = 0; i < spriteRenderers.Length; i++)
+        {
+            SpriteRenderer sr = spriteRenderers[i];
+            if (sr == null) continue;
+
+            Material matInstance = sr.material;
+            if (matInstance != null && matInstance.HasProperty(FlashColorID))
+                matInstance.SetColor(FlashColorID, color);
+
+            var block = new MaterialPropertyBlock();
+            sr.GetPropertyBlock(block);
+            block.SetColor(FlashColorID, color);
+            sr.SetPropertyBlock(block);
+        }
+    }
+
     void SetRenderersVisible(bool visible)
     {
         if (spriteRenderers == null || spriteRenderers.Length == 0)
@@ -296,19 +374,6 @@ public class PlayerHealth : MonoBehaviour
                 continue;
 
             spriteRenderers[i].enabled = visible;
-        }
-    }
-
-
-    IEnumerator FlashRed()
-    {
-        if (mat != null)
-        {
-            mat.SetColor(TintColorID, Color.red);
-
-            yield return new WaitForSeconds(0.08f);
-
-            mat.SetColor(TintColorID, originalColor);
         }
     }
 
