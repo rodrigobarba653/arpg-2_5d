@@ -11,6 +11,9 @@ public class MeleeHitbox : MonoBehaviour
              "use that weapon's damage instead of baseDamage.")]
     [SerializeField] private bool useEquippedWeaponDamage = true;
 
+    [Tooltip("When this hitbox belongs to an enemy: Normal Hit, or Electrocute/Burn status. Ignored for player→enemy hits.")]
+    [SerializeField] private DamageType damageType = DamageType.Normal;
+
     [Header("Hit Stop")]
     [SerializeField] private bool enableHitStop = true;
     [SerializeField] private float hitStopStep1 = 0.04f;
@@ -239,7 +242,7 @@ public class MeleeHitbox : MonoBehaviour
 
             DoHitStop();
             Vector3 dir = (player.transform.position - owner.position).normalized;
-            player.TakeDamage(ResolveDamage(), dir);
+            player.TakeDamage(ResolveDamage(), dir, damageType);
 
             EnemyCombatController enemyAttack = owner.GetComponent<EnemyCombatController>();
             if (enemyAttack != null)

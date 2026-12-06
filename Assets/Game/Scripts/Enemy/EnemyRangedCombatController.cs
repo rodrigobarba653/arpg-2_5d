@@ -18,6 +18,9 @@ public class EnemyRangedCombatController : MonoBehaviour
     [Tooltip("Damage when the projectile is a player fireball (AxFireball). EnemyProjectile prefabs use their own damage.")]
     public int projectileDamage = 5;
 
+    [Tooltip("Damage type for beam / marked-shot hits on the player. Projectile prefabs use their own Damage Type.")]
+    public DamageType projectileDamageType = DamageType.Normal;
+
     [Tooltip("World units per second for a fireball shot. 0 keeps the Speed on the fireball prefab. EnemyProjectile prefabs use their own speed.")]
     public float projectileSpeed = 12f;
 
@@ -595,7 +598,7 @@ public class EnemyRangedCombatController : MonoBehaviour
         if (Party.Active != null && marked != Party.Active)
             return;
 
-        marked.TakeDamage(projectileDamage, dir);
+        marked.TakeDamage(projectileDamage, dir, projectileDamageType);
     }
 
     bool PlayerInAimMarker()
@@ -711,7 +714,7 @@ public class EnemyRangedCombatController : MonoBehaviour
                 }
 
                 end = hits[i].point;
-                health.TakeDamage(projectileDamage, dir);
+                health.TakeDamage(projectileDamage, dir, projectileDamageType);
                 break;
             }
 

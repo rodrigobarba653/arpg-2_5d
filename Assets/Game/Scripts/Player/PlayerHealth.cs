@@ -135,6 +135,10 @@ public class PlayerHealth : MonoBehaviour
             hitFlashRoutine = null;
         }
         ClearHitFlash();
+
+        PlayerStatusEffects status = GetComponent<PlayerStatusEffects>();
+        if (status != null)
+            status.ClearImmediate();
     }
 
     void Update()
@@ -160,6 +164,15 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(int amount, Vector3 hitDirection)
     {
+        TakeDamage(amount, hitDirection, DamageType.Normal);
+    }
+
+    /// <summary>
+    /// Same as enemy hits. Electrocute/Burn still play Hit, then stun pose + VFX
+    /// via <see cref="PlayerStatusEffects"/>.
+    /// </summary>
+    public void TakeDamage(int amount, Vector3 hitDirection, DamageType damageType)
+    {
         PlayerCombatController combat = GetComponent<PlayerCombatController>();
         // Cancel the current attack/roll but KEEP InCombat so HurtCombat
         // (weapon sprites) plays instead of dropping to non-combat Hurt.
@@ -176,7 +189,7 @@ public class PlayerHealth : MonoBehaviour
         if (Party.Active == this)
             Party.NotifyActiveTookDamage();
 
-        Debug.Log($"[PlayerHealth] {name} took {amount} damage. HP = {currentHealth}/{maxHealth}", this);
+        Debug.Log($"[PlayerHealth] {name} took {amount} ({damageType}) damage. HP = {currentHealth}/{maxHealth}", this);
 
         // =========================
         // 📸 CAMERA SHAKE
@@ -185,7 +198,7 @@ public class PlayerHealth : MonoBehaviour
             cameraShake.Shake(hitShakeDuration, hitShakeMagnitude);
 
         // =========================
-        // 🎯 HIT ANIMATION (FACE ATTACKER)
+        // 🎯 FACE ATTACKER + HIT (always)
         // =========================
         // hitDirection is the knockback push (attacker -> player). Sprite/facing
         // must look the opposite way — toward where the attack came from.
@@ -197,17 +210,32 @@ public class PlayerHealth : MonoBehaviour
 
         knockbackDir.Normalize();
 
-        if (animator != null && motor != null)
+        Vector2 faceAttacker2D = Vector2.down;
+        if (motor != null)
         {
-            Vector2 faceAttacker2D = motor.WorldToFacing(-knockbackDir);
-
+            faceAttacker2D = motor.WorldToFacing(-knockbackDir);
             motor.LockFacing(faceAttacker2D);
+        }
 
+        if (animator != null)
+        {
             animator.SetFloat("HitX", faceAttacker2D.x);
             animator.SetFloat("HitY", faceAttacker2D.y);
 
             animator.ResetTrigger("Hit");
             animator.SetTrigger("Hit");
+        }
+
+        // Electrocute / Burn: after Hit, freeze on Roll sheet-frame 6 + VFX.
+        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.Burn;
+        float statusLock = 0f;
+        if (statusHit)
+        {
+            PlayerStatusEffects status = GetComponent<PlayerStatusEffects>();
+            if (status == null)
+                status = gameObject.AddComponent<PlayerStatusEffects>();
+            status.EnsureDefaults();
+            statusLock = status.Apply(damageType, faceAttacker2D);
         }
 
         // =========================
@@ -219,8 +247,9 @@ public class PlayerHealth : MonoBehaviour
         // =========================
         // 🧍 DAMAGE LOCK
         // =========================
+        float lockTime = Mathf.Max(damageLockTime, statusLock);
         isTakingDamage = true;
-        damageLockEndTime = Time.time + damageLockTime;
+        damageLockEndTime = Time.time + lockTime;
 
         if (motor != null)
             motor.LockMovement(true);

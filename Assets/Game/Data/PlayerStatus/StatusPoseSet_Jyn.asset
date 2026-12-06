@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bd1f68e6bf974fe78734f4e9609f79ec, type: 3}
+  m_Name: StatusPoseSet_Jyn
+  m_EditorClassIdentifier: 
+  directions:
+  - {fileID: 1213126392, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 901596997, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 870564293, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 94637564, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 1301287631, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 2146036058, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 891079867, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
+  - {fileID: 1608836289, guid: 3ef74876343444e55a8305f5cfaac1d9, type: 3}
