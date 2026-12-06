@@ -108,6 +108,10 @@ public class EnemyAI : MonoBehaviour
     [Tooltip("Speed used while chasing the player. 0 or less = use EnemyMotor.moveSpeed.")]
     public float chaseSpeed = 0f;
 
+    [Tooltip("Speed while returning home to the patrol route. 0 = chaseSpeed if set, else patrolSpeed × 1.5. " +
+             "When the route resumes, patrolSpeed applies again.")]
+    public float returnToPatrolSpeed = 0f;
+
     [Tooltip("Fraction of chase speed when the enemy is not closing in. That covers circling a surround slot, the hold sidestep, and stepping away.")]
     [Range(0.1f, 1f)]
     public float strafeSpeedScale = 0.25f;
@@ -130,6 +134,36 @@ public class EnemyAI : MonoBehaviour
 
     [Tooltip("How often a breadcrumb is dropped while the player is visible.")]
     public float trailRecordInterval = 0.2f;
+
+    [Header("Player Breadcrumbs")]
+    [Tooltip("Start following crumbs when planar distance exceeds this.")]
+    public float breadcrumbFollowDistance = 4f;
+
+    [Tooltip("Also start crumbs when a mesh/collider blocks the bee-line to the player.")]
+    public bool breadcrumbFollowWhenOccluded = true;
+
+    [Tooltip("Must stay this close (× Follow Distance) with clear LOS before leaving crumbs for direct chase.")]
+    [Range(0.3f, 1f)]
+    public float breadcrumbReleaseDistanceScale = 0.65f;
+
+    [Tooltip("Seconds of clear+close required before switching from crumbs back to direct chase.")]
+    public float breadcrumbReleaseHold = 0.45f;
+
+    [Tooltip("After the player leaves detect range (once discovered), keep following their breadcrumbs for this long. 0 disables.")]
+    public float breadcrumbPursueAfterLostDuration = 2.5f;
+
+    [Header("Home Trail (return to patrol)")]
+    [Tooltip("While away from patrol, drop own footsteps so return can retrace a walkable path instead of NavMesh-cutting through walls.")]
+    public bool useHomeTrail = true;
+
+    [Tooltip("Seconds between home-trail crumbs while chasing / investigating.")]
+    public float homeTrailRecordInterval = 0.35f;
+
+    [Tooltip("Minimum planar move before a new home crumb is stored.")]
+    public float homeTrailMinMove = 0.45f;
+
+    [Tooltip("How close to a home crumb before advancing to the previous one on the way back.")]
+    public float homeTrailArriveDistance = 0.85f;
 
     public enum DefendCoverage
     {
@@ -367,6 +401,23 @@ public class EnemyAI : MonoBehaviour
     float lastSeenWaitTimer;
     bool hasLastKnown;
 
+    // Own footsteps while away from patrol — reverse-followed on return.
+    const int HomeTrailCapacity = 40;
+    readonly Vector3[] homeTrail = new Vector3[HomeTrailCapacity];
+    int homeTrailCount;
+    int homeTrailHead; // next write index
+    float nextHomeTrailRecordTime;
+    int homeTrailFollowRemaining; // crumbs left to consume while returning (from newest)
+    float homeTrailStuck;
+    Vector3 homeTrailStuckPos;
+
+    // Cursor into PlayerBreadcrumbTrail sequences — only advances forward.
+    int breadcrumbFollowSeq = -1;
+    bool followingPlayerBreadcrumbs;
+    float breadcrumbReleaseTimer;
+    float lostDetectBreadcrumbUntil;
+    bool wasInsideNoticeShape;
+
     public bool IsChasing => chasing;
     public bool IsReturningToPatrol => returningToPatrol;
     public bool IsStrafing => strafing;
@@ -395,6 +446,7 @@ public class EnemyAI : MonoBehaviour
         allyCallActive = false;
         EndOpeningRush();
         ClearLastSeen();
+        ClearHomeTrail();
         isInCombat = false;
         approachStuck = 0f;
 
@@ -437,6 +489,9 @@ public class EnemyAI : MonoBehaviour
         // FindWithTag for legacy setups without PersistentPlayer.
         if (!player)
             player = ResolvePlayerTransform();
+
+        if (player != null)
+            PlayerBreadcrumbTrail.Resolve(player);
 
         PropagatePlayerToCombat();
         spawnHome = transform.position;
@@ -636,11 +691,16 @@ public class EnemyAI : MonoBehaviour
         }
 
         // ===== NORMAL AI (Mobile) =====
+        // Locomotion owners (high → low), one writer per frame:
+        // ReturnToPatrol → LostDetectBreadcrumbPursue → (in notice) Rush/StepBack/Strafe/Chase
+        // → InvestigateLastSeen → Patrol.
+        // Alert / defend / attack already returned above.
 
         bool hasLos = player != null
             && EnemyNavigation.HasLineOfSight(transform.position, player.position, transform, player);
+        bool insideNotice = InsideNoticeShape(player.position, dist);
 
-        // While we can see the player, keep a breadcrumb trail on walkable ground.
+        // Player crumbs keep recording on the player; this is the enemy last-seen trail.
         if (seesPlayer && hasLos)
         {
             investigatingLastSeen = false;
@@ -648,23 +708,59 @@ public class EnemyAI : MonoBehaviour
             RecordSighting(player.position);
         }
 
-        // Leash: too far from home while engaged → force return to patrol.
+        // Edge: left detect after being discovered → short exclusive breadcrumb pursue.
+        if (wasInsideNoticeShape && !insideNotice && (chasing || followingPlayerBreadcrumbs))
+        {
+            float grace = Mathf.Max(0f, breadcrumbPursueAfterLostDuration);
+            if (grace > 0f)
+                lostDetectBreadcrumbUntil = EnemyClock.time + grace;
+        }
+
+        if (insideNotice)
+            lostDetectBreadcrumbUntil = 0f;
+
+        wasInsideNoticeShape = insideNotice;
+
+        // Leash / return owns motor — above breadcrumb grace and combat.
         if (returningToPatrol || (seesPlayer && IsBeyondPatrolLeash()))
         {
+            lostDetectBreadcrumbUntil = 0f;
             BeginReturnToPatrol();
             TickReturnToPatrol();
+            return;
+        }
+
+        // Away from home: drop own footsteps for a walkable return path later.
+        if (useHomeTrail && (chasing || followingPlayerBreadcrumbs || investigatingLastSeen
+            || EnemyClock.time < lostDetectBreadcrumbUntil || IsBeyondPatrolLeash()))
+            RecordHomeTrailStep();
+
+        bool lostDetectPursue = EnemyClock.time < lostDetectBreadcrumbUntil;
+
+        // Exclusive: left detect, follow player breadcrumbs only (no strafe / reactions move).
+        if (lostDetectPursue)
+        {
+            approachStuck = 0f;
+            strafing = false;
+            investigatingLastSeen = false;
+            UnregisterSurroundIfAny();
+
+            if (patrol != null)
+                patrol.OnPatrolPaused();
+
+            if (chaseSpeed > 0f)
+                motor.activeSpeedOverride = chaseSpeed;
+            else
+                motor.activeSpeedOverride = -1f;
+
+            TickLostDetectBreadcrumbPursue();
             return;
         }
 
         if (!seesPlayer)
         {
             approachStuck = 0f;
-
-            if (lastRegisteredPlayer != null)
-            {
-                EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
-                lastRegisteredPlayer = null;
-            }
+            UnregisterSurroundIfAny();
 
             // Lost detect range: finish the trail / last-seen before resuming patrol.
             if (hasLastKnown)
@@ -678,9 +774,21 @@ public class EnemyAI : MonoBehaviour
                 return;
             }
 
-            motor.activeSpeedOverride = patrolSpeed;
             investigatingLastSeen = false;
+            StopFollowingPlayerBreadcrumbs();
 
+            // Far from home with footsteps → retrace instead of NavMesh-cutting walls.
+            Vector3 homeDelta = transform.position - GetPatrolHome();
+            homeDelta.y = 0f;
+            if (useHomeTrail && homeTrailCount > 0
+                && homeDelta.magnitude > Mathf.Max(2f, patrol != null ? patrol.arriveDistance * 3f : 2f))
+            {
+                BeginReturnToPatrol();
+                TickReturnToPatrol();
+                return;
+            }
+
+            motor.activeSpeedOverride = patrolSpeed;
             if (patrol != null && patrol.HasRoute)
                 patrol.Tick(transform, motor);
             else
@@ -688,7 +796,7 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        // Inside detect range → engaging. Tell patrol so it knows to restart later.
+        // Inside chase/disengage → engaging. Tell patrol so it knows to restart later.
         returningToPatrol = false;
         if (patrol != null)
             patrol.OnPatrolPaused();
@@ -699,7 +807,6 @@ public class EnemyAI : MonoBehaviour
             lastRegisteredPlayer = player;
         }
 
-        // Apply chase speed (or fall back to motor.moveSpeed if not configured).
         if (chaseSpeed > 0f)
             motor.activeSpeedOverride = chaseSpeed;
         else
@@ -712,94 +819,148 @@ public class EnemyAI : MonoBehaviour
         if (openingRushing && (EnemyClock.time >= openingRushUntil || holding || steppingBack))
             EndOpeningRush();
 
-        // Push opener: run straight at the player and swing before orbiting.
-        // Only one enemy holds this claim per player (see EnemySurroundGroup).
-        if (openingRushing)
+        // Close-range owners only while still inside notice — outside notice we already
+        // handled lost-detect breadcrumbs above.
+        if (insideNotice)
         {
-            strafing = false;
-            TickOpeningRushApproach();
-            return;
-        }
-
-        // One owner at a time. A committed attack already returned above.
-        // Inside the engage band we ALWAYS orbit/strafe — even if a ring wall
-        // or floor lip broke LOS. Skipping this sent them walking into the player.
-        if (holding)
-        {
-            if (!strafing)
-                BeginStrafe();
-
-            ApplyStrafeSpeed(true);
-            LooseStrafe(player.position, orbit);
-            return;
-        }
-
-        if (steppingBack)
-        {
-            strafing = false;
-            float backTo = stopDistance + reactions.StepBackDistance;
-            if (dist >= backTo)
+            if (openingRushing)
             {
-                motor.Stop();
-                EnemyNavigation.ResetPath(motor);
+                strafing = false;
+                TickOpeningRushApproach();
                 return;
             }
 
-            Vector3 away = transform.position - player.position;
-            away.y = 0f;
-            ApplyStrafeSpeed(false);
-            if (EnemyNavigation.TrySteer(motor, transform.position, transform.position + away.normalized * 2f, out Vector3 backDir))
-                motor.SetMoveDirection(backDir);
-            else if (EnemyNavigation.TryUnblockedDir(motor, transform.position, away.normalized, out backDir))
-                motor.SetMoveDirection(backDir);
-            else
-                motor.Stop();
-            return;
-        }
-
-        // Stay in the ring while InOrbit hysteresis holds — do not thrash chase↔strafe
-        // when distance flickers around EngageBand.
-        if (strafing && InOrbit(dist))
-        {
-            ApplyStrafeSpeed(false);
-            LooseStrafe(player.position, orbit);
-            return;
-        }
-
-        if (dist <= orbit)
-        {
-            if (!strafing)
-                BeginStrafe();
-
-            ApplyStrafeSpeed(false);
-            LooseStrafe(player.position, orbit);
-            return;
-        }
-
-        // Outside the orbit with no LOS: follow last-seen trail, never the live
-        // player point (thin walls / door frames).
-        if (!hasLos)
-        {
-            strafing = false;
-            if (hasLastKnown)
+            if (holding)
             {
-                TickFollowLastSeenTrail(lostPlayer: false);
+                if (!strafing)
+                    BeginStrafe();
+
+                ApplyStrafeSpeed(true);
+                LooseStrafe(player.position, orbit);
                 return;
             }
 
-            ApproachByPathCorners(player.position);
-            return;
+            if (steppingBack)
+            {
+                strafing = false;
+                float backTo = stopDistance + reactions.StepBackDistance;
+                if (dist >= backTo)
+                {
+                    motor.Stop();
+                    EnemyNavigation.ResetPath(motor);
+                    return;
+                }
+
+                Vector3 away = transform.position - player.position;
+                away.y = 0f;
+                ApplyStrafeSpeed(false);
+                if (EnemyNavigation.TrySteer(motor, transform.position, transform.position + away.normalized * 2f, out Vector3 backDir))
+                    motor.SetMoveDirection(backDir);
+                else if (EnemyNavigation.TryUnblockedDir(motor, transform.position, away.normalized, out backDir))
+                    motor.SetMoveDirection(backDir);
+                else
+                    motor.Stop();
+                return;
+            }
+
+            if (strafing && InOrbit(dist))
+            {
+                ApplyStrafeSpeed(false);
+                LooseStrafe(player.position, orbit);
+                return;
+            }
+
+            if (dist <= orbit)
+            {
+                if (!strafing)
+                    BeginStrafe();
+
+                ApplyStrafeSpeed(false);
+                LooseStrafe(player.position, orbit);
+                return;
+            }
         }
 
+        // Outside orbit (or outside notice but still chasing until disengage):
+        // occlusion / distance → sticky player breadcrumbs via ApproachChaseTarget.
         strafing = false;
         ApproachChaseTarget(orbit);
     }
 
+    void UnregisterSurroundIfAny()
+    {
+        if (lastRegisteredPlayer == null)
+            return;
+        EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
+        lastRegisteredPlayer = null;
+    }
+
+    /// <summary>
+    /// Exclusive motor owner after leaving detect: player breadcrumbs only.
+    /// </summary>
+    void TickLostDetectBreadcrumbPursue()
+    {
+        if (!followingPlayerBreadcrumbs)
+        {
+            followingPlayerBreadcrumbs = true;
+            breadcrumbFollowSeq = -1;
+            breadcrumbReleaseTimer = 0f;
+        }
+
+        if (!TryGetBreadcrumbSteerTarget(out Vector3 crumb))
+        {
+            // No more crumbs — end grace and let next frame go investigate/patrol.
+            lostDetectBreadcrumbUntil = 0f;
+            StopFollowingPlayerBreadcrumbs();
+            motor.Stop();
+            return;
+        }
+
+        if (!EnemyNavigation.HasAgent(motor))
+        {
+            ApproachWithoutNavMesh(crumb);
+            return;
+        }
+
+        Vector3 goal = crumb;
+        if (!EnemyNavigation.SampleReachableFrom(transform.position, goal, out goal))
+        {
+            ApproachWithoutNavMesh(crumb);
+            return;
+        }
+
+        if (EnemyNavigation.TrySteer(motor, transform.position, goal, out Vector3 moveDir))
+            motor.SetMoveDirection(moveDir);
+        else
+            motor.Stop();
+    }
+
     void ApproachChaseTarget(float orbit)
     {
-        Vector3 targetPos = player.position;
+        Vector3 liveTarget = player.position;
         if (surroundPlayer)
-            targetPos += EnemySurroundGroup.GetSurroundOffset(player, this, orbit);
+            liveTarget += EnemySurroundGroup.GetSurroundOffset(player, this, orbit);
+
+        float distToPlayer = FlatDistance(transform.position, player.position);
+        UpdateBreadcrumbFollowState(distToPlayer, liveTarget);
+
+        Vector3 targetPos = liveTarget;
+        bool usingCrumbs = false;
+
+        // Sticky crumb mode owns the steer target — never blend with live chase.
+        if (followingPlayerBreadcrumbs)
+        {
+            if (TryGetBreadcrumbSteerTarget(out Vector3 crumb))
+            {
+                targetPos = crumb;
+                usingCrumbs = true;
+            }
+            else
+            {
+                // Trail empty: drop sticky and fall through to live chase.
+                StopFollowingPlayerBreadcrumbs();
+            }
+        }
 
         // BattleRing (and any scene without a bake): still close on surround slots
         // with physics probes so we can enter the strafe band.
@@ -809,16 +970,15 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        if (!EnemyNavigation.SampleReachableFrom(transform.position, targetPos, out targetPos))
+        Vector3 steerGoal = targetPos;
+        if (!EnemyNavigation.SampleReachableFrom(transform.position, steerGoal, out steerGoal))
         {
-            // Sample failed (partial mesh, ledge): fall back to probes instead of freezing.
-            ApproachWithoutNavMesh(player.position + (surroundPlayer
-                ? EnemySurroundGroup.GetSurroundOffset(player, this, orbit)
-                : Vector3.zero));
+            // While on crumbs, never snap back to the live player (that was the fight).
+            ApproachWithoutNavMesh(usingCrumbs ? targetPos : liveTarget);
             return;
         }
 
-        if (EnemyNavigation.TrySteer(motor, transform.position, targetPos, out Vector3 moveDir))
+        if (EnemyNavigation.TrySteer(motor, transform.position, steerGoal, out Vector3 moveDir))
         {
             TickApproachStuck(false);
             if (MoveIsStrafe(moveDir))
@@ -830,6 +990,118 @@ public class EnemyAI : MonoBehaviour
             motor.Stop();
             TickApproachStuck(true);
         }
+    }
+
+    void UpdateBreadcrumbFollowState(float distToPlayer, Vector3 liveTarget)
+    {
+        bool wantEnter = ShouldEnterBreadcrumbFollow(distToPlayer, liveTarget);
+
+        if (!followingPlayerBreadcrumbs)
+        {
+            breadcrumbReleaseTimer = 0f;
+            if (!wantEnter)
+                return;
+
+            var trail = PlayerBreadcrumbTrail.Resolve(player);
+            if (trail == null || trail.Count <= 0)
+                return;
+
+            followingPlayerBreadcrumbs = true;
+            breadcrumbFollowSeq = -1; // pick closest to last-seen on first query
+            return;
+        }
+
+        // Sticky exit: must be close AND clear for a hold time.
+        if (CanReleaseBreadcrumbFollow(distToPlayer, liveTarget))
+        {
+            breadcrumbReleaseTimer += EnemyClock.deltaTime;
+            if (breadcrumbReleaseTimer >= Mathf.Max(0.05f, breadcrumbReleaseHold))
+                StopFollowingPlayerBreadcrumbs();
+        }
+        else
+        {
+            breadcrumbReleaseTimer = 0f;
+        }
+    }
+
+    bool ShouldEnterBreadcrumbFollow(float distToPlayer, Vector3 liveTarget)
+    {
+        if (distToPlayer >= Mathf.Max(0.5f, breadcrumbFollowDistance))
+            return true;
+
+        if (!breadcrumbFollowWhenOccluded)
+            return false;
+
+        return EnemyNavigation.IsGeometryBlocked(
+            transform.position,
+            liveTarget,
+            transform,
+            player);
+    }
+
+    bool CanReleaseBreadcrumbFollow(float distToPlayer, Vector3 liveTarget)
+    {
+        float releaseDist = Mathf.Max(0.5f, breadcrumbFollowDistance)
+            * Mathf.Clamp(breadcrumbReleaseDistanceScale, 0.3f, 1f);
+
+        if (distToPlayer > releaseDist)
+            return false;
+
+        // Still blocked by geometry — keep crumbs.
+        if (breadcrumbFollowWhenOccluded
+            && EnemyNavigation.IsGeometryBlocked(
+                transform.position,
+                liveTarget,
+                transform,
+                player))
+            return false;
+
+        return true;
+    }
+
+    bool TryGetBreadcrumbSteerTarget(out Vector3 crumb)
+    {
+        crumb = default;
+        var trail = PlayerBreadcrumbTrail.Resolve(player);
+        if (trail == null || trail.Count <= 0)
+            return false;
+
+        Vector3 lastSeenHint = player.position;
+        if (TryGetNewestTrailPoint(out Vector3 seen))
+            lastSeenHint = seen;
+
+        // Advance early so we don't pause on each dot before picking the next.
+        float arrive = Mathf.Max(0.9f, lastSeenArriveDistance * 1.75f);
+        if (trail.TryGetFollowTarget(
+            ref breadcrumbFollowSeq,
+            transform.position,
+            lastSeenHint,
+            arrive,
+            out crumb))
+            return true;
+
+        // Caught up to the tip: keep steering to the newest crumb (not the live body).
+        if (trail.TryGetBySeq(trail.LatestSeq, out crumb))
+        {
+            trail.SetDebugFocusSeq(trail.LatestSeq);
+            return true;
+        }
+
+        return false;
+    }
+
+    void StopFollowingPlayerBreadcrumbs()
+    {
+        followingPlayerBreadcrumbs = false;
+        breadcrumbFollowSeq = -1;
+        breadcrumbReleaseTimer = 0f;
+        if (PlayerBreadcrumbTrail.Instance != null)
+            PlayerBreadcrumbTrail.Instance.SetDebugFocusSeq(-1);
+    }
+
+    void ClearLostDetectBreadcrumbGrace()
+    {
+        lostDetectBreadcrumbUntil = 0f;
     }
 
     void ApproachWithoutNavMesh(Vector3 targetPos)
@@ -914,6 +1186,8 @@ public class EnemyAI : MonoBehaviour
         trailHead = 0;
         lastSeenWaitTimer = 0f;
         nextTrailRecordTime = 0f;
+        ClearLostDetectBreadcrumbGrace();
+        StopFollowingPlayerBreadcrumbs();
     }
 
     void TickFollowLastSeenTrail(bool lostPlayer)
@@ -1106,8 +1380,21 @@ public class EnemyAI : MonoBehaviour
         chasing = false;
         strafing = false;
         approachStuck = 0f;
+        homeTrailStuck = 0f;
+        homeTrailStuckPos = transform.position;
+        ClearLostDetectBreadcrumbGrace();
         EndOpeningRush();
         ClearLastSeen();
+        StopFollowingPlayerBreadcrumbs();
+
+        // Drop a crumb at the turn-around point, then follow newest → oldest.
+        if (useHomeTrail)
+        {
+            RecordHomeTrailStep(force: true);
+            homeTrailFollowRemaining = homeTrailCount;
+        }
+        else
+            homeTrailFollowRemaining = 0;
 
         if (lastRegisteredPlayer != null)
         {
@@ -1121,7 +1408,8 @@ public class EnemyAI : MonoBehaviour
 
     void TickReturnToPatrol()
     {
-        motor.activeSpeedOverride = patrolSpeed;
+        // Faster walk home; patrolSpeed resumes once returningToPatrol clears.
+        motor.activeSpeedOverride = GetReturnToPatrolSpeed();
 
         // Re-detect during return: drop leash return and re-engage.
         if (player != null)
@@ -1131,31 +1419,192 @@ public class EnemyAI : MonoBehaviour
             {
                 returningToPatrol = false;
                 chasing = true;
+                // Keep home trail — may leave again and need the path back.
                 return;
             }
         }
 
+        // 1) Retrace own footsteps (known-walkable) before any NavMesh shortcut.
+        if (useHomeTrail && homeTrailFollowRemaining > 0)
+        {
+            if (TickHomeTrailReturn())
+                return;
+        }
+
+        // 2) Trail done / empty → nearest patrol waypoint or home point.
         if (patrol != null && patrol.HasRoute)
         {
             patrol.Tick(transform, motor);
 
-            // Arrived back near home/route → clear return flag so normal patrol continues.
             Vector3 home = GetPatrolHome();
             Vector3 delta = transform.position - home;
             delta.y = 0f;
-            if (delta.magnitude <= Mathf.Max(1.25f, patrol != null ? patrol.arriveDistance * 2f : 1.25f))
-                returningToPatrol = false;
+            if (delta.magnitude <= Mathf.Max(1.25f, patrol.arriveDistance * 2f))
+                FinishReturnToPatrol();
             return;
         }
 
-        // No route: walk home point, then idle.
         if (EnemyNavigation.TrySteer(motor, transform.position, GetPatrolHome(), out Vector3 dir))
             motor.SetMoveDirection(dir);
         else
         {
             motor.Stop();
-            returningToPatrol = false;
+            FinishReturnToPatrol();
         }
+    }
+
+    void FinishReturnToPatrol()
+    {
+        returningToPatrol = false;
+        ClearHomeTrail();
+        motor.activeSpeedOverride = patrolSpeed;
+    }
+
+    void RecordHomeTrailStep(bool force = false)
+    {
+        if (!useHomeTrail)
+            return;
+
+        Vector3 pos = transform.position;
+        float minMove = Mathf.Max(0.15f, homeTrailMinMove);
+
+        if (homeTrailCount > 0)
+        {
+            int last = (homeTrailHead - 1 + HomeTrailCapacity) % HomeTrailCapacity;
+            Vector3 delta = pos - homeTrail[last];
+            delta.y = 0f;
+            if (delta.magnitude < minMove && !force)
+                return;
+        }
+
+        if (!force && EnemyClock.time < nextHomeTrailRecordTime && homeTrailCount > 0)
+            return;
+
+        nextHomeTrailRecordTime = EnemyClock.time + Mathf.Max(0.1f, homeTrailRecordInterval);
+        homeTrail[homeTrailHead] = pos;
+        homeTrailHead = (homeTrailHead + 1) % HomeTrailCapacity;
+        if (homeTrailCount < HomeTrailCapacity)
+            homeTrailCount++;
+    }
+
+    bool TryGetHomeTrailTarget(out Vector3 target)
+    {
+        target = default;
+        if (homeTrailFollowRemaining <= 0 || homeTrailCount <= 0)
+            return false;
+
+        // Remaining N → index of the Nth-newest crumb.
+        int age = homeTrailFollowRemaining; // 1 = newest
+        int idx = (homeTrailHead - age + HomeTrailCapacity * 2) % HomeTrailCapacity;
+        target = homeTrail[idx];
+        return true;
+    }
+
+    void AdvanceHomeTrailTarget()
+    {
+        if (homeTrailFollowRemaining > 0)
+            homeTrailFollowRemaining--;
+    }
+
+    /// <summary>
+    /// Walk reverse along recorded footsteps with direct steering (no NavMesh
+    /// corner-cutting). Returns true while still owning the motor this frame.
+    /// </summary>
+    bool TickHomeTrailReturn()
+    {
+        float arrive = Mathf.Max(0.4f, homeTrailArriveDistance);
+
+        // Skip crumbs we're already standing on / past.
+        int guard = 0;
+        while (guard++ < HomeTrailCapacity + 2 && TryGetHomeTrailTarget(out Vector3 skip))
+        {
+            Vector3 d = skip - transform.position;
+            d.y = 0f;
+            if (d.magnitude > arrive)
+                break;
+            AdvanceHomeTrailTarget();
+        }
+
+        if (!TryGetHomeTrailTarget(out Vector3 crumb))
+        {
+            homeTrailFollowRemaining = 0;
+            return false;
+        }
+
+        // Near home already — drop the rest of the trail and resume patrol.
+        Vector3 toHome = GetPatrolHome() - transform.position;
+        toHome.y = 0f;
+        if (toHome.magnitude <= Mathf.Max(1.25f, patrol != null ? patrol.arriveDistance * 2f : 1.25f))
+        {
+            FinishReturnToPatrol();
+            motor.Stop();
+            return true;
+        }
+
+        Vector3 toCrumb = crumb - transform.position;
+        toCrumb.y = 0f;
+
+        // Direct step toward the crumb — denser than NavMesh elbows, already walked.
+        if (toCrumb.sqrMagnitude > 0.0001f
+            && EnemyNavigation.TryUnblockedDir(motor, transform.position, toCrumb.normalized, out Vector3 slid))
+        {
+            motor.SetMoveDirection(slid);
+            TickHomeTrailStuck(moved: true);
+            return true;
+        }
+
+        // Fallback: NavMesh toward this crumb only.
+        if (EnemyNavigation.TrySteer(motor, transform.position, crumb, out Vector3 navDir))
+        {
+            motor.SetMoveDirection(navDir);
+            TickHomeTrailStuck(moved: true);
+            return true;
+        }
+
+        motor.Stop();
+        TickHomeTrailStuck(moved: false);
+        return true;
+    }
+
+    void TickHomeTrailStuck(bool moved)
+    {
+        Vector3 delta = transform.position - homeTrailStuckPos;
+        delta.y = 0f;
+        if (moved && delta.magnitude > 0.18f)
+        {
+            homeTrailStuckPos = transform.position;
+            homeTrailStuck = 0f;
+            return;
+        }
+
+        homeTrailStuck += EnemyClock.deltaTime;
+        if (homeTrailStuck < 0.55f)
+            return;
+
+        // Stuck on a crumb → skip to an older one (further toward home).
+        homeTrailStuck = 0f;
+        homeTrailStuckPos = transform.position;
+        AdvanceHomeTrailTarget();
+        if (homeTrailFollowRemaining > 0)
+            AdvanceHomeTrailTarget(); // skip an extra if still jammed
+    }
+
+    void ClearHomeTrail()
+    {
+        homeTrailCount = 0;
+        homeTrailHead = 0;
+        homeTrailFollowRemaining = 0;
+        nextHomeTrailRecordTime = 0f;
+        homeTrailStuck = 0f;
+    }
+
+    float GetReturnToPatrolSpeed()
+    {
+        if (returnToPatrolSpeed > 0f)
+            return returnToPatrolSpeed;
+        if (chaseSpeed > 0f)
+            return chaseSpeed;
+        return Mathf.Max(patrolSpeed * 1.5f, 0.1f);
     }
 
     void TickApproachStuck(bool stuckNow)

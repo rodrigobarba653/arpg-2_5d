@@ -48,9 +48,16 @@ public class EventRunner : MonoBehaviour
     [Tooltip("Tag used when Require Player Tag is on.")]
     public string triggerPlayerTag = "Player";
 
-    [Tooltip("Toggle Cross only. Ignore another cross for this many seconds.")]
+    [Tooltip("Toggle Cross only. Debounce for the same direction. Reverse crosses ignore this and interrupt immediately.")]
     [Min(0f)]
     public float toggleCrossCooldownSeconds = 0.45f;
+
+    [Tooltip("Toggle Cross only. Plane normal used to decide ON vs OFF from travel direction. " +
+             "Auto Thin = thinnest BoxCollider axis (recommended for slab triggers).")]
+    public ToggleCrossNormalAxis toggleCrossNormalAxis = ToggleCrossNormalAxis.AutoThin;
+
+    [Tooltip("Toggle Cross only. Off = crossing toward +normal runs ON actions. On = reverse.")]
+    public bool toggleCrossInvert;
 
     [SerializeReference]
     public List<EventCondition> conditions = new List<EventCondition>();
@@ -58,7 +65,7 @@ public class EventRunner : MonoBehaviour
     [SerializeReference]
     public List<EventAction> actions = new List<EventAction>();
 
-    [Tooltip("Used by Start Mode Toggle Cross when turning OFF (second cross). " +
+    [Tooltip("Used by Start Mode Toggle Cross when turning OFF (cross opposite to ON). " +
              "Typical: Gameplay Follow Offset → Restore.")]
     [SerializeReference]
     public List<EventAction> toggleOffActions = new List<EventAction>();
@@ -74,6 +81,7 @@ public class EventRunner : MonoBehaviour
     bool runningToggleOff;
 
     readonly Dictionary<Transform, int> triggerInsideCounts = new Dictionary<Transform, int>();
+    readonly Dictionary<Transform, float> toggleCrossLastSide = new Dictionary<Transform, float>();
     bool toggleCrossOn;
     float lastToggleCrossUnscaled = -999f;
 
@@ -93,6 +101,7 @@ public class EventRunner : MonoBehaviour
     {
         WorldState.OnRestored -= SyncCompletedFromWorldState;
         triggerInsideCounts.Clear();
+        toggleCrossLastSide.Clear();
         Cancel("OnDisable");
     }
 
@@ -112,7 +121,7 @@ public class EventRunner : MonoBehaviour
         if (startMode == EventStartMode.TriggerOnEnter)
             TryStart();
         else if (startMode == EventStartMode.ToggleCross)
-            HandleToggleCross();
+            HandleToggleCross(other);
     }
 
     void OnTriggerExit(Collider other)
@@ -123,6 +132,9 @@ public class EventRunner : MonoBehaviour
             return;
 
         Transform root = other.transform.root;
+        if (startMode == EventStartMode.ToggleCross)
+            toggleCrossLastSide[root] = SignedToggleCrossSide(other.transform.position);
+
         if (!triggerInsideCounts.TryGetValue(root, out int count))
             return;
 
@@ -144,18 +156,206 @@ public class EventRunner : MonoBehaviour
         startMode == EventStartMode.TriggerOnExit ||
         startMode == EventStartMode.ToggleCross;
 
-    void HandleToggleCross()
+    void HandleToggleCross(Collider other)
     {
+        Transform root = other.transform.root;
+        float side = SignedToggleCrossSide(other.transform.position);
+        bool havePrev = toggleCrossLastSide.TryGetValue(root, out float prevSide);
+
+        if (!TryResolveToggleCrossTowardPositive(
+                other, havePrev, prevSide, side, out bool towardPositive))
+        {
+            // First touch still on the approach half — wait for Stay to see the
+            // mid-plane cross instead of forcing OFF and no-oping.
+            toggleCrossLastSide[root] = side;
+            return;
+        }
+
+        bool desiredOn = toggleCrossInvert ? !towardPositive : towardPositive;
+        ApplyToggleCrossState(desiredOn);
+        toggleCrossLastSide[root] = side;
+    }
+
+    void OnTriggerStay(Collider other)
+    {
+        if (startMode != EventStartMode.ToggleCross)
+            return;
+        if (!IsValidTriggerPlayer(other))
+            return;
+
+        Transform root = other.transform.root;
+        // Only the canonical inside root (same gate as Enter) may drive crosses.
+        if (!triggerInsideCounts.ContainsKey(root))
+            return;
+
+        float side = SignedToggleCrossSide(other.transform.position);
+        if (!toggleCrossLastSide.TryGetValue(root, out float prevSide))
+        {
+            toggleCrossLastSide[root] = side;
+            return;
+        }
+
+        // Mid-volume plane cross (fast movers often enter already past center).
+        if (CrossedTogglePlane(prevSide, side))
+        {
+            bool towardPositive = side > prevSide;
+            bool desiredOn = toggleCrossInvert ? !towardPositive : towardPositive;
+            ApplyToggleCrossState(desiredOn);
+        }
+
+        toggleCrossLastSide[root] = side;
+    }
+
+    /// <summary>
+    /// Directional override: force ON or OFF from travel direction. Reverse
+    /// interrupts mid-blend; same-direction spam is cooldown-debounced.
+    /// </summary>
+    void ApplyToggleCrossState(bool desiredOn)
+    {
+        bool alreadyRunningDesired =
+            IsRunning && (desiredOn ? !runningToggleOff : runningToggleOff);
+
+        if (toggleCrossOn == desiredOn && (alreadyRunningDesired || !IsRunning))
+            return;
+
         float now = Time.unscaledTime;
-        if (now - lastToggleCrossUnscaled < toggleCrossCooldownSeconds)
+        // Same-direction only — never block a reverse that must interrupt.
+        if (desiredOn == toggleCrossOn
+            && now - lastToggleCrossUnscaled < toggleCrossCooldownSeconds)
             return;
 
         lastToggleCrossUnscaled = now;
-        toggleCrossOn = !toggleCrossOn;
-        if (toggleCrossOn)
-            TryStart();
+        toggleCrossOn = desiredOn;
+
+        if (desiredOn)
+            TryStartToggleOn();
         else
             TryStartToggleOff();
+    }
+
+    bool TryResolveToggleCrossTowardPositive(
+        Collider other,
+        bool havePrev,
+        float prevSide,
+        float sideNow,
+        out bool towardPositive)
+    {
+        towardPositive = false;
+
+        Vector3 normal = GetToggleCrossNormal();
+        Vector3 velocity = GetTriggerVelocity(other);
+        float along = Vector3.Dot(velocity, normal);
+        const float velEpsilon = 0.05f;
+        if (Mathf.Abs(along) >= velEpsilon)
+        {
+            towardPositive = along > 0f;
+            return true;
+        }
+
+        // Previous exit / last sample: crossing from - → + is toward positive.
+        if (havePrev && CrossedTogglePlane(prevSide, sideNow))
+        {
+            towardPositive = sideNow > prevSide;
+            return true;
+        }
+
+        if (havePrev && Mathf.Abs(prevSide) > 0.0001f)
+        {
+            towardPositive = prevSide < 0f;
+            return true;
+        }
+
+        // No history / no usable velocity: if we already sit on the + half we
+        // punched through the plane this frame → ON. Otherwise defer to Stay.
+        if (sideNow >= 0f)
+        {
+            towardPositive = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    static bool CrossedTogglePlane(float prevSide, float sideNow)
+    {
+        if (prevSide < 0f && sideNow >= 0f)
+            return true;
+        if (prevSide > 0f && sideNow <= 0f)
+            return true;
+        return false;
+    }
+
+    float SignedToggleCrossSide(Vector3 worldPosition)
+    {
+        return Vector3.Dot(worldPosition - GetToggleCrossPlanePoint(), GetToggleCrossNormal());
+    }
+
+    Vector3 GetToggleCrossPlanePoint()
+    {
+        var box = GetComponent<BoxCollider>();
+        if (box != null)
+            return transform.TransformPoint(box.center);
+        return transform.position;
+    }
+
+    Vector3 GetToggleCrossNormal()
+    {
+        Vector3 local;
+        switch (toggleCrossNormalAxis)
+        {
+            case ToggleCrossNormalAxis.LocalX:
+                local = Vector3.right;
+                break;
+            case ToggleCrossNormalAxis.LocalY:
+                local = Vector3.up;
+                break;
+            case ToggleCrossNormalAxis.LocalZ:
+                local = Vector3.forward;
+                break;
+            default:
+                local = AutoThinLocalAxis();
+                break;
+        }
+
+        Vector3 world = transform.TransformDirection(local);
+        return world.sqrMagnitude > 0.0001f ? world.normalized : transform.forward;
+    }
+
+    Vector3 AutoThinLocalAxis()
+    {
+        var box = GetComponent<BoxCollider>();
+        if (box == null)
+            return Vector3.forward;
+
+        // BoxCollider.size is pre-scale; DoorCenter etc. flatten via transform
+        // scale (e.g. size 1,1,1 + scale z=0.2). Use world thickness.
+        Vector3 lossy = transform.lossyScale;
+        Vector3 worldSize = new Vector3(
+            Mathf.Abs(box.size.x * lossy.x),
+            Mathf.Abs(box.size.y * lossy.y),
+            Mathf.Abs(box.size.z * lossy.z));
+
+        if (worldSize.x <= worldSize.y && worldSize.x <= worldSize.z)
+            return Vector3.right;
+        if (worldSize.y <= worldSize.x && worldSize.y <= worldSize.z)
+            return Vector3.up;
+        return Vector3.forward;
+    }
+
+    static Vector3 GetTriggerVelocity(Collider other)
+    {
+        if (other == null)
+            return Vector3.zero;
+
+        var cc = other.GetComponentInParent<CharacterController>();
+        if (cc != null)
+            return cc.velocity;
+
+        Rigidbody rb = other.attachedRigidbody;
+        if (rb != null)
+            return rb.linearVelocity;
+
+        return Vector3.zero;
     }
 
     bool IsValidTriggerPlayer(Collider other)
@@ -187,12 +387,55 @@ public class EventRunner : MonoBehaviour
         if (IsRunning)
             return false;
 
+        return BeginSequence(actions, markComplete: true, isToggleOff: false, logLabel: "TryStart");
+    }
+
+    /// <summary>
+    /// Toggle Cross ON path. Cancels a mid-run OFF (or stale ON) so reverse
+    /// crosses can interrupt immediately.
+    /// </summary>
+    public bool TryStartToggleOn()
+    {
+        if (!isActiveAndEnabled)
+            return false;
+
+        if (IsRunning)
+            Cancel("toggle-on-replace");
+
+        return BeginSequence(actions, markComplete: true, isToggleOff: false, logLabel: "TryStartToggleOn");
+    }
+
+    /// <summary>
+    /// Toggle Cross OFF path. Runs <see cref="toggleOffActions"/> and never marks Once / completed.
+    /// Cancels a mid-run ON so reverse crosses interrupt immediately.
+    /// </summary>
+    public bool TryStartToggleOff()
+    {
+        if (!isActiveAndEnabled)
+            return false;
+
+        if (IsRunning)
+            Cancel("toggle-off-replace");
+
+        return BeginSequence(
+            toggleOffActions,
+            markComplete: false,
+            isToggleOff: true,
+            logLabel: "TryStartToggleOff");
+    }
+
+    bool BeginSequence(
+        List<EventAction> sequence,
+        bool markComplete,
+        bool isToggleOff,
+        string logLabel)
+    {
         SyncCompletedFromWorldState();
 
         if (executionMode == EventExecutionMode.Once && completedOnce)
         {
             if (debugLog)
-                Debug.Log($"[Event:{name}] TryStart rejected — Once already completed.", this);
+                Debug.Log($"[Event:{name}] {logLabel} rejected — Once already completed.", this);
             return false;
         }
 
@@ -212,7 +455,7 @@ public class EventRunner : MonoBehaviour
                 completedOnce = true;
                 if (debugLog)
                     Debug.Log(
-                        $"[Event:{name}] TryStart rejected — persistent Once " +
+                        $"[Event:{name}] {logLabel} rejected — persistent Once " +
                         $"('{eventId}') already completed in WorldState.",
                         this);
                 return false;
@@ -223,7 +466,7 @@ public class EventRunner : MonoBehaviour
         {
             if (debugLog)
                 Debug.Log(
-                    $"[Event:{name}] TryStart rejected — condition failed: {failedCondition}",
+                    $"[Event:{name}] {logLabel} rejected — condition failed: {failedCondition}",
                     this);
             return false;
         }
@@ -231,7 +474,7 @@ public class EventRunner : MonoBehaviour
         if (!EventScheduler.TryBegin(this, out string reason))
         {
             if (debugLog)
-                Debug.Log($"[Event:{name}] TryStart rejected — {reason}.", this);
+                Debug.Log($"[Event:{name}] {logLabel} rejected — {reason}.", this);
             return false;
         }
 
@@ -244,51 +487,8 @@ public class EventRunner : MonoBehaviour
         }
 
         cts = new CancellationTokenSource();
-        runningToggleOff = false;
-        running = StartCoroutine(RunSequence(actions, markComplete: true, cts.Token));
-        return true;
-    }
-
-    /// <summary>
-    /// Toggle Cross OFF path. Runs <see cref="toggleOffActions"/> and never marks Once / completed.
-    /// </summary>
-    public bool TryStartToggleOff()
-    {
-        if (!isActiveAndEnabled)
-            return false;
-
-        if (IsRunning)
-        {
-            Cancel("toggle-off-replace");
-        }
-
-        if (!EvaluateConditions(out string failedCondition))
-        {
-            if (debugLog)
-                Debug.Log(
-                    $"[Event:{name}] TryStartToggleOff rejected — condition failed: {failedCondition}",
-                    this);
-            return false;
-        }
-
-        if (!EventScheduler.TryBegin(this, out string reason))
-        {
-            if (debugLog)
-                Debug.Log($"[Event:{name}] TryStartToggleOff rejected — {reason}.", this);
-            return false;
-        }
-
-        holdsSchedulerSlot = true;
-
-        if (seizesPlayerControl)
-        {
-            GameplayLock.Acquire(this, GameplayLockChannels.PlayerControl);
-            holdsGameplayLock = true;
-        }
-
-        cts = new CancellationTokenSource();
-        runningToggleOff = true;
-        running = StartCoroutine(RunSequence(toggleOffActions, markComplete: false, cts.Token));
+        runningToggleOff = isToggleOff;
+        running = StartCoroutine(RunSequence(sequence, markComplete, cts.Token));
         return true;
     }
 

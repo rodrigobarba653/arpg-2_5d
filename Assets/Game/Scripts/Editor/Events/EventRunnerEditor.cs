@@ -25,6 +25,8 @@ public class EventRunnerEditor : Editor
     SerializedProperty triggerRequirePlayerTag;
     SerializedProperty triggerPlayerTag;
     SerializedProperty toggleCrossCooldownSeconds;
+    SerializedProperty toggleCrossNormalAxis;
+    SerializedProperty toggleCrossInvert;
     SerializedProperty conditions;
     SerializedProperty actions;
     SerializedProperty toggleOffActions;
@@ -46,6 +48,8 @@ public class EventRunnerEditor : Editor
         triggerRequirePlayerTag = serializedObject.FindProperty("triggerRequirePlayerTag");
         triggerPlayerTag = serializedObject.FindProperty("triggerPlayerTag");
         toggleCrossCooldownSeconds = serializedObject.FindProperty("toggleCrossCooldownSeconds");
+        toggleCrossNormalAxis = serializedObject.FindProperty("toggleCrossNormalAxis");
+        toggleCrossInvert = serializedObject.FindProperty("toggleCrossInvert");
         conditions = serializedObject.FindProperty("conditions");
         actions = serializedObject.FindProperty("actions");
         toggleOffActions = serializedObject.FindProperty("toggleOffActions");
@@ -154,7 +158,8 @@ public class EventRunnerEditor : Editor
         {
             EditorGUILayout.Space(4);
             EditorGUILayout.HelpBox(
-                "Toggle Cross: first cross runs Actions (ON). Second cross runs Toggle OFF Actions.",
+                "Toggle Cross: crossing toward +normal runs Actions (ON). " +
+                "Crossing the opposite way runs Toggle OFF Actions. Reverse interrupts mid-blend.",
                 MessageType.None);
             toggleOffList.DoLayoutList();
         }
@@ -219,7 +224,7 @@ public class EventRunnerEditor : Editor
                 "What triggers a start attempt.\n" +
                 "Manual = Inspector Try Start / code only.\n" +
                 "Trigger On Enter/Exit = Collider volume.\n" +
-                "Toggle Cross = each plane cross toggles ON/OFF action lists.\n" +
+                "Toggle Cross = plane cross sets ON/OFF from travel direction.\n" +
                 "Interact = WorldInteractable prompt.\n" +
                 "Not the same as Execution Mode (Once vs Repeat)."));
         if (EditorGUI.EndChangeCheck())
@@ -255,24 +260,48 @@ public class EventRunnerEditor : Editor
             toggleCrossCooldownSeconds,
             new GUIContent(
                 "Cross Cooldown",
-                "Ignore another cross for this many seconds. Prevents double-toggle while walking through."));
+                "Debounce for the same direction only. Reverse crosses ignore this and interrupt immediately."));
+
+        EditorGUILayout.PropertyField(
+            toggleCrossNormalAxis,
+            new GUIContent(
+                "Cross Normal",
+                "Axis of the crossing plane. Auto Thin uses the BoxCollider's shortest axis. " +
+                "Crossing toward +normal → ON (unless Invert)."));
+
+        EditorGUILayout.PropertyField(
+            toggleCrossInvert,
+            new GUIContent(
+                "Invert Direction",
+                "Swap which travel direction is ON vs OFF without rotating the trigger."));
 
         var box = runner.GetComponent<BoxCollider>();
         if (box != null)
         {
-            Vector3 size = box.size;
-            float thin = Mathf.Min(size.x, size.y, size.z);
+            Vector3 lossy = runner.transform.lossyScale;
+            Vector3 worldSize = new Vector3(
+                Mathf.Abs(box.size.x * lossy.x),
+                Mathf.Abs(box.size.y * lossy.y),
+                Mathf.Abs(box.size.z * lossy.z));
+            float thin = Mathf.Min(worldSize.x, worldSize.y, worldSize.z);
             if (thin > 1.01f)
             {
                 EditorGUILayout.HelpBox(
-                    $"Trigger thickness is {thin:0.##} (min axis). Prefer ≤ 1 (plane-like) so the player cannot linger and double-toggle.",
+                    $"Trigger thickness is {thin:0.##} (min world axis). Prefer ≤ 1 (plane-like) so direction reads cleanly.",
                     MessageType.Warning);
-                if (GUILayout.Button("Make Thin (set smallest axis to 0.25)"))
+                if (GUILayout.Button("Make Thin (set smallest world axis to 0.25)"))
                 {
                     Undo.RecordObject(box, "Thin Toggle Trigger");
-                    if (size.x <= size.y && size.x <= size.z) size.x = 0.25f;
-                    else if (size.y <= size.z) size.y = 0.25f;
-                    else size.z = 0.25f;
+                    Vector3 size = box.size;
+                    float sx = Mathf.Max(0.0001f, Mathf.Abs(lossy.x));
+                    float sy = Mathf.Max(0.0001f, Mathf.Abs(lossy.y));
+                    float sz = Mathf.Max(0.0001f, Mathf.Abs(lossy.z));
+                    if (worldSize.x <= worldSize.y && worldSize.x <= worldSize.z)
+                        size.x = 0.25f / sx;
+                    else if (worldSize.y <= worldSize.z)
+                        size.y = 0.25f / sy;
+                    else
+                        size.z = 0.25f / sz;
                     box.size = size;
                     EditorUtility.SetDirty(box);
                 }

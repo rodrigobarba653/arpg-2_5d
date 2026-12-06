@@ -11,7 +11,7 @@ public static class EnemyNavigation
     const float DesiredMinSqr = 0.0004f;
     const float MaxSampleDrift = 0.85f;
     static readonly float[] SampleRadii = { 0.45f, 0.9f, 1.6f, 2.5f };
-    static readonly RaycastHit[] Hits = new RaycastHit[8];
+    static readonly RaycastHit[] Hits = new RaycastHit[24];
     static readonly NavMeshPath SharedPath = new NavMeshPath();
 
     public static bool HasAgent(EnemyMotor motor)
@@ -214,16 +214,32 @@ public static class EnemyNavigation
 
     public static bool HasLineOfSight(Vector3 from, Vector3 to, Transform ignoreA = null, Transform ignoreB = null)
     {
-        Vector3 a = from + Vector3.up * 0.5f;
-        Vector3 b = to + Vector3.up * 0.5f;
+        return !IsGeometryBlocked(from, to, ignoreA, ignoreB);
+    }
+
+    /// <summary>
+    /// True when a non-trigger collider (mesh/box/etc.) sits between two points.
+    /// Ignores floors, the two ignore transforms, players, and other enemies.
+    /// Used to decide when chase should follow player breadcrumbs.
+    /// </summary>
+    public static bool IsGeometryBlocked(
+        Vector3 from,
+        Vector3 to,
+        Transform ignoreA = null,
+        Transform ignoreB = null)
+    {
+        // Chest height avoids false floor hits on uneven NavMesh.
+        Vector3 a = from + Vector3.up * 1.1f;
+        Vector3 b = to + Vector3.up * 1.1f;
         Vector3 delta = b - a;
         float dist = delta.magnitude;
         if (dist < 0.05f)
-            return true;
+            return false;
 
+        Vector3 dir = delta / dist;
         int count = Physics.RaycastNonAlloc(
             a,
-            delta / dist,
+            dir,
             Hits,
             dist,
             Physics.DefaultRaycastLayers,
@@ -231,17 +247,24 @@ public static class EnemyNavigation
 
         for (int i = 0; i < count; i++)
         {
-            Transform hit = Hits[i].transform;
-            if (hit == null)
+            RaycastHit hit = Hits[i];
+            Transform t = hit.transform;
+            if (t == null)
                 continue;
-            if (ignoreA != null && (hit == ignoreA || hit.IsChildOf(ignoreA)))
+            if (ignoreA != null && (t == ignoreA || t.IsChildOf(ignoreA)))
                 continue;
-            if (ignoreB != null && (hit == ignoreB || hit.IsChildOf(ignoreB)))
+            if (ignoreB != null && (t == ignoreB || t.IsChildOf(ignoreB)))
                 continue;
-            return false;
+            if (t.GetComponentInParent<PlayerHealth>() != null)
+                continue;
+            if (t.CompareTag("Enemy") || t.GetComponentInParent<EnemyAI>() != null)
+                continue;
+            if (hit.normal.y > 0.45f)
+                continue;
+            return true;
         }
 
-        return true;
+        return false;
     }
 
     public static float PathLength(Vector3 from, Vector3 to)
