@@ -21,6 +21,10 @@ public class ScriptedNpcMotor : MonoBehaviour
     public float deadZone = 0.05f;
     public bool snapTo8Directions = true;
 
+    [Header("Facing")]
+    [Tooltip("Idle facing in MoveX/MoveY space (camera-relative). Down=(0,-1), DownLeft/SW=(-1,-1).")]
+    public Vector2 defaultFacing = new Vector2(0f, -1f);
+
     bool scriptedMoveActive;
     object scriptedMoveOwner;
     Vector3 scriptedDestination;
@@ -35,7 +39,7 @@ public class ScriptedNpcMotor : MonoBehaviour
     bool ambientFaceMovement;
 
     object eventSeizeOwner;
-    Vector2 facing2D = Vector2.down;
+    Vector2 facing2D;
     Vector3 verticalVelocity;
     bool animOwnedByEvent;
     object animOwner;
@@ -75,6 +79,13 @@ public class ScriptedNpcMotor : MonoBehaviour
             controller = GetComponent<CharacterController>();
         if (!animator)
             animator = ResolveLocomotionAnimator();
+        ApplyDefaultFacing();
+    }
+
+    void Start()
+    {
+        // Animator may bind after Awake — push facing again so Idle shows default dir.
+        ApplyDefaultFacing();
     }
 
     /// <summary>
@@ -292,6 +303,19 @@ public class ScriptedNpcMotor : MonoBehaviour
     }
 
     public Vector2 GetFacing2D() => facing2D;
+
+    /// <summary>Snap idle facing back to <see cref="defaultFacing"/> (e.g. after notice/dialogue).</summary>
+    public void ApplyDefaultFacing()
+    {
+        Vector2 face = defaultFacing;
+        if (face.sqrMagnitude < 0.0001f)
+            face = Vector2.down;
+        face.Normalize();
+        if (snapTo8Directions)
+            face = SnapTo8(face);
+        facing2D = face;
+        WriteLocomotionAnim(false);
+    }
 
     public bool TryBeginAnimationOwner(object owner)
     {

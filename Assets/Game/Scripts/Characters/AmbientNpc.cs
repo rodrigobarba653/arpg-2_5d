@@ -155,6 +155,7 @@ public class AmbientNpc : MonoBehaviour
             if (dist > exit)
             {
                 noticingPlayer = false;
+                motor.ApplyDefaultFacing();
                 return false;
             }
         }

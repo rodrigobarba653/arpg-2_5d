@@ -238,6 +238,9 @@ public class PlayerJump : MonoBehaviour
 
     public void OnJump(InputAction.CallbackContext ctx)
     {
+        if (MagicCastInput.BlocksFaceButtons)
+            return;
+
         if (swim != null && swim.IsSwimming())
             return;
 

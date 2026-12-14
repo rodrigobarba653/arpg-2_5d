@@ -411,6 +411,9 @@ public class PlayerCombatController : MonoBehaviour
 
     public void OnAttack(InputAction.CallbackContext ctx)
     {
+        if (MagicCastInput.BlocksFaceButtons)
+            return;
+
         if (health != null && health.isTakingDamage)
             return;
 
@@ -458,6 +461,9 @@ public class PlayerCombatController : MonoBehaviour
 
     public void OnRoll(InputAction.CallbackContext ctx)
     {
+        if (MagicCastInput.BlocksFaceButtons)
+            return;
+
         if (health != null && health.isTakingDamage)
             return;
 

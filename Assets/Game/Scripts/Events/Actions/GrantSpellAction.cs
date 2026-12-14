@@ -17,12 +17,21 @@ public class GrantSpellAction : EventAction
     [Tooltip("After adding to inventory, equip on the chosen character if compatible.")]
     public bool autoEquip = true;
 
-    [Tooltip("Magic slot 0–2. -1 = first empty slot (TryAutoEquip). Ignored when Auto Equip is off.")]
+    [Tooltip("Face slot: 0=West(□/U), 1=North(△/I), 2=South(✕/O), 3=East(○/P). -1 = first empty.")]
     [Range(-1, PlayerMagic.SlotCount - 1)]
     public int equipSlot = -1;
 
+    [Tooltip("After equipping, mark this as the HUD selected slot.")]
+    public bool selectEquippedSlot = true;
+
     [Tooltip("Show the reward notice box after granting.")]
     public bool showNotification = true;
+
+    [Tooltip("If set, replaces the default Obtained/Equipped notice text.")]
+    public string notificationMessage = "";
+
+    [Tooltip("Optional notice icon. Leave empty to use the spell's own icon.")]
+    public Sprite notificationIcon;
 
     public override string DisplayName
     {
@@ -79,6 +88,7 @@ public class GrantSpellAction : EventAction
         }
 
         bool equipped = false;
+        int equippedSlot = -1;
         string equipNote = null;
         if (autoEquip)
         {
@@ -100,16 +110,22 @@ public class GrantSpellAction : EventAction
             if (equipSlot < 0)
             {
                 magic.TryAutoEquip(spell);
-                equipped = IsEquippedOn(magic, spell);
+                equippedSlot = FindEquippedSlot(magic, spell);
+                equipped = equippedSlot >= 0;
                 if (!equipped)
                     equipNote = "no free magic slot (already full or already equipped)";
             }
             else
             {
                 equipped = magic.Equip(spell, equipSlot);
-                if (!equipped)
+                if (equipped)
+                    equippedSlot = equipSlot;
+                else
                     equipNote = $"could not equip into slot {equipSlot + 1}";
             }
+
+            if (equipped && selectEquippedSlot && equippedSlot >= 0)
+                magic.SetSelectedSlot(equippedSlot);
 
             if (!equipped && !string.IsNullOrEmpty(equipNote))
                 ctx?.Log($"Grant Spell: added but not equipped — {equipNote}");
@@ -124,12 +140,18 @@ public class GrantSpellAction : EventAction
 
         if (showNotification)
         {
-            Sprite icon = NotificationIconResolver.ForItem(spell);
-            string line = alreadyHad
-                ? $"Already have \"{label}\""
-                : $"Obtained \"{label}\"";
-            if (equipped)
-                line += $" (equipped → {who})";
+            Sprite icon = notificationIcon != null
+                ? notificationIcon
+                : (spell.icon != null ? spell.icon : NotificationIconResolver.ForItem(spell));
+
+            string line = !string.IsNullOrEmpty(notificationMessage)
+                ? notificationMessage
+                : equipped
+                    ? $"{label} is now equipped"
+                    : alreadyHad
+                        ? $"Already have \"{label}\""
+                        : $"Obtained \"{label}\"";
+
             RewardNoticePanel.Enqueue(line, icon);
             yield return RewardNoticePanel.WaitUntilIdle();
         }
@@ -140,15 +162,15 @@ public class GrantSpellAction : EventAction
         RewardNoticePanel.CancelAll();
     }
 
-    static bool IsEquippedOn(PlayerMagic magic, SpellItem spell)
+    static int FindEquippedSlot(PlayerMagic magic, SpellItem spell)
     {
-        if (magic == null || spell == null) return false;
+        if (magic == null || spell == null) return -1;
         for (int i = 0; i < PlayerMagic.SlotCount; i++)
         {
             if (magic.GetEquipped(i) == spell)
-                return true;
+                return i;
         }
 
-        return false;
+        return -1;
     }
 }

@@ -5,12 +5,11 @@ using UnityEngine.UI;
 
 /// <summary>
 /// One row in the MagicPanel — represents ONE party member. Shows portrait +
-/// name + THREE spell slot BUTTONS inline. Each slot button, when clicked,
-/// invokes the parent panel's callback so the spell selector modal can open
-/// for (this player, that slot index).
+/// name + up to FOUR face-button spell slots (West/North/South/East). Each
+/// slot button opens the spell selector for (this player, that slot index).
 ///
-/// Prefab layout: root GameObject with portrait / name text and 3 slot
-/// children. Each slot child is a Button with:
+/// Prefab layout: root with portrait / name and slot children (ideally 4).
+/// Each slot child is a Button with:
 ///   - Image  (spell icon, auto-populated)
 ///   - TMP_Text (spell name)
 ///   - TMP_Text (MP cost, optional)
@@ -44,7 +43,7 @@ public class CharacterMagicRowWidget : MonoBehaviour
     public Image portrait;
     public TMP_Text nameText;
 
-    [Header("Three Slot Buttons (in order 0, 1, 2)")]
+    [Header("Face Slot Buttons (0=West □/U, 1=North △/I, 2=South ✕/O, 3=East ○/P)")]
     public SlotWidget[] slots = new SlotWidget[PlayerMagic.SlotCount];
 
     [Header("Display Format")]

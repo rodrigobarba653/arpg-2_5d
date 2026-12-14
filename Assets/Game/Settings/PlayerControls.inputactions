@@ -226,7 +226,7 @@
                 {
                     "name": "",
                     "id": "dcfbb32b-af21-4cc0-9fde-30a879ccc717",
-                    "path": "<Gamepad>/rightShoulder",
+                    "path": "<Gamepad>/rightTrigger",
                     "interactions": "",
                     "processors": "",
                     "groups": "",

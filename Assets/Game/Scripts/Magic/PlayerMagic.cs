@@ -14,20 +14,17 @@ using UnityEngine;
 /// </summary>
 public class PlayerMagic : MonoBehaviour
 {
-    public const int SlotCount = 3;
+    public const int SlotCount = SpellSlotDirUtil.Count;
 
     // ============================================================
     // EQUIPPED SLOTS (per-character)
     // ============================================================
     [Header("Equipped Slots (this character only)")]
-    [Tooltip("SpellItems bound to each cast-wheel slot. Length is always " +
-             "SlotCount (3). Null = empty slot. All references must exist in " +
-             "the shared PlayerInventory; if the item is removed from the " +
-             "inventory, the slot is cleared automatically.")]
+    [Tooltip("SpellItems bound to face-button dirs: [0]=West(□/U), [1]=North(△/I), " +
+             "[2]=South(✕/O), [3]=East(○/P). Null = empty. Must exist in shared inventory.")]
     public SpellItem[] equippedSlots = new SpellItem[SlotCount];
 
-    [Tooltip("Index of the slot the cast wheel currently has highlighted. " +
-             "Cast() with no arguments uses this slot.")]
+    [Tooltip("Legacy highlight index (HUD). Cast prefers an explicit slot index.")]
     [Range(0, SlotCount - 1)]
     public int selectedSlot = 0;
 
@@ -146,6 +143,8 @@ public class PlayerMagic : MonoBehaviour
     /// <summary>Bind (or clear) a spell to a specific slot on this character.
     /// Requires: the SpellItem is in the shared inventory + this character is
     /// compatible. Passing null unequips the slot.</summary>
+    public bool Equip(SpellItem spell, SpellSlotDir dir) => Equip(spell, SpellSlotDirUtil.ToIndex(dir));
+
     public bool Equip(SpellItem spell, int slotIndex)
     {
         if (slotIndex < 0 || slotIndex >= SlotCount) return false;
@@ -174,11 +173,15 @@ public class PlayerMagic : MonoBehaviour
         return true;
     }
 
+    public SpellItem GetEquipped(SpellSlotDir dir) => GetEquipped(SpellSlotDirUtil.ToIndex(dir));
+
     public SpellItem GetEquipped(int slotIndex)
     {
         if (slotIndex < 0 || slotIndex >= SlotCount) return null;
         return equippedSlots[slotIndex];
     }
+
+    public bool Cast(SpellSlotDir dir) => Cast(SpellSlotDirUtil.ToIndex(dir));
 
     public int EquippedCount()
     {

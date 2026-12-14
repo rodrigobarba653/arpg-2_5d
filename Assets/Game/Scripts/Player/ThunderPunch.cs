@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using ROQUE.ElectroDome;
 
 /// <summary>
@@ -104,10 +103,6 @@ public class ThunderPunch : MonoBehaviour
     [SerializeField] Transform meleeHitboxTransform;
     [SerializeField] RoqueElectroDomeEmitter electroDome;
 
-    [Header("Test")]
-    [Tooltip("TEMP: press T in Play Mode to preview. Turn off when the skill is bound for real.")]
-    [SerializeField] bool enableTestKey = true;
-
     static readonly int IsAttackingHash = Animator.StringToHash("IsAttacking");
     static readonly int ComboIndexHash = Animator.StringToHash("ComboIndex");
     static readonly int AttackTrigger = Animator.StringToHash("Attack");
@@ -167,12 +162,6 @@ public class ThunderPunch : MonoBehaviour
     {
         if (active)
             Tick();
-
-        if (!enableTestKey || Keyboard.current == null)
-            return;
-
-        if (Keyboard.current.tKey.wasPressedThisFrame)
-            TryPlay();
     }
 
     /// <summary>Null if ready; otherwise a short reason string for the cast wheel.</summary>

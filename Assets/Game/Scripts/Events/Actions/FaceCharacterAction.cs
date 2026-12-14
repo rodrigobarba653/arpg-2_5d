@@ -12,7 +12,10 @@ public class FaceCharacterAction : EventAction
     [Tooltip("Look at this Transform. Used when set.")]
     public Transform lookAt;
 
-    [Tooltip("Used only when Look At is empty. World-space direction (Y ignored).")]
+    [Tooltip("When Look At Transform is empty, look at the active party member.")]
+    public bool lookAtActivePlayer;
+
+    [Tooltip("Used only when Look At Transform is empty and Look At Active Player is off. World-space direction (Y ignored).")]
     public Vector3 worldDirection = Vector3.forward;
 
     [Tooltip("Optional hold so the facing is visible before the next action.")]
@@ -33,6 +36,17 @@ public class FaceCharacterAction : EventAction
         if (lookAt != null)
         {
             dir = lookAt.position - body.position;
+        }
+        else if (lookAtActivePlayer)
+        {
+            var active = Party.Active;
+            if (active == null)
+            {
+                ctx?.RequestStop("no active player to look at");
+                yield break;
+            }
+
+            dir = active.transform.position - body.position;
         }
         else
         {

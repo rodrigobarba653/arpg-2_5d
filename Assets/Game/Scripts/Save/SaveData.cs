@@ -139,7 +139,8 @@ public struct SavedCharacterStats
 public struct SavedCharacterMagic
 {
     public string characterId;
-    public string slot1SpellId;
-    public string slot2SpellId;
-    public string slot3SpellId;
+    public string slot1SpellId; // West □ / U
+    public string slot2SpellId; // North △ / I
+    public string slot3SpellId; // South ✕ / O
+    public string slot4SpellId; // East ○ / P
 }

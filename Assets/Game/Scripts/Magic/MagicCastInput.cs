@@ -6,37 +6,27 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Always-visible 3-slot spell wheel arranged as LEFT / CENTER / RIGHT.
-///
-/// The spell in the CENTER position is always the one that will be cast — it
-/// is not a fixed equip slot, it's whichever equip slot is currently
-/// <see cref="PlayerMagic.selectedSlot"/>. Left/Right (Dpad or A/D) cycles
-/// selectedSlot, which shifts what renders in each of the 3 positions.
-///
-/// Two visual states, animated (fade + scale, not instant snaps):
-///   - MINIMAL (resting): only the center icon shows, scaled up, no
-///     background, no left/right icons. This is what's on screen most of
-///     the time.
-///   - EXPANDED (while actively cycling): background + all 3 icons fade/scale
-///     in, so the player can see what they're picking. Collapses back to
-///     MINIMAL a short time after the last cycle input, or immediately on cast.
-///
-/// The center icon has its own persistent bigger scale (centerScale) and
-/// pops with a little overshoot bounce whenever the selection changes.
-///
-/// Place ONE of these on a persistent GameObject (e.g. PartyRoot) with the
-/// wheel UI wired up.
+/// Spell casting: 4 face-button slots (West/North/South/East).
+/// Gamepad: hold R2 (Spell Aim) + □/△/✕/○. Keyboard: U / I / O / P (no hold).
+/// While R2 is held, Attack / Jump / Roll face buttons are suppressed.
+/// HUD still shows a compact wheel of equipped spells.
 /// </summary>
 public class MagicCastInput : MonoBehaviour
 {
-    [Header("Input")]
-    [Tooltip("Cast button. Fires the spell currently centered in the wheel.")]
+    public static MagicCastInput Instance { get; private set; }
+
+    /// <summary>True while gamepad R2 / Spell Aim is held (blocks face-button combat).</summary>
+    public static bool BlocksFaceButtons =>
+        Instance != null && Instance.IsSpellAimHeld;
+
+    [Header("Input (runtime bindings — R2 + faces / U I O P)")]
+    [Tooltip("Optional. Legacy cast reference — unused by the directional cast scheme.")]
     public InputActionReference castAction;
 
-    [Tooltip("Moves the wheel selection one slot to the left. Bind Dpad Left + 'A'.")]
+    [Tooltip("Optional. Legacy cycle — unused.")]
     public InputActionReference cycleLeftAction;
 
-    [Tooltip("Moves the wheel selection one slot to the right. Bind Dpad Right + 'D'.")]
+    [Tooltip("Optional. Legacy cycle — unused.")]
     public InputActionReference cycleRightAction;
 
     [Header("Wheel UI — positions, not equip slots")]
@@ -211,13 +201,22 @@ public class MagicCastInput : MonoBehaviour
     PlayerMagic activeMagic;
     PlayerHealth boundHealth; // used to detect active-member changes cheaply
 
+    InputAction spellAimAction;
+    InputAction spellWestAction;
+    InputAction spellNorthAction;
+    InputAction spellSouthAction;
+    InputAction spellEastAction;
+
     bool expanded;
     float lastCycleUnscaledTime = -999f;
     bool centerHasSpell; // set by RefreshWheel, read by ApplyVisibility
 
-    // Smoothed 0..1 darken amount per position (0=index left, 1=center, 2=right),
-    // eased toward 1 while that position's spell is on cooldown.
-    readonly float[] cooldownDarken = new float[PlayerMagic.SlotCount];
+    /// <summary>Gamepad R2 (or equivalent) held.</summary>
+    public bool IsSpellAimHeld =>
+        spellAimAction != null && spellAimAction.IsPressed();
+
+    // Smoothed 0..1 darken amount per HUD position.
+    readonly float[] cooldownDarken = new float[3];
 
     // Edge-detection for the center icon's charge/ready transition (shrink on
     // cooldown start, pop + flash on cooldown end). "Known" guards the very
@@ -245,6 +244,9 @@ public class MagicCastInput : MonoBehaviour
 
     void Awake()
     {
+        Instance = this;
+        BuildSpellActions();
+
         // Only wheelRoot (the overall container) and centerIconFrame use plain
         // SetActive on/off. Everything that fades (background, left/right
         // icons) must stay GameObject-active permanently — their VISIBILITY is
@@ -283,45 +285,19 @@ public class MagicCastInput : MonoBehaviour
 
     void OnEnable()
     {
-        if (castAction != null && castAction.action != null)
-        {
-            castAction.action.performed += OnCastPerformed;
-            castAction.action.Enable();
-        }
-        else
-        {
-            Debug.LogWarning("[MagicCastInput] No castAction assigned.", this);
-        }
-
-        if (cycleLeftAction != null && cycleLeftAction.action != null)
-        {
-            cycleLeftAction.action.performed += OnCycleLeft;
-            cycleLeftAction.action.Enable();
-        }
-
-        if (cycleRightAction != null && cycleRightAction.action != null)
-        {
-            cycleRightAction.action.performed += OnCycleRight;
-            cycleRightAction.action.Enable();
-        }
-
+        EnableSpellActions(true);
         Party.OnActiveChanged += HandleActiveChanged;
         RebindToActive();
     }
 
     void OnDisable()
     {
-        if (castAction != null && castAction.action != null)
-            castAction.action.performed -= OnCastPerformed;
-
-        if (cycleLeftAction != null && cycleLeftAction.action != null)
-            cycleLeftAction.action.performed -= OnCycleLeft;
-
-        if (cycleRightAction != null && cycleRightAction.action != null)
-            cycleRightAction.action.performed -= OnCycleRight;
-
+        EnableSpellActions(false);
         Party.OnActiveChanged -= HandleActiveChanged;
         Unbind();
+
+        if (Instance == this)
+            Instance = null;
 
         // Safety: never leave the game stuck in slow-mo if this component gets
         // disabled mid-transition (scene unload, etc). Skip if GamePause has
@@ -338,6 +314,17 @@ public class MagicCastInput : MonoBehaviour
         }
     }
 
+    void OnDestroy()
+    {
+        spellAimAction?.Dispose();
+        spellWestAction?.Dispose();
+        spellNorthAction?.Dispose();
+        spellSouthAction?.Dispose();
+        spellEastAction?.Dispose();
+        if (Instance == this)
+            Instance = null;
+    }
+
     void Update()
     {
         // Self-heal: if the active party member changed without us catching
@@ -348,8 +335,18 @@ public class MagicCastInput : MonoBehaviour
         if (active != boundHealth)
             RebindToActive();
 
-        // Auto-collapse the expanded wheel back to minimal after the hold window.
-        if (expanded && Time.unscaledTime - lastCycleUnscaledTime >= expandedHoldDuration)
+        // Hold R2 → show the spell wheel; release → collapse after a beat.
+        if (IsSpellAimHeld)
+        {
+            if (activeMagic != null && activeMagic.EquippedCount() > 0)
+            {
+                expanded = true;
+                lastCycleUnscaledTime = Time.unscaledTime;
+                ApplyVisibility();
+                ApplySlowMo();
+            }
+        }
+        else if (expanded && Time.unscaledTime - lastCycleUnscaledTime >= expandedHoldDuration)
         {
             expanded = false;
             ApplyVisibility();
@@ -357,6 +354,92 @@ public class MagicCastInput : MonoBehaviour
         }
 
         UpdateCooldownDisplays();
+    }
+
+    void BuildSpellActions()
+    {
+        spellAimAction = new InputAction("SpellAim", InputActionType.Button);
+        spellAimAction.AddBinding("<Gamepad>/rightTrigger");
+
+        spellWestAction = new InputAction("SpellWest", InputActionType.Button);
+        spellWestAction.AddBinding("<Keyboard>/u");
+        spellWestAction.AddBinding("<Gamepad>/buttonWest");
+
+        spellNorthAction = new InputAction("SpellNorth", InputActionType.Button);
+        spellNorthAction.AddBinding("<Keyboard>/i");
+        spellNorthAction.AddBinding("<Gamepad>/buttonNorth");
+
+        spellSouthAction = new InputAction("SpellSouth", InputActionType.Button);
+        spellSouthAction.AddBinding("<Keyboard>/o");
+        spellSouthAction.AddBinding("<Gamepad>/buttonSouth");
+
+        spellEastAction = new InputAction("SpellEast", InputActionType.Button);
+        spellEastAction.AddBinding("<Keyboard>/p");
+        spellEastAction.AddBinding("<Gamepad>/buttonEast");
+    }
+
+    void EnableSpellActions(bool enable)
+    {
+        void Hook(InputAction action, System.Action<InputAction.CallbackContext> cb, bool on)
+        {
+            if (action == null) return;
+            if (on)
+            {
+                action.performed += cb;
+                action.Enable();
+            }
+            else
+            {
+                action.performed -= cb;
+                action.Disable();
+            }
+        }
+
+        Hook(spellWestAction, OnSpellWest, enable);
+        Hook(spellNorthAction, OnSpellNorth, enable);
+        Hook(spellSouthAction, OnSpellSouth, enable);
+        Hook(spellEastAction, OnSpellEast, enable);
+
+        if (spellAimAction != null)
+        {
+            if (enable) spellAimAction.Enable();
+            else spellAimAction.Disable();
+        }
+    }
+
+    void OnSpellWest(InputAction.CallbackContext ctx) => TryCastDir(SpellSlotDir.West, ctx);
+    void OnSpellNorth(InputAction.CallbackContext ctx) => TryCastDir(SpellSlotDir.North, ctx);
+    void OnSpellSouth(InputAction.CallbackContext ctx) => TryCastDir(SpellSlotDir.South, ctx);
+    void OnSpellEast(InputAction.CallbackContext ctx) => TryCastDir(SpellSlotDir.East, ctx);
+
+    void TryCastDir(SpellSlotDir dir, InputAction.CallbackContext ctx)
+    {
+        if (!ctx.performed) return;
+        if (IsBlocked()) return;
+        if (activeMagic == null) return;
+
+        bool fromKeyboard = ctx.control != null && ctx.control.device is Keyboard;
+        if (!fromKeyboard && !IsSpellAimHeld)
+            return;
+
+        float now = Time.unscaledTime;
+        if (now - lastCastPressUnscaledTime < pressDebounce) return;
+        lastCastPressUnscaledTime = now;
+
+        int slot = SpellSlotDirUtil.ToIndex(dir);
+        activeMagic.SetSelectedSlot(slot);
+
+        bool ok = activeMagic.Cast(slot);
+        if (!ok)
+        {
+            if (debugLog) Debug.Log($"[MagicCastInput] Cast denied on {dir}.");
+            if (deniedSound != null) AudioManager.Play2DOrFallback(deniedSound, volume);
+            return;
+        }
+
+        expanded = false;
+        ApplyVisibility();
+        ApplySlowMo();
     }
 
     // ============================================================
@@ -431,70 +514,10 @@ public class MagicCastInput : MonoBehaviour
         return false;
     }
 
-    void OnCycleLeft(InputAction.CallbackContext ctx)
-    {
-        if (IsBlocked()) return;
-        Cycle(-1);
-    }
-
-    void OnCycleRight(InputAction.CallbackContext ctx)
-    {
-        if (IsBlocked()) return;
-        Cycle(1);
-    }
-
-    void Cycle(int direction)
-    {
-        if (activeMagic == null) return;
-        if (activeMagic.EquippedCount() == 0) return;
-
-        int next = ((activeMagic.selectedSlot + direction) % PlayerMagic.SlotCount + PlayerMagic.SlotCount) % PlayerMagic.SlotCount;
-        activeMagic.SetSelectedSlot(next); // fires HandleSelectedSlotChanged -> RefreshWheel (rebinds + re-applies)
-
-        // Reveal the full wheel while the player is actively picking.
-        expanded = true;
-        lastCycleUnscaledTime = Time.unscaledTime;
-        ApplyVisibility();
-        ApplySlowMo();
-
-        if (cycleSound != null) AudioManager.Play2DOrFallback(cycleSound, volume);
-    }
-
-    void OnCastPerformed(InputAction.CallbackContext ctx)
-    {
-        if (IsBlocked()) return;
-        if (activeMagic == null) return;
-
-        // Debounce at the input level, BEFORE touching PlayerMagic at all. This
-        // catches the case where a single physical press fires 'performed'
-        // twice in immediate succession (both calls would otherwise land at
-        // ~the same Time.time, before the per-spell cooldown has a chance to
-        // separate them).
-        float now = Time.unscaledTime;
-        if (now - lastCastPressUnscaledTime < pressDebounce) return;
-        lastCastPressUnscaledTime = now;
-
-        bool ok = activeMagic.Cast(activeMagic.selectedSlot);
-        if (!ok)
-        {
-            if (debugLog) Debug.Log($"[MagicCastInput] Cast denied on slot {activeMagic.selectedSlot}.");
-            if (deniedSound != null) AudioManager.Play2DOrFallback(deniedSound, volume);
-            return;
-        }
-
-        // Successful cast: snap straight back to the clean minimal look — just
-        // the spell that was used, no background, no side previews.
-        expanded = false;
-        ApplyVisibility();
-        ApplySlowMo();
-    }
-
     // ============================================================
     // DATA BINDING — which spell renders in which screen position
     // ============================================================
-    /// <summary>Rebuilds which SpellItem's icon renders in each of the 3
-    /// screen POSITIONS (left/center/right) based on selectedSlot, then
-    /// applies the current expand/collapse visibility.</summary>
+    /// <summary>Rebuilds HUD icons from equipped face slots around selectedSlot.</summary>
     void RefreshWheel()
     {
         if (activeMagic == null)
