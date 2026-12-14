@@ -172,8 +172,10 @@ public class DialogueUIController : MonoBehaviour
                 withTail: withTail);
             if (!small)
             {
-                kitView.minWidth = DialogueBubbleKitBuilder.Scaled(screenBanner ? 900f : 760f);
-                kitView.maxWidth = DialogueBubbleKitBuilder.Scaled(screenBanner ? 1400f : 1100f);
+                kitView.minWidth = screenBanner ? 900f : 760f;
+                kitView.maxWidth = screenBanner ? 1200f : 1200f;
+                kitView.choiceMaxWidth = 1500f;
+                kitView.targetHeight = DialogueBubbleKitBuilder.Scaled(340f);
                 kitView.minBodyLineCount = 3f;
             }
 

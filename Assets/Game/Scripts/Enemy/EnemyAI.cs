@@ -28,6 +28,21 @@ public class EnemyAI : MonoBehaviour
              "chases, or attacks the player. Use for ambient NPCs (e.g. a Soldier that just paces).")]
     public bool patrolOnly;
 
+    [Tooltip("If true, this enemy always knows where the player is: no notice cone, " +
+             "no disengage distance. Toggle per enemy in the Inspector.")]
+    public bool alwaysDetectPlayer;
+
+    /// <summary>
+    /// Set by EventRunner actions (Reveal Enemies). Skips notice/chase/attack while held;
+    /// motor gravity still runs so they can fall into the scene.
+    /// </summary>
+    bool combatHeldByEvent;
+
+    /// <summary>True while patrol-only or an event is holding combat off.</summary>
+    public bool IsCombatSuspended => patrolOnly || combatHeldByEvent;
+
+    public bool IsCombatHeldByEvent => combatHeldByEvent;
+
     [Header("Distances")]
     [Tooltip("Notice range in the front half. The back half uses Detect Back Distance.")]
     public float detectDistance = 6f;
@@ -431,10 +446,64 @@ public class EnemyAI : MonoBehaviour
 
     static readonly List<EnemyAI> All = new List<EnemyAI>(32);
 
-    void OnEnable()
+    /// <summary>EventRunner hold: clear chase state and stop planar move; gravity still applies.</summary>
+    public void SetCombatHeldByEvent(bool held)
     {
-        if (!All.Contains(this))
-            All.Add(this);
+        combatHeldByEvent = held;
+        if (!held)
+            return;
+
+        chasing = false;
+        strafing = false;
+        returningToPatrol = false;
+        investigatingLastSeen = false;
+        allyCallActive = false;
+        EndOpeningRush();
+        ClearLastSeen();
+        ClearHomeTrail();
+        isInCombat = false;
+        sawPlayerLastFrame = false;
+        approachStuck = 0f;
+
+        if (lastRegisteredPlayer != null)
+        {
+            EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
+            lastRegisteredPlayer = null;
+        }
+
+        if (motor != null)
+        {
+            motor.activeSpeedOverride = -1f;
+            motor.Stop();
+        }
+    }
+
+    void TickEventCombatHold()
+    {
+        chasing = false;
+        strafing = false;
+        returningToPatrol = false;
+        investigatingLastSeen = false;
+        allyCallActive = false;
+        isInCombat = false;
+        approachStuck = 0f;
+
+        if (lastRegisteredPlayer != null)
+        {
+            EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
+            lastRegisteredPlayer = null;
+        }
+
+        if (isAlerting)
+            EndAlert();
+        else
+            ApplyAlertIconVisibility(forceHide: true);
+
+        if (motor != null)
+        {
+            motor.activeSpeedOverride = -1f;
+            motor.Stop();
+        }
     }
 
     void TickPatrolOnly()
@@ -496,8 +565,59 @@ public class EnemyAI : MonoBehaviour
         PropagatePlayerToCombat();
         spawnHome = transform.position;
 
+        ResolveAlertIcon();
+        ApplyAlertIconVisibility(forceHide: true);
+    }
+
+    void OnEnable()
+    {
+        if (!All.Contains(this))
+            All.Add(this);
+
+        // Prefab children may start active; keep them off until a real alert.
+        ResolveAlertIcon();
+        if (!useAlert || !isAlerting)
+            ApplyAlertIconVisibility(forceHide: true);
+    }
+
+    void ResolveAlertIcon()
+    {
         if (alertIcon != null)
-            alertIcon.SetActive(false);
+            return;
+
+        Transform found = transform.Find("EnemyDetection");
+        if (found == null)
+        {
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                Transform child = transform.GetChild(i);
+                if (child != null && child.name == "EnemyDetection")
+                {
+                    found = child;
+                    break;
+                }
+
+                Transform nested = child != null ? child.Find("EnemyDetection") : null;
+                if (nested != null)
+                {
+                    found = nested;
+                    break;
+                }
+            }
+        }
+
+        if (found != null)
+            alertIcon = found.gameObject;
+    }
+
+    void ApplyAlertIconVisibility(bool forceHide)
+    {
+        if (alertIcon == null)
+            return;
+
+        bool show = !forceHide && useAlert && isAlerting;
+        if (alertIcon.activeSelf != show)
+            alertIcon.SetActive(show);
     }
 
     void PropagatePlayerToCombat()
@@ -544,6 +664,13 @@ public class EnemyAI : MonoBehaviour
         if (patrolOnly)
         {
             TickPatrolOnly();
+            return;
+        }
+
+        // Event reveal / cinematic hold: idle (and fall), no notice or attack.
+        if (combatHeldByEvent)
+        {
+            TickEventCombatHold();
             return;
         }
 
@@ -1671,6 +1798,13 @@ public class EnemyAI : MonoBehaviour
 
     bool UpdateChase(Vector3 playerPos, float dist)
     {
+        if (alwaysDetectPlayer)
+        {
+            chasing = true;
+            allyCallActive = false;
+            return true;
+        }
+
         if (allyCallActive && EnemyClock.time >= allyCallUntil)
             allyCallActive = false;
 
@@ -1698,7 +1832,7 @@ public class EnemyAI : MonoBehaviour
 
     void BroadcastDetectionToAllies()
     {
-        if (!broadcastDetection || player == null || patrolOnly)
+        if (!broadcastDetection || player == null || IsCombatSuspended)
             return;
 
         float radius = Mathf.Max(0.5f, detectionShareRadius);
@@ -1710,7 +1844,7 @@ public class EnemyAI : MonoBehaviour
             EnemyAI other = All[i];
             if (other == null || other == this || !other.isActiveAndEnabled)
                 continue;
-            if (!other.shareDetection || other.patrolOnly)
+            if (!other.shareDetection || other.IsCombatSuspended)
                 continue;
 
             Vector3 delta = other.transform.position - origin;
@@ -1728,7 +1862,7 @@ public class EnemyAI : MonoBehaviour
     /// </summary>
     public void ReceiveAllyDetection(EnemyAI source, Transform spottedPlayer)
     {
-        if (!shareDetection || patrolOnly || spottedPlayer == null)
+        if (!shareDetection || IsCombatSuspended || spottedPlayer == null)
             return;
         if (source == null || source == this)
             return;
@@ -1934,7 +2068,7 @@ public class EnemyAI : MonoBehaviour
             return false;
         if (!other.preferSeparation)
             return false;
-        if (other.patrolOnly || other.motor == null)
+        if (other.IsCombatSuspended || other.motor == null)
             return false;
         if (other.motor.moveType == EnemyMotor.EnemyMoveType.Fixed)
             return false;
@@ -1996,6 +2130,9 @@ public class EnemyAI : MonoBehaviour
 
     bool InsideNoticeShape(Vector3 playerPos, float dist)
     {
+        if (alwaysDetectPlayer)
+            return true;
+
         Vector3 to = playerPos - transform.position;
         to.y = 0f;
         if (to.sqrMagnitude < 0.0001f)
@@ -2129,20 +2266,25 @@ public class EnemyAI : MonoBehaviour
 
     void StartAlert(float duration)
     {
+        if (!useAlert)
+        {
+            ApplyAlertIconVisibility(forceHide: true);
+            return;
+        }
+
+        ResolveAlertIcon();
         isAlerting = true;
         alertEndTime = EnemyClock.time + Mathf.Max(0f, duration);
 
-        if (alertIcon != null)
-            alertIcon.SetActive(alertDuration > 0.01f && duration > 0.01f);
+        bool showIcon = alertDuration > 0.01f && duration > 0.01f;
+        ApplyAlertIconVisibility(forceHide: !showIcon);
     }
 
     void EndAlert()
     {
         isAlerting = false;
         nextAlertAllowedTime = EnemyClock.time + reAlertGracePeriod;
-
-        if (alertIcon != null)
-            alertIcon.SetActive(false);
+        ApplyAlertIconVisibility(forceHide: true);
     }
 
     /// <summary>A hit was blocked. Jitters the sprite. Real damage does not call this.</summary>

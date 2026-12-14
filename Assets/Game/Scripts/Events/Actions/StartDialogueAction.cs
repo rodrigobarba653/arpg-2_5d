@@ -3,8 +3,20 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
+/// One WorldState flag write. Empty <see cref="flagId"/> is ignored.
+/// </summary>
+[System.Serializable]
+public class EventFlagAssignment
+{
+    public string flagId = "";
+    public bool value = true;
+}
+
+/// <summary>
 /// Starts one interactive dialogue from an event and, by default, waits for that session.
-/// Lock World can force GameplayLock on/off, or keep the Dialogue Asset setting.
+/// Optional flag gate: if Required Flag Id is set, runs only when the flag equals Required Flag Value.
+/// Empty flag id = always run. Multiple matching Start Dialogue actions run in EventRunner order.
+/// Optional Set Flags On Finished: writes listed flags when the dialogue completes successfully.
 /// </summary>
 [System.Serializable]
 public class StartDialogueAction : EventAction
@@ -20,6 +32,19 @@ public class StartDialogueAction : EventAction
     }
 
     public DialogueAsset dialogueAsset;
+
+    [Tooltip("If set, this dialogue only runs when the flag equals Required Flag Value. Empty = always run.")]
+    public string requiredFlagId = "";
+
+    [Tooltip("Flag value required to run this dialogue. Ignored when Required Flag Id is empty.")]
+    public bool requiredFlagValue = true;
+
+    [Tooltip("Written when this dialogue completes successfully. Empty Flag Id rows do nothing.")]
+    public List<EventFlagAssignment> setFlagsOnFinished = new List<EventFlagAssignment>();
+
+    [Tooltip("If true, ends the EventRunner successfully after this dialogue finishes. " +
+             "Skipped dialogues (flag gate miss) do not end the event.")]
+    public bool stopEventOnFinished = false;
 
     public List<DialogueCharacterAssetOverride> dialogueByCharacter =
         new List<DialogueCharacterAssetOverride>();
@@ -51,6 +76,8 @@ public class StartDialogueAction : EventAction
         get
         {
             string id = dialogueAsset == null ? "?" : dialogueAsset.dialogueId;
+            if (!string.IsNullOrEmpty(requiredFlagId))
+                return $"Start Dialogue '{id}' if '{requiredFlagId}'={requiredFlagValue}";
             string lockLabel = lockWorld switch
             {
                 LockWorldMode.StopWorld => "stop",
@@ -64,6 +91,13 @@ public class StartDialogueAction : EventAction
     public override IEnumerator Execute(EventContext ctx)
     {
         session = null;
+
+        if (!PassesFlagGate(ctx, out string skipReason))
+        {
+            if (ctx.Runner != null && ctx.Runner.debugLog)
+                Debug.Log($"[Event:{ctx.Runner.name}] {skipReason}", ctx.Runner);
+            yield break;
+        }
 
         var service = DialogueService.Ensure();
         if (service == null)
@@ -143,7 +177,18 @@ public class StartDialogueAction : EventAction
         var outcome = ended.Outcome;
         ctx.Log($"Dialogue outcome={outcome} asset='{asset.dialogueId}'.");
         if (outcome != DialogueSessionOutcome.Completed)
+        {
             ctx.RequestStop($"dialogue {outcome} asset='{asset.dialogueId}'");
+            yield break;
+        }
+
+        ApplyFinishedFlags(ctx);
+
+        if (stopEventOnFinished)
+        {
+            string id = asset != null ? asset.dialogueId : "?";
+            ctx.RequestEnd($"Start Dialogue '{id}' stopEventOnFinished");
+        }
     }
 
     public override void Cancel(EventContext ctx)
@@ -167,5 +212,43 @@ public class StartDialogueAction : EventAction
         if (!string.IsNullOrEmpty(fromOrigin))
             return fromOrigin;
         return asset.FindFirstNonPlayerSpeakerId();
+    }
+
+    bool PassesFlagGate(EventContext ctx, out string skipReason)
+    {
+        skipReason = null;
+        if (string.IsNullOrEmpty(requiredFlagId))
+            return true;
+
+        // Snapshot at first gate read this run — SetFlag on finish must not unlock later dialogues.
+        bool current = ctx.GetFlagForGate(requiredFlagId);
+        if (current == requiredFlagValue)
+            return true;
+
+        string id = dialogueAsset == null ? "?" : dialogueAsset.dialogueId;
+        skipReason =
+            $"Skip Start Dialogue '{id}' — flag '{requiredFlagId}' is {current} (run snapshot), need {requiredFlagValue}.";
+        return false;
+    }
+
+    void ApplyFinishedFlags(EventContext ctx)
+    {
+        if (setFlagsOnFinished == null || setFlagsOnFinished.Count == 0)
+            return;
+
+        for (int i = 0; i < setFlagsOnFinished.Count; i++)
+        {
+            EventFlagAssignment write = setFlagsOnFinished[i];
+            if (write == null || string.IsNullOrEmpty(write.flagId))
+                continue;
+
+            WorldState.SetFlag(write.flagId, write.value);
+            if (ctx.Runner != null && ctx.Runner.debugLog)
+            {
+                Debug.Log(
+                    $"[Event:{ctx.Runner.name}] Dialogue finished → SetFlag '{write.flagId}' = {write.value}",
+                    ctx.Runner);
+            }
+        }
     }
 }

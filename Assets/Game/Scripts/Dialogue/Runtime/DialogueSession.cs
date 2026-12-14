@@ -71,6 +71,8 @@ public class DialogueSession
     readonly HashSet<string> immediateVisited = new HashSet<string>();
     DialogueChoiceView choiceView;
     string choiceDestination;
+    string choicePlayerKey;
+    bool choiceUiOpen;
     CancellationTokenSource consequenceCts;
     EventContext consequenceContext;
     EventAction activeConsequence;
@@ -121,7 +123,7 @@ public class DialogueSession
                 into.Add(kvp.Value.GetScreenRect());
         }
 
-        if (choiceView != null && choiceView.IsShown)
+        if (choiceView != null && choiceView.IsShown && !choiceView.IsEmbedded)
             into.Add(choiceView.GetScreenRect());
     }
 
@@ -407,8 +409,15 @@ public class DialogueSession
             SessionActiveCharacterId);
         int visibleChars = 0;
         bool lineComplete = string.IsNullOrEmpty(fullText);
+        if (service.LayoutSettings != null)
+        {
+            view.minWidth = Mathf.Max(8f, service.LayoutSettings.interactiveMinWidthRef);
+            view.maxWidth = Mathf.Max(view.minWidth, service.LayoutSettings.interactiveMaxWidthRef);
+            view.targetHeight = Mathf.Max(80f, service.LayoutSettings.interactiveHeightRef);
+        }
         view.PrepareBodyFit(fullText);
-        view.SetBodyVisibleText("");
+        // Full text + maxVisibleCharacters: wrap is predicted; letters do not reflow mid-word.
+        view.BeginBodyTypewriter(fullText);
         view.SetContinuePrompt(false);
         view.SetVisible(true);
 
@@ -440,7 +449,7 @@ public class DialogueSession
             {
                 visibleChars = fullText.Length;
                 lineComplete = true;
-                view.SetBodyVisibleText(fullText);
+                view.SetBodyVisibleCharacterCount(visibleChars);
                 yield return null;
                 break;
             }
@@ -452,7 +461,7 @@ public class DialogueSession
             {
                 accumulator -= add;
                 visibleChars = Mathf.Min(fullText.Length, visibleChars + add);
-                view.SetBodyVisibleText(fullText.Substring(0, visibleChars));
+                view.SetBodyVisibleCharacterCount(visibleChars);
                 if (visibleChars >= fullText.Length)
                     lineComplete = true;
             }
@@ -699,10 +708,18 @@ public class DialogueSession
 
         var layout = service.Layout;
         float sideGap = layout.RefToScreen(service.LayoutSettings != null ? service.LayoutSettings.conversationSideGapRef : 36f);
-        float lift = layout.RefToScreen(service.LayoutSettings != null ? service.LayoutSettings.conversationLiftRef : 72f);
+        float lift = layout.RefToScreen(service.LayoutSettings != null ? service.LayoutSettings.conversationLiftRef : 110f);
+        if (service.LayoutSettings != null && service.LayoutSettings.conversationAboveClearanceRef > 0.01f)
+            lift += layout.RefToScreen(service.LayoutSettings.conversationAboveClearanceRef);
+        else
+            lift += layout.RefToScreen(72f);
         float below = layout.RefToScreen(service.LayoutSettings != null && service.LayoutSettings.conversationBelowGapRef > 0.01f
             ? service.LayoutSettings.conversationBelowGapRef
-            : 160f);
+            : 240f);
+        if (service.LayoutSettings != null && service.LayoutSettings.conversationBelowClearanceRef > 0.01f)
+            below += layout.RefToScreen(service.LayoutSettings.conversationBelowClearanceRef);
+        else
+            below += layout.RefToScreen(100f);
         // Alternate Below when many Above slots already exist.
         bool preferBelow = (region % 2) == 0;
         var side = preferBelow ? ConversationSlotSide.Below : ConversationSlotSide.Above;
@@ -912,7 +929,7 @@ public class DialogueSession
 
     DialogueBubbleLifetime ResolveBubbleLifetime()
     {
-        return Asset != null ? Asset.bubbleLifetime : DialogueBubbleLifetime.PerSpeakerSticky;
+        return Asset != null ? Asset.bubbleLifetime : DialogueBubbleLifetime.OneAtATime;
     }
 
     int ResolveKeepRecentCount()
@@ -1017,6 +1034,11 @@ public class DialogueSession
             heightRef = Mathf.Max(heightRef, DialogueBubbleKitBuilder.Scaled(320f));
         }
         view.rectTransform.sizeDelta = new Vector2(widthRef, heightRef);
+        view.minWidth = service.LayoutSettings != null
+            ? Mathf.Max(8f, service.LayoutSettings.interactiveMinWidthRef)
+            : view.minWidth;
+        view.maxWidth = Mathf.Max(view.minWidth, widthRef > 1f ? widthRef : 1200f);
+        view.targetHeight = Mathf.Max(80f, heightRef);
 
         bubbles[speakerKey] = view;
         if (!speakerOrder.Contains(speakerKey))
@@ -1122,6 +1144,68 @@ public class DialogueSession
 
     static Vector2 WorldToScreen(Vector3 world) => DialogueScreenUtility.WorldToScreen(world);
 
+    /// <summary>
+    /// Shows the active player's default chatbox with a world tail; choice rows
+    /// embed inside this bubble instead of a separate overlay menu.
+    /// </summary>
+    void EnsurePlayerChoiceChatbox(DialogueChoiceNode choice)
+    {
+        string playerKey = SessionActiveCharacterId;
+        if (string.IsNullOrEmpty(playerKey))
+        {
+            if (DialogueActiveCharacter.TryGetActiveCharacterId(out string liveId))
+                playerKey = liveId;
+            else
+                playerKey = DialogueActiveCharacter.ActivePlayerAlias;
+        }
+
+        if (plan == null)
+            BuildOrRebuildConversationPlan(force: true);
+        else if (!plan.TryGet(playerKey, out _))
+            AppendUnplannedSpeaker(playerKey);
+
+        choicePlayerKey = playerKey;
+        ApplyBubbleLifetimeBeforeLine(playerKey);
+
+        var view = GetOrCreateBubble(playerKey, screenPinned: false);
+        View = view;
+        view.ClearPinnedScreenPosition();
+        view.IsScreenBanner = false;
+        view.ScreenPositionMode = DialogueScreenPositionMode.Automatic;
+        view.ScreenCompass = DialogueScreenCompass.North;
+        ApplyChatboxStyle(view, DialogueChatboxStyle.Default);
+
+        Transform anchor = ResolveAnchorForResolvedId(
+            DialogueActiveCharacter.ActivePlayerAlias, playerKey);
+        if (!IsAlive(anchor))
+            anchor = GetSessionPlayerTransform();
+        anchorBySpeaker[playerKey] = anchor;
+        if (plan != null && plan.TryGet(playerKey, out var slot))
+        {
+            slot.anchor = anchor;
+            slot.visible = true;
+        }
+
+        string speaker = null;
+        if (roster != null)
+            speaker = roster.FindDisplayName(playerKey);
+        if (string.IsNullOrEmpty(speaker))
+            speaker = DialogueActiveCharacter.FallbackDisplayName(playerKey);
+        view.SetSpeaker(speaker);
+
+        Sprite portrait = roster != null ? roster.FindPortrait(playerKey, "Neutral") : null;
+        view.SetPortrait(portrait);
+
+        // Body hosts embedded options; keep a blank fit until ShowEmbedded sizes the rows.
+        view.PrepareBodyFit(" ");
+        view.SetBodyVisibleText(" ");
+        view.SetContinuePrompt(false);
+        view.SetVisible(true);
+
+        RelayoutAll();
+        AimKitTailAtSpeaker(view, playerKey);
+    }
+
     IEnumerator PlayChoice(DialogueChoiceNode choice)
     {
         choiceDestination = null;
@@ -1172,6 +1256,10 @@ public class DialogueSession
         DialogueInput.ClearConfirmSuppress();
         DialogueInput.ResetChoiceNavigation();
 
+        EnsurePlayerChoiceChatbox(choice);
+        // Keep the player choice bubble alone so it does not stack on NPC chatboxes.
+        SetNonPlayerBubblesVisible(false);
+
         int index = 0;
         var labels = new string[choiceScratch.Count];
         for (int i = 0; i < choiceScratch.Count; i++)
@@ -1179,61 +1267,123 @@ public class DialogueSession
             var option = choiceScratch[i];
             string resolved = DialogueTextResolver.Resolve(
                 option.text, option.textVariants, SessionActiveCharacterId);
-            labels[i] = string.IsNullOrEmpty(resolved) ? option.optionId : resolved;
+            if (string.IsNullOrEmpty(resolved))
+                resolved = option.optionId;
+            labels[i] = DialogueChoiceView.ClampOptionLabel(resolved);
         }
 
+        DialogueChatboxView host = View;
+        if (host == null &&
+            !string.IsNullOrEmpty(choicePlayerKey) &&
+            bubbles.TryGetValue(choicePlayerKey, out var fromMap))
+            host = fromMap;
+
         var menu = GetOrCreateChoice();
-        menu.Show(labels, index, choice.promptText);
-        PlaceChoiceMenu();
+        if (host != null)
+            menu.ShowEmbedded(host, labels, index);
+        else
+        {
+            menu.Show(labels, index, choice.promptText);
+            PlaceChoiceMenu();
+        }
         menu.SetSelected(index);
+        choiceUiOpen = true;
 
         if (service.debugLog)
         {
             Debug.Log(
-                $"[Dialogue] Choice '{choice.nodeId}' visible={choiceScratch.Count} authored={authored} asset='{Asset?.dialogueId}'.",
+                $"[Dialogue] Choice '{choice.nodeId}' visible={choiceScratch.Count} authored={authored} embedded={(menu.IsEmbedded ? "true" : "false")} asset='{Asset?.dialogueId}'.",
                 runnerHost);
         }
 
-        // LowerCenter keeps its existing per-frame placement. NearPlayerChatbox is placed once.
-        bool holdPlacement = ResolveChoicePresentation().placement == DialogueChoicePlacement.NearPlayerChatbox;
+        bool embedded = menu.IsEmbedded;
+        bool holdPlacement = !embedded &&
+            ResolveChoicePresentation().placement == DialogueChoicePlacement.NearPlayerChatbox;
 
-        while (Outcome == DialogueSessionOutcome.None)
+        try
         {
-            if (!holdPlacement)
-                PlaceChoiceMenu();
-
-            int nav = DialogueInput.ChoiceNavigationThisFrame();
-            if (nav != 0 && choiceScratch.Count > 1)
+            while (Outcome == DialogueSessionOutcome.None)
             {
-                index = (index + nav) % choiceScratch.Count;
-                if (index < 0)
-                    index += choiceScratch.Count;
-                menu.SetSelected(index);
-            }
+                RelayoutAll();
+                if (host != null && embedded)
+                {
+                    // Height-only refresh; width was locked when the menu opened.
+                    menu.MeasureEmbeddedBodyHeight();
+                    AimKitTailAtSpeaker(host, choicePlayerKey);
+                }
 
-            if (allowCancel && DialogueInput.CancelPressedThisFrame())
-            {
-                Cancel("user-cancel", stopRoutine: false);
-                yield break;
-            }
+                if (!embedded && !holdPlacement)
+                    PlaceChoiceMenu();
 
-            if (DialogueInput.ConfirmPressedThisFrame())
-            {
-                DialogueInput.SuppressConfirmUntilReleased();
-                ClearAutomaticCycle();
-                DialogueChoiceOption selected = choiceScratch[index];
-                HideChoice();
-                yield return RunConsequences(choice, selected);
-                if (Outcome != DialogueSessionOutcome.None)
+                int nav = DialogueInput.ChoiceNavigationThisFrame();
+                if (nav != 0 && choiceScratch.Count > 1)
+                {
+                    index = (index + nav) % choiceScratch.Count;
+                    if (index < 0)
+                        index += choiceScratch.Count;
+                    menu.SetSelected(index);
+                }
+
+                if (allowCancel && DialogueInput.CancelPressedThisFrame())
+                {
+                    Cancel("user-cancel", stopRoutine: false);
                     yield break;
-                choiceDestination = selected != null ? selected.nextNodeId ?? "" : "";
-                yield break;
-            }
+                }
 
-            yield return null;
+                if (DialogueInput.ConfirmPressedThisFrame())
+                {
+                    DialogueInput.SuppressConfirmUntilReleased();
+                    ClearAutomaticCycle();
+                    DialogueChoiceOption selected = choiceScratch[index];
+                    EndChoiceUi();
+                    yield return RunConsequences(choice, selected);
+                    if (Outcome != DialogueSessionOutcome.None)
+                        yield break;
+                    choiceDestination = selected != null ? selected.nextNodeId ?? "" : "";
+                    yield break;
+                }
+
+                yield return null;
+            }
+        }
+        finally
+        {
+            EndChoiceUi();
+        }
+    }
+
+    void EndChoiceUi()
+    {
+        if (!choiceUiOpen && choiceView == null)
+            return;
+
+        choiceUiOpen = false;
+        ReleaseChoice();
+
+        // Choice bubble is synthetic — hide it so it does not linger over the next line.
+        if (!string.IsNullOrEmpty(choicePlayerKey))
+        {
+            HideBubble(choicePlayerKey);
+            choicePlayerKey = null;
         }
 
-        HideChoice();
+        // Do not re-show every hidden NPC bubble here — that flashes the previous line's
+        // chatbox for a frame before the next PlayLine. OneAtATime: next line shows itself.
+        // Sticky / Keep Recent: restore others so multi-speaker stage comes back.
+        if (ResolveBubbleLifetime() != DialogueBubbleLifetime.OneAtATime)
+            SetNonPlayerBubblesVisible(true);
+    }
+
+    void SetNonPlayerBubblesVisible(bool visible)
+    {
+        foreach (var kvp in bubbles)
+        {
+            if (kvp.Value == null)
+                continue;
+            if (IsSessionPlayerKey(kvp.Key))
+                continue;
+            kvp.Value.SetVisible(visible);
+        }
     }
 
     /// <summary>
@@ -1518,6 +1668,7 @@ public class DialogueSession
         if (choiceView == null)
             return;
 
+        choiceView.Hide();
         service.UI.ReleaseChoice(choiceView);
         choiceView = null;
     }

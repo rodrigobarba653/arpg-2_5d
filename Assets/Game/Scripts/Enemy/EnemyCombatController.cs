@@ -122,7 +122,14 @@ public class EnemyCombatController : MonoBehaviour
         [Tooltip("Multiplier applied to attackCooldown after this attack. " +
                  "1 = same cooldown, 2 = double, 0.5 = half.")]
         [Min(0f)] public float cooldownMultiplier = 1f;
+
+        [Header("Interrupt")]
+        [Tooltip("Heavy hits break Thunder Punch armor. Leave off for normal swings.")]
+        public bool isHeavy;
     }
+
+    /// <summary>True while the active AttackVariant is marked heavy (interrupts player armor).</summary>
+    public bool CurrentAttackIsHeavy => currentAttack != null && currentAttack.isHeavy;
 
     [Header("Attack Variants (optional)")]
     [Tooltip("If populated, one variant is picked at random (weighted by " +
@@ -200,7 +207,7 @@ public class EnemyCombatController : MonoBehaviour
         if (HitStopperManager.Frozen)
             return;
 
-        if (ai != null && ai.patrolOnly)
+        if (ai != null && ai.IsCombatSuspended)
             return;
 
         if (!player)
@@ -731,6 +738,8 @@ public class EnemyCombatController : MonoBehaviour
             int dmg = CurrentDamageOverride();
             if (dmg >= 0) hb.SetOverrideDamage(dmg);
             else hb.ClearOverrideDamage();
+
+            hb.SetHeavyAttack(CurrentAttackIsHeavy);
         }
 
         meleeHitbox.SetActive(true);
@@ -1066,6 +1075,11 @@ public class EnemyCombatController : MonoBehaviour
 
         Destroy(dashVfxInstance, 0.55f);
         dashVfxInstance = null;
+    }
+
+    public void ExtendHitStun(float seconds)
+    {
+        hitStunUntil = Mathf.Max(hitStunUntil, EnemyClock.time + Mathf.Max(0f, seconds));
     }
 
     public void OnTakeDamage(Vector3 hitDir)

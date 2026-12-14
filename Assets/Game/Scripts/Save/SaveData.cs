@@ -37,8 +37,8 @@ public class SaveData
     public int level = 1;
     public int currentHealth;
     public int maxHealth;
-    public int currentMana;
-    public int maxMana;
+    public float currentMana;
+    public float maxMana;
     public int currentAP;
     public int maxAP;
 
@@ -126,8 +126,8 @@ public struct SavedCharacterStats
     public string characterId;
     public int currentHealth;
     public int maxHealth;
-    public int currentMana;
-    public int maxMana;
+    public float currentMana;
+    public float maxMana;
 }
 
 /// <summary>

@@ -1,0 +1,1003 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject:
+    fileID: 0
+  m_PrefabInstance:
+    fileID: 0
+  m_PrefabAsset:
+    fileID: 0
+  m_GameObject:
+    fileID: 0
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script:
+    fileID: 11500000
+    guid: 0bf1313c91f751e2b5e4fc1d1bba9633
+    type: 3
+  m_Name: JYN — THUNDER GOD V2 / RESONANCE
+  m_EditorClassIdentifier: ''
+  direction:
+    violence: 1
+    complexity: 1
+    elegance: 1
+    instability: 1
+    ruptureViolence: 1
+    residualMagic: 1
+    dustReactivity: 1
+  timing:
+    ignition:
+      x: 0
+      y: 0.08
+    ground:
+      x: 0.04
+      y: 0.23
+    formation:
+      x: 0.14
+      y: 0.48
+    containment:
+      x: 0.42
+      y: 0.7
+    rupture:
+      x: 0.65
+      y: 1.08
+    residual:
+      x: 0.95
+      y: 2.4
+  shape:
+    radius: 3.5
+    height: 3
+    finalRadius: 6.5
+    ignitionRadius: 0.46
+    footprint:
+      x: 1
+      y: 1
+    twist: 0.37
+    asymmetry: 0.064
+    breathing: 0.024
+    fullSphere: 0
+    ruptureBias:
+      x: 0.04
+      y: 0.22
+      z: -0.03
+    radiusCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.78
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    heightCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.12
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    expansion:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  arcs:
+    primary: 19
+    branches: 53
+    branchDepth: 3
+    branchLength: 0.235
+    jaggedness: 0.092
+    vibration: 0.024
+    frequency: 19
+    coreWidth: 0.029
+    bodyWidth: 0.095
+    coronaWidth: 0.235
+    coreEmission: 3.9
+    bodyEmission: 2.2
+    coronaEmission: 0.69
+    pulseSpeed: 2.9
+    pulseLength: 0.22
+    instability: 1.15
+    breakup: 0.9
+    density:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.12
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    emission:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.15000000000000002
+        outSlope: -0.15000000000000002
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.85
+        inSlope: -0.15000000000000002
+        outSlope: -0.15000000000000002
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    corona:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.7
+        inSlope: 0.30000000000000004
+        outSlope: 0.30000000000000004
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0.30000000000000004
+        outSlope: 0.30000000000000004
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    core:
+      r: 0.9
+      g: 1
+      b: 1
+      a: 1
+    body:
+      r: 0.047
+      g: 0.465
+      b: 1
+      a: 1
+    branch:
+      r: 0.38
+      g: 0.18
+      b: 0.93
+      a: 1
+  ground:
+    waves: 3
+    spacing: 0.19
+    bandWidth: 0.098
+    irregularity: 0.058
+    pressureThickness: 0.32
+    travel:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    tint:
+      r: 0.18
+      g: 0.66
+      b: 1
+      a: 1
+    conform: 0
+    mask:
+      serializedVersion: 2
+      m_Bits: 4294967295
+    grid: 11
+    castRange: 3
+    clearance: 0.046
+  membrane:
+    enabled: 1
+    distortion: 0
+    opacity: 0.62
+    fresnel: 2.32
+    noiseScale: 10.8
+    iridescence: 0.69
+    distortionStrength: 0.002
+  impact:
+    enabled: 1
+    count: 78
+    lifetime:
+      x: 0.09
+      y: 0.31
+    size:
+      x: 0.028
+      y: 0.093
+    speed: 13
+    lift: 3.3
+    drag: 3
+    turbulence: 0.1
+    gravity: -4
+    color:
+      r: 0.79
+      g: 0.95
+      b: 1
+      a: 1
+    fade:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    sizeOverLife:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.35
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  wave:
+    enabled: 1
+    count: 93
+    lifetime:
+      x: 0.14
+      y: 0.42
+    size:
+      x: 0.018
+      y: 0.058
+    speed: 6
+    lift: 1.45
+    drag: 1.8
+    turbulence: 0.45
+    gravity: -2
+    color:
+      r: 0.19
+      g: 0.74
+      b: 1
+      a: 1
+    fade:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    sizeOverLife:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.35
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  surface:
+    enabled: 1
+    count: 94
+    lifetime:
+      x: 0.09
+      y: 0.43
+    size:
+      x: 0.011
+      y: 0.063
+    speed: 1.1
+    lift: 0.57
+    drag: 0.8
+    turbulence: 0.42
+    gravity: -0.7
+    color:
+      r: 0.47
+      g: 0.65
+      b: 1
+      a: 1
+    fade:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    sizeOverLife:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.35
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  fragments:
+    enabled: 1
+    count: 160
+    lifetime:
+      x: 0.12
+      y: 0.76
+    size:
+      x: 0.029
+      y: 0.097
+    speed: 4.6
+    lift: 0.65
+    drag: 3.1
+    turbulence: 0.64
+    gravity: -1.45
+    color:
+      r: 0.62
+      g: 0.77
+      b: 1
+      a: 1
+    fade:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    sizeOverLife:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.35
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  embers:
+    enabled: 1
+    count: 155
+    lifetime:
+      x: 0.38
+      y: 1.32
+    size:
+      x: 0.014
+      y: 0.045
+    speed: 0.87
+    lift: 0.92
+    drag: 4
+    turbulence: 0.32
+    gravity: 0.11
+    color:
+      r: 0.28
+      g: 0.79
+      b: 1
+      a: 1
+    fade:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    sizeOverLife:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.35
+        inSlope: -0.65
+        outSlope: -0.65
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  dust:
+    motes:
+      enabled: 1
+      count: 154
+      lifetime:
+        x: 1.07
+        y: 2.32
+      size:
+        x: 0.15
+        y: 0.62
+      speed: 0.025
+      lift: 0.08
+      drag: 1.8
+      turbulence: 0.58
+      gravity: -0.85
+      color:
+        r: 0.49
+        g: 0.43
+        b: 0.38
+        a: 1
+      fade:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 1
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0.33333334
+          outWeight: 0.33333334
+        - serializedVersion: 3
+          time: 1
+          value: 0
+          inSlope: 0
+          outSlope: 0
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0.33333334
+          outWeight: 0.33333334
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+      sizeOverLife:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 1
+          inSlope: -0.65
+          outSlope: -0.65
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0.33333334
+          outWeight: 0.33333334
+        - serializedVersion: 3
+          time: 1
+          value: 0.35
+          inSlope: -0.65
+          outSlope: -0.65
+          tangentMode: 0
+          weightedMode: 0
+          inWeight: 0.33333334
+          outWeight: 0.33333334
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+    radialImpulse: 2.85
+    verticalImpulse: 1.28
+    secondaryImpulse: 1.85
+    opacity: 0.45
+    electricalLight: 0.85
+    spread: 1.32
+    groundCollision: 1
+    impulse:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.55
+        outSlope: -0.55
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.45
+        inSlope: -0.55
+        outSlope: -0.55
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  microArcs: 1
+  microReach: 0.65
+  softIntersection: 0.16
+  lighting:
+    environment: 1
+    sprites: 1
+    shadows: 0
+    intensity: 6.8
+    range: 5.4
+    spriteIntensity: 2.65
+    spriteRim: 1.3
+    renderingLayers: 1
+    energy:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: -0.19999999999999996
+        outSlope: -0.19999999999999996
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 0.8
+        inSlope: -0.19999999999999996
+        outSlope: -0.19999999999999996
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    radius:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.6
+        inSlope: 0.4
+        outSlope: 0.4
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0.4
+        outSlope: 0.4
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    color:
+      serializedVersion: 2
+      key0:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key1:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key2:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key3:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key4:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key5:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key6:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      key7:
+        r: 1
+        g: 1
+        b: 1
+        a: 1
+      ctime0: 0
+      ctime1: 65535
+      ctime2: 0
+      ctime3: 0
+      ctime4: 0
+      ctime5: 0
+      ctime6: 0
+      ctime7: 0
+      atime0: 0
+      atime1: 65535
+      atime2: 0
+      atime3: 0
+      atime4: 0
+      atime5: 0
+      atime6: 0
+      atime7: 0
+      m_Mode: 0
+      m_ColorSpace: -1
+      m_NumColorKeys: 2
+      m_NumAlphaKeys: 2
+  cinematic:
+    enabled: 1
+    darkness: 1
+    offsetEV: -1.4
+    maximumEV: 3.5
+    attack: 0.12
+    recovery: 0.65
+    ambientMultiplier: 0.65
+    directionalMultiplier: 0.75
+    response:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    arcCompensation: 0.6
+    coronaCompensation: 0.3
+    particleCompensation: 0.14
+    lightCompensation: 0.72
+  quantization: 0.15
+  worldGrid: 0.016
+  colorSteps: 18
+  ribbons:
+    fileID: 2100000
+    guid: 02dbd46baf6c56539c6d62a6aaa38ce9
+    type: 2
+  sparks:
+    fileID: 2100000
+    guid: 41643bed38a35f2ab5e32e41558e278e
+    type: 2
+  smoke:
+    fileID: 2100000
+    guid: 615c2a52debe5906a555f7ad3131714d
+    type: 2
+  film:
+    fileID: 2100000
+    guid: dc5e3d899297545e86eb535a7fe08469
+    type: 2
+  resonance:
+    power: 1
+    speed: 1
+    scale: 1
+    discharge:
+      internalNoise: 1
+      edgeBreakup: 1
+      turbulence: 1
+      coherence: 0.74
+      coronaFalloff: 1.2
+      groundGain: 1
+      ignitionGain: 1
+      microFilaments: 1
+    field:
+      emission: 1.65
+      front: 1
+      rear: 0.36
+      flowSpeed: 1
+      warp: 0.85
+      pulse: 1
+      turbulence: 1
+      breakup: 1
+      activity: 1
+    ribbons:
+      enabled: 1
+      count: 4
+      width: 0.124
+      length: 3.8
+      lifetime: 0.72
+      taper: 0.86
+      curvature: 0.28
+      orbitalSpeed: 7.3
+      climb: 0.75
+      distortion: 0.36
+      emission: 1.4
+      trailLength: 0.48
+      flecks: 4
+      tint:
+        r: 0.2
+        g: 0.77
+        b: 1
+        a: 1
+    rays:
+      enabled: 1
+      count: 19
+      arc: 360
+      length: 2.35
+      width: 0.021
+      lifetime: 0.165
+      acceleration: 0.62
+      taper: 1.6
+      emission: 2
+      tint:
+        r: 0.7
+        g: 0.93
+        b: 1
+        a: 1
+    atmosphere:
+      enabled: 1
+      count: 54
+      opacity: 0.32
+      turbulence: 0.32
+      emission: 1
+      speed: 1
+      scale: 1.3
+      dissipation: 1.4
+      tint:
+        r: 0.11
+        g: 0.36
+        b: 0.92
+        a: 1
+    optics:
+      stars: 1
+      glitter: 1
+      streaks: 1
+      hotspots: 1
+      fragments: 1
+      starCount: 48
+      glitterCount: 329
+      particleGain: 1.3
+      halo: 1
+      starSize: 0.18
+      streakLength: 0.036
+      glow: 1
+      hotspotGain: 1.15
+      starGain: 1.5
+      translucency: 0.15
+    response:
+      holdAfterRupture: 0.04
+      lightTravel: 1
+      lightFlicker: 0.15
+      spriteFalloff: 2
+      highlight: 1
+      maximumBrightness: 3
+      preserveColor: 0.6
+      spriteTint:
+        r: 1
+        g: 1
+        b: 1
+        a: 1

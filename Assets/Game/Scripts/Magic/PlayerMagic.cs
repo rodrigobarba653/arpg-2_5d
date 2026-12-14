@@ -241,6 +241,8 @@ public class PlayerMagic : MonoBehaviour
         float since = Time.time - lastCastTimePerSlot[slotIndex];
         if (since < spell.cooldown)
             return $"on cooldown ({spell.cooldown - since:0.00}s)";
+        string extra = spell.GetExtraCastBlockReason(health);
+        if (!string.IsNullOrEmpty(extra)) return extra;
         return null;
     }
 
@@ -260,10 +262,7 @@ public class PlayerMagic : MonoBehaviour
         if (!spell.Cast(health)) return false;
 
         if (health != null && spell.manaCost > 0)
-        {
-            health.currentMana = Mathf.Max(0, health.currentMana - spell.manaCost);
-            health.NotifyStatsChanged();
-        }
+            health.SpendMP(spell.manaCost);
 
         if (animator != null && !string.IsNullOrEmpty(spell.animTrigger))
             animator.SetTrigger(spell.animTrigger);

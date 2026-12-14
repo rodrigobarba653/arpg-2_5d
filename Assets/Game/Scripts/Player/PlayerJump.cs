@@ -279,20 +279,33 @@ public class PlayerJump : MonoBehaviour
 
     void Jump()
     {
+        ForceJump(jumpForce);
+    }
+
+    /// <summary>
+    /// Scripted / event jump. Ignores input locks and jump cooldown, but still
+    /// refuses swim / climb. Used by Move Character during EventRunner walks.
+    /// </summary>
+    public bool ForceJump(float force)
+    {
         if (swim != null && swim.IsSwimming())
-            return;
+            return false;
 
         if (climbing != null && climbing.IsClimbing())
-            return;
+            return false;
+
+        if (motor == null)
+            return false;
 
         if (debugLog)
-            Debug.Log("Jump");
+            Debug.Log($"ForceJump force={force:0.##}");
 
-        motor.SetVerticalVelocity(jumpForce);
+        motor.SetVerticalVelocity(Mathf.Max(0.1f, force));
         jumpLockTimer = jumpCooldown;
         jumpStartedFromGround = true;
         waterSplashPending = true;
         groundedTime = 0f;
+        landingLock = false;
 
         if (animator)
         {
@@ -307,6 +320,16 @@ public class PlayerJump : MonoBehaviour
 
         isGrounded = false;
         wasGrounded = false;
+        return true;
+    }
+
+    /// <summary>Vertical launch speed for a peak height under the motor's gravity.</summary>
+    public static float ForceFromHeight(float height, float gravity)
+    {
+        float g = Mathf.Abs(gravity);
+        if (g < 0.01f)
+            g = 20f;
+        return Mathf.Sqrt(2f * g * Mathf.Max(0f, height));
     }
 
     void HandleLanding()

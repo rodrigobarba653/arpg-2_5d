@@ -71,6 +71,17 @@ public class WorldInteractable : MonoBehaviour, IInteractable
                 if (eventRunner.executionMode == EventExecutionMode.Once &&
                     eventRunner.HasCompletedOnce)
                     return false;
+
+                // Mirror EventRunner gates so the prompt hides when TryStart would reject.
+                if (eventRunner.conditions != null)
+                {
+                    for (int i = 0; i < eventRunner.conditions.Count; i++)
+                    {
+                        var c = eventRunner.conditions[i];
+                        if (c != null && !c.Evaluate())
+                            return false;
+                    }
+                }
             }
 
             return true;

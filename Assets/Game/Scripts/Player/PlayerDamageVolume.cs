@@ -15,6 +15,9 @@ public class PlayerDamageVolume : MonoBehaviour
     [Tooltip("Normal = usual Hit anim. Electrocute / Burn = status pose + VFX (reusable with enemies).")]
     public DamageType damageType = DamageType.Normal;
 
+    [Tooltip("Heavy hits interrupt Thunder Punch armor.")]
+    public bool isHeavy;
+
     [Tooltip("Seconds before the same player can be hit again by this volume.")]
     public float hitCooldown = 0.45f;
 
@@ -63,7 +66,7 @@ public class PlayerDamageVolume : MonoBehaviour
             return;
 
         Vector3 dir = ResolveKnockbackDir(health.transform.position);
-        health.TakeDamage(damage, dir, damageType);
+        health.TakeDamage(damage, dir, damageType, isHeavy);
         nextHitTime[id] = Time.time + Mathf.Max(0.05f, hitCooldown);
     }
 

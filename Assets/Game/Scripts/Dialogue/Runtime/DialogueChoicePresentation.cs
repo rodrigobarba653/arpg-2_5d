@@ -42,4 +42,15 @@ public struct DialogueChoicePresentation
         maxHeightRef = 420f,
         gapFromBubbleRef = 24f,
     };
+
+    /// <summary>Menu next to the player chatbox (requires a visible player bubble with tail).</summary>
+    public static DialogueChoicePresentation NearPlayerDefault => new DialogueChoicePresentation
+    {
+        placement = DialogueChoicePlacement.NearPlayerChatbox,
+        marginRef = 24f,
+        offsetRef = Vector2.zero,
+        maxWidthRef = 720f,
+        maxHeightRef = 420f,
+        gapFromBubbleRef = 24f,
+    };
 }

@@ -48,6 +48,19 @@ public class ScriptedNpcMotor : MonoBehaviour
     public bool ScriptedMoveArrived => scriptedArrived;
     public object ScriptedMoveOwner => scriptedMoveOwner;
     public bool AnimationOwnedByEvent => animOwnedByEvent;
+    public bool IsGrounded => controller != null && controller.isGrounded;
+
+    /// <summary>Event / cutscene jump. Sets upward velocity; gravity brings them down.</summary>
+    public bool ForceJump(float force)
+    {
+        if (controller == null || !controller.enabled)
+            return false;
+        if (!controller.isGrounded && verticalVelocity.y > 0.5f)
+            return false;
+
+        verticalVelocity.y = Mathf.Max(0.1f, force);
+        return true;
+    }
 
     /// <summary>True while an EventAction (or AmbientNpc helper) holds the NPC.</summary>
     public bool IsSeized => eventSeizeOwner != null;

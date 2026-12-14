@@ -21,8 +21,8 @@ public class PlayerHealth : MonoBehaviour
     public int currentHealth = 100;
 
     [Header("Mana")]
-    public int maxMana = 100;
-    public int currentMana = 100;
+    public float maxMana = 100f;
+    public float currentMana = 100f;
 
     [Header("AP")]
     public int maxAP = 8;
@@ -147,12 +147,28 @@ public class PlayerHealth : MonoBehaviour
         // than a coroutine: if anything kills the coroutine mid-flight (scene
         // transition, exception, second hit timing edge case), the player would
         // be stuck unable to attack or roll. Polling guarantees release.
-        if (isTakingDamage && Time.time >= damageLockEndTime)
+        if (!isTakingDamage)
+            return;
+
+        // Status stun owns the lock until it finishes (full Jyn-Stun-* length).
+        PlayerStatusEffects status = GetComponent<PlayerStatusEffects>();
+        if (status != null && status.IsActive)
+        {
+            if (motor != null)
+                motor.LockMovement(true);
+            if (Time.time >= damageLockEndTime)
+                damageLockEndTime = Time.time + 0.05f;
+            return;
+        }
+
+        if (Time.time >= damageLockEndTime)
         {
             isTakingDamage = false;
             damageLockEndTime = -1f;
 
-            if (motor != null)
+            // Thunder Punch (and similar skills) own movement/facing while active.
+            // Armor hits still set short i-frames — don't unlock their locks early.
+            if (motor != null && !HasActiveArmorSkill())
             {
                 motor.LockMovement(false);
                 motor.UnlockFacing();
@@ -160,23 +176,101 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
+    bool HasActiveArmorSkill()
+    {
+        var thunder = GetComponent<ThunderPunch>();
+        return thunder != null && thunder.IsActive;
+    }
+
+    /// <summary>
+    /// True while Thunder Punch is active but not yet in full i-frames.
+    /// Non-heavy only chip damage + flash; heavy still interrupts.
+    /// </summary>
+    public bool AbsorbsNonHeavyHits()
+    {
+        var thunder = GetComponent<ThunderPunch>();
+        return thunder != null && thunder.IsActive && !thunder.IsInvulnerable;
+    }
+
+    /// <summary>True during Thunder Punch late-window full i-frames (no damage / knockback).</summary>
+    public bool IsSkillInvulnerable()
+    {
+        var thunder = GetComponent<ThunderPunch>();
+        return thunder != null && thunder.IsInvulnerable;
+    }
+
+    /// <summary>
+    /// Extends i-frames + movement lock (used by Electrocute/Burn for full stun).
+    /// </summary>
+    public void BeginStatusLock(float seconds)
+    {
+        float end = Time.time + Mathf.Max(0.05f, seconds);
+        if (!isTakingDamage || end > damageLockEndTime)
+            damageLockEndTime = end;
+
+        isTakingDamage = true;
+        if (motor != null)
+            motor.LockMovement(true);
+    }
+
+    /// <summary>
+    /// Flicker + flash tint for a custom duration/color (status or normal hit).
+    /// </summary>
+    public void PlayDamageVisuals(Color flashColor, float flashStrength, float duration, float interval)
+    {
+        if (Party.Active != this)
+            return;
+        if (spriteRenderers == null || spriteRenderers.Length == 0)
+            return;
+
+        if (flickerRoutine != null)
+            StopCoroutine(flickerRoutine);
+        if (hitFlashRoutine != null)
+            StopCoroutine(hitFlashRoutine);
+
+        SetRenderersVisible(true);
+        ApplyHitFlash(flashColor, flashStrength);
+        flickerRoutine = StartCoroutine(FlickerRoutine(duration, interval));
+        hitFlashRoutine = StartCoroutine(HitFlashRoutine(duration, flashColor, flashStrength));
+    }
+
     public void NotifyStatsChanged() => OnStatsChanged?.Invoke();
 
     public void TakeDamage(int amount, Vector3 hitDirection)
     {
-        TakeDamage(amount, hitDirection, DamageType.Normal);
+        TakeDamage(amount, hitDirection, DamageType.Normal, isHeavy: false);
+    }
+
+    public void TakeDamage(int amount, Vector3 hitDirection, DamageType damageType)
+    {
+        TakeDamage(amount, hitDirection, damageType, isHeavy: false);
     }
 
     /// <summary>
     /// Same as enemy hits. Electrocute/Burn still play Hit, then stun pose + VFX
     /// via <see cref="PlayerStatusEffects"/>.
+    /// Non-heavy hits during Thunder Punch chip HP + flash without suspending the punch.
     /// </summary>
-    public void TakeDamage(int amount, Vector3 hitDirection, DamageType damageType)
+    public void TakeDamage(int amount, Vector3 hitDirection, DamageType damageType, bool isHeavy)
     {
+        // I-frames: no damage / re-hit while locked or mid-status stun.
+        if (isTakingDamage)
+            return;
+
+        // Thunder Punch late window: full invuln until the punch ends (cooldown is vulnerable).
+        if (IsSkillInvulnerable())
+            return;
+
+        PlayerStatusEffects activeStatus = GetComponent<PlayerStatusEffects>();
+        if (activeStatus != null && activeStatus.IsActive)
+            return;
+
+        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.Burn;
+        bool armorThrough = !isHeavy && !statusHit && AbsorbsNonHeavyHits();
+
         PlayerCombatController combat = GetComponent<PlayerCombatController>();
-        // Cancel the current attack/roll but KEEP InCombat so HurtCombat
-        // (weapon sprites) plays instead of dropping to non-combat Hurt.
-        if (combat != null) combat.InterruptCombatActions();
+        if (!armorThrough && combat != null)
+            combat.InterruptCombatActions();
 
         if (currentHealth <= 0) return;
 
@@ -189,17 +283,26 @@ public class PlayerHealth : MonoBehaviour
         if (Party.Active == this)
             Party.NotifyActiveTookDamage();
 
-        Debug.Log($"[PlayerHealth] {name} took {amount} ({damageType}) damage. HP = {currentHealth}/{maxHealth}", this);
+        Debug.Log(
+            $"[PlayerHealth] {name} took {amount} ({damageType}" +
+            $"{(isHeavy ? ", heavy" : "")}{(armorThrough ? ", armor" : "")})" +
+            $" damage. HP = {currentHealth}/{maxHealth}",
+            this);
 
-        // =========================
-        // 📸 CAMERA SHAKE
-        // =========================
         if (cameraShake != null)
             cameraShake.Shake(hitShakeDuration, hitShakeMagnitude);
 
-        // =========================
-        // 🎯 FACE ATTACKER + HIT (always)
-        // =========================
+        if (armorThrough)
+        {
+            // Chip + blink only — keep Thunder Punch anim / hitbox / facing.
+            BeginIFramesOnly(damageLockTime);
+            PlayDamageVisuals(hitFlashColor, hitFlashStrength, flickerDuration, flickerInterval);
+
+            if (currentHealth <= 0)
+                ForceDeathFromArmorHit();
+            return;
+        }
+
         // hitDirection is the knockback push (attacker -> player). Sprite/facing
         // must look the opposite way — toward where the attack came from.
         Vector3 knockbackDir = hitDirection;
@@ -226,8 +329,6 @@ public class PlayerHealth : MonoBehaviour
             animator.SetTrigger("Hit");
         }
 
-        // Electrocute / Burn: after Hit, freeze on Roll sheet-frame 6 + VFX.
-        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.Burn;
         float statusLock = 0f;
         if (statusHit)
         {
@@ -238,122 +339,104 @@ public class PlayerHealth : MonoBehaviour
             statusLock = status.Apply(damageType, faceAttacker2D);
         }
 
-        // =========================
-        // 💥 KNOCKBACK (AWAY FROM ATTACKER)
-        // =========================
         if (motor != null)
             motor.BeginKnockback(knockbackDir, knockbackForce, knockbackDuration);
 
-        // =========================
-        // 🧍 DAMAGE LOCK
-        // =========================
         float lockTime = Mathf.Max(damageLockTime, statusLock);
-        isTakingDamage = true;
-        damageLockEndTime = Time.time + lockTime;
+        BeginStatusLock(lockTime);
 
-        if (motor != null)
-            motor.LockMovement(true);
+        // Normal Hit: short Hurt tint. Status: PlayerStatusEffects drives a
+        // longer, per-status color for the full Stun clip — skip here.
+        if (!statusHit)
+            PlayDamageVisuals(hitFlashColor, hitFlashStrength, flickerDuration, flickerInterval);
 
-        // =========================
-        // ✨ FLICKER + WHITE FLASH
-        // =========================
-        // Only run the visual flicker on the ACTIVE party member. On a dormant
-        // party member (hidden by PartyMemberControl), toggling the renderers
-        // to visible here would briefly reveal them. Defensive — MeleeHitbox
-        // already filters out dormant targets, but any other code path that
-        // ends up calling TakeDamage on a dormant player would still trip this.
-        bool isActiveMember = Party.Active == this;
-
-        if (isActiveMember && spriteRenderers != null && spriteRenderers.Length > 0)
-        {
-            if (flickerRoutine != null)
-                StopCoroutine(flickerRoutine);
-            if (hitFlashRoutine != null)
-                StopCoroutine(hitFlashRoutine);
-
-            SetRenderersVisible(true);
-            ApplyHitFlash(true);
-            flickerRoutine = StartCoroutine(FlickerRoutine());
-            hitFlashRoutine = StartCoroutine(HitFlashRoutine());
-        }
-
-        // =========================
-        // 💀 DEATH
-        // =========================
         if (currentHealth <= 0)
-        {
-            if (damageRoutine != null)
-                StopCoroutine(damageRoutine);
-
-            if (flickerRoutine != null)
-                StopCoroutine(flickerRoutine);
-
-            if (hitFlashRoutine != null)
-                StopCoroutine(hitFlashRoutine);
-
-            ClearHitFlash();
-
-            if (isActiveMember)
-                SetRenderersVisible(true);
-
-            if (motor != null)
-            {
-                motor.CancelKnockback();
-                motor.LockMovement(true);
-            }
-
-            Die();
-        }
+            ForceDeathFromArmorHit();
     }
 
-    IEnumerator FlickerRoutine()
+    /// <summary>
+    /// Short i-frames without stealing movement/facing from an active skill.
+    /// </summary>
+    void BeginIFramesOnly(float seconds)
+    {
+        float end = Time.time + Mathf.Max(0.05f, seconds);
+        if (!isTakingDamage || end > damageLockEndTime)
+            damageLockEndTime = end;
+        isTakingDamage = true;
+    }
+
+    void ForceDeathFromArmorHit()
+    {
+        if (damageRoutine != null)
+            StopCoroutine(damageRoutine);
+
+        if (flickerRoutine != null)
+            StopCoroutine(flickerRoutine);
+
+        if (hitFlashRoutine != null)
+            StopCoroutine(hitFlashRoutine);
+
+        ClearHitFlash();
+        SetRenderersVisible(true);
+
+        if (motor != null)
+        {
+            motor.CancelKnockback();
+            motor.LockMovement(true);
+        }
+
+        Die();
+    }
+
+    IEnumerator FlickerRoutine(float duration, float interval)
     {
         float timer = 0f;
         bool visible = true;
+        float step = Mathf.Max(0.01f, interval);
 
-        while (timer < flickerDuration)
+        while (timer < duration)
         {
             visible = !visible;
             SetRenderersVisible(visible);
 
-            yield return new WaitForSeconds(flickerInterval);
-            timer += flickerInterval;
+            yield return new WaitForSeconds(step);
+            timer += step;
         }
 
         SetRenderersVisible(true);
         flickerRoutine = null;
     }
 
-    IEnumerator HitFlashRoutine()
+    IEnumerator HitFlashRoutine(float duration, Color color, float strength)
     {
-        // Keep the bleach on for the full flicker window, then clear.
-        yield return new WaitForSeconds(flickerDuration);
+        // Re-assert tint while flickering (enabled toggles can drop property state).
+        float timer = 0f;
+        float step = 0.05f;
+        while (timer < duration)
+        {
+            ApplyHitFlash(color, strength);
+            yield return new WaitForSeconds(step);
+            timer += step;
+        }
+
         ClearHitFlash();
         hitFlashRoutine = null;
     }
 
-    void ApplyHitFlash(bool on)
+    void ApplyHitFlash(Color color, float strength)
     {
-        if (on)
+        if (lightingControllers != null && lightingControllers.Length > 0)
         {
-            if (lightingControllers != null)
+            for (int i = 0; i < lightingControllers.Length; i++)
             {
-                for (int i = 0; i < lightingControllers.Length; i++)
-                {
-                    SpriteLightingController lighting = lightingControllers[i];
-                    if (lighting == null) continue;
-                    lighting.TriggerFlash(hitFlashColor, hitFlashStrength);
-                }
+                SpriteLightingController lighting = lightingControllers[i];
+                if (lighting == null) continue;
+                lighting.TriggerFlash(color, strength);
             }
-
-            // Fallback for sprites without SpriteLightingController: push
-            // _FlashColor / white tint onto every child SpriteRenderer.
-            if (lightingControllers == null || lightingControllers.Length == 0)
-                WriteFlashFallback(hitFlashColor * hitFlashStrength);
             return;
         }
 
-        ClearHitFlash();
+        WriteFlashFallback(color * strength);
     }
 
     void ClearHitFlash()
@@ -414,16 +497,35 @@ public class PlayerHealth : MonoBehaviour
         OnStatsChanged?.Invoke();
     }
 
-    public void SpendMP(int amount)
+    public bool HasMP(float amount)
     {
-        if (amount <= 0) return;
-        currentMana = Mathf.Max(0, currentMana - amount);
+        return amount <= 0f || currentMana + 0.0001f >= amount;
+    }
+
+    public bool TrySpendMP(float amount)
+    {
+        if (amount <= 0f)
+            return true;
+        if (!HasMP(amount))
+            return false;
+        SpendMP(amount);
+        return true;
+    }
+
+    public void SpendMP(int amount) => SpendMP((float)amount);
+
+    public void SpendMP(float amount)
+    {
+        if (amount <= 0f) return;
+        currentMana = Mathf.Max(0f, currentMana - amount);
         OnStatsChanged?.Invoke();
     }
 
-    public void RestoreMP(int amount)
+    public void RestoreMP(int amount) => RestoreMP((float)amount);
+
+    public void RestoreMP(float amount)
     {
-        if (amount <= 0) return;
+        if (amount <= 0f) return;
         currentMana = Mathf.Min(maxMana, currentMana + amount);
         OnStatsChanged?.Invoke();
     }

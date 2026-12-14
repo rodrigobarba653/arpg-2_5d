@@ -2,10 +2,9 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// Reusable Electrocute / Burn. After normal Hit/Hurt plays, freezes on the
-/// Hurt animator pose via Stun / StunCombat states (copied from Hurt).
-///
-/// VFX size/position: Electrocute/Burn → Vfx World Offset / Vfx World Scale.
+/// Electrocute / Burn / status. Plays Stun / StunCombat (Jyn-Stun-*), runs a
+/// customizable tint + flicker for the full stun clip, and keeps the player
+/// locked (no move / no damage) until it ends.
 /// </summary>
 [DisallowMultipleComponent]
 public class PlayerStatusEffects : MonoBehaviour
@@ -15,11 +14,21 @@ public class PlayerStatusEffects : MonoBehaviour
     {
         public DamageType type = DamageType.Electrocute;
 
-        [Tooltip("Max seconds to wait for Hit/Hurt before forcing Stun.")]
-        public float hurtLeadIn = 0.35f;
+        [Tooltip("Brief wait after Hit before starting Stun (usually near 0).")]
+        public float hurtLeadIn = 0.05f;
 
-        [Tooltip("How long Stun holds (no movement).")]
-        public float duration = 0.45f;
+        [Tooltip("Minimum Stun hold. Actual hold is max(this, Stun clip length).")]
+        public float duration = 0.85f;
+
+        [Header("Tint + Flicker (status-only)")]
+        [Tooltip("Flash / paint color while stunned. Electrocute = blue, Burn = orange, etc.")]
+        public Color flashColor = new Color(0.25f, 0.55f, 1f, 1f);
+
+        [Range(0f, 1f)]
+        public float flashStrength = 1f;
+
+        [Tooltip("How fast the sprite blinks during stun.")]
+        public float flickerInterval = 0.05f;
 
         [Tooltip("VFX on the player. Swap freely in the Inspector.")]
         public GameObject vfxPrefab;
@@ -33,25 +42,30 @@ public class PlayerStatusEffects : MonoBehaviour
         public float vfxWorldScale = 0.55f;
     }
 
-    [Header("Profiles — VFX size/position live here")]
+    [Header("Profiles — tint / VFX live here")]
     public Profile electrocute = new Profile
     {
         type = DamageType.Electrocute,
-        hurtLeadIn = 0.35f,
-        duration = 0.45f
+        hurtLeadIn = 0.05f,
+        duration = 0.85f,
+        flashColor = new Color(0.25f, 0.55f, 1f, 1f),
+        flashStrength = 1f
     };
 
     public Profile burn = new Profile
     {
         type = DamageType.Burn,
-        hurtLeadIn = 0.35f,
-        duration = 0.45f
+        hurtLeadIn = 0.05f,
+        duration = 0.85f,
+        flashColor = new Color(1f, 0.35f, 0.1f, 1f),
+        flashStrength = 1f
     };
 
     [Header("Refs (auto)")]
     public Animator animator;
     public SpriteRenderer bodyRenderer;
     public PlayerMotor motor;
+    public PlayerHealth health;
 
     static readonly int HitHash = Animator.StringToHash("Hit");
     static readonly int HitXHash = Animator.StringToHash("HitX");
@@ -79,30 +93,32 @@ public class PlayerStatusEffects : MonoBehaviour
 
     public void EnsureDefaults()
     {
-        var catalog = PlayerStatusCatalog.Get();
-        if (catalog == null)
-            return;
-
         if (electrocute == null)
             electrocute = new Profile { type = DamageType.Electrocute };
         if (burn == null)
             burn = new Profile { type = DamageType.Burn };
 
+        if (electrocute.duration <= 0f) electrocute.duration = 0.85f;
+        if (burn.duration <= 0f) burn.duration = 0.85f;
+        if (electrocute.flickerInterval <= 0f) electrocute.flickerInterval = 0.05f;
+        if (burn.flickerInterval <= 0f) burn.flickerInterval = 0.05f;
+
+        var catalog = PlayerStatusCatalog.Get();
+        if (catalog == null)
+            return;
+
         if (electrocute.vfxPrefab == null && catalog.electrocuteVfx != null)
             electrocute.vfxPrefab = catalog.electrocuteVfx;
         if (burn.vfxPrefab == null && catalog.burnVfx != null)
             burn.vfxPrefab = catalog.burnVfx;
-
-        if (electrocute.hurtLeadIn <= 0f) electrocute.hurtLeadIn = 0.35f;
-        if (electrocute.duration <= 0f) electrocute.duration = 0.45f;
-        if (burn.hurtLeadIn <= 0f) burn.hurtLeadIn = 0.35f;
-        if (burn.duration <= 0f) burn.duration = 0.45f;
     }
 
     void ResolveRefs()
     {
         if (motor == null)
             motor = GetComponent<PlayerMotor>();
+        if (health == null)
+            health = GetComponent<PlayerHealth>();
         if (animator == null)
             animator = GetComponentInChildren<Animator>();
         if (bodyRenderer == null && animator != null)
@@ -116,7 +132,8 @@ public class PlayerStatusEffects : MonoBehaviour
     }
 
     /// <summary>
-    /// Call after Hit is triggered. Returns total lock time (hurt + stun).
+    /// Call after Hit is triggered. Returns estimated lock time (lead + stun min).
+    /// Actual lock / visuals are extended to the full Stun clip inside the coroutine.
     /// </summary>
     public float Apply(DamageType type, Vector2 faceAttacker)
     {
@@ -133,7 +150,7 @@ public class PlayerStatusEffects : MonoBehaviour
 
         activeProfile = profile;
         stunFacing = faceAttacker;
-        float lead = Mathf.Max(0.05f, profile.hurtLeadIn);
+        float lead = Mathf.Max(0f, profile.hurtLeadIn);
         float stun = Mathf.Max(0.05f, profile.duration);
 
         if (motor != null)
@@ -142,8 +159,11 @@ public class PlayerStatusEffects : MonoBehaviour
             motor.LockMovement(true);
         }
 
+        if (health != null)
+            health.BeginStatusLock(lead + stun);
+
         SpawnVfx(profile);
-        routine = StartCoroutine(HurtThenStunRoutine(lead, stun));
+        routine = StartCoroutine(HurtThenStunRoutine(lead, stun, profile));
         return lead + stun;
     }
 
@@ -157,38 +177,43 @@ public class PlayerStatusEffects : MonoBehaviour
         }
     }
 
-    IEnumerator HurtThenStunRoutine(float lead, float stun)
+    IEnumerator HurtThenStunRoutine(float lead, float stunMin, Profile profile)
     {
-        // 1) Let Hurt play; snap to Stun the frame Hurt ends (no Idle gap).
         float t = 0f;
-        bool enteredHurt = false;
-
         while (t < lead)
         {
             t += Time.deltaTime;
-
-            if (animator != null && animator.enabled)
-            {
-                bool inHurt = IsHurtState(animator.GetCurrentAnimatorStateInfo(0));
-                if (animator.IsInTransition(0)
-                    && IsHurtState(animator.GetNextAnimatorStateInfo(0)))
-                    inHurt = true;
-
-                if (inHurt)
-                    enteredHurt = true;
-                else if (enteredHurt)
-                    break;
-            }
-
             yield return null;
         }
 
         EnterStunAnimator();
+        yield return null;
+
+        float hold = stunMin;
+        if (animator != null && animator.enabled)
+        {
+            var info = animator.GetCurrentAnimatorStateInfo(0);
+            if (IsStunState(info) && info.length > 0.01f)
+                hold = Mathf.Max(hold, info.length);
+        }
+
+        if (health != null)
+        {
+            health.BeginStatusLock(hold);
+            // Status owns tint + flicker for the full stun (not Hurt's short red flash).
+            health.PlayDamageVisuals(
+                profile.flashColor,
+                profile.flashStrength,
+                hold,
+                profile.flickerInterval);
+        }
 
         t = 0f;
-        while (t < stun)
+        while (t < hold)
         {
             t += Time.deltaTime;
+            if (motor != null)
+                motor.LockMovement(true);
             yield return null;
         }
 
@@ -201,12 +226,11 @@ public class PlayerStatusEffects : MonoBehaviour
         if (animator == null)
         {
             Debug.LogWarning(
-                "[PlayerStatusEffects] No Animator. Run Tools → TOM → Player → Wire Stun States (Copy Hurt).",
+                "[PlayerStatusEffects] No Animator on SpriteBody.",
                 this);
             return;
         }
 
-        // Keep animator ON — Stun state reuses Hurt blend tree at speed 0.
         animator.enabled = true;
         animator.speed = 1f;
 
@@ -217,18 +241,15 @@ public class PlayerStatusEffects : MonoBehaviour
         animator.ResetTrigger(StunHash);
         animator.SetTrigger(StunHash);
 
-        // Hard snap in case the trigger races a transition.
         bool inCombat = animator.GetBool(InCombatHash);
         animator.Play(inCombat ? "StunCombat" : "Stun", 0, 0f);
 
         stunActive = true;
     }
 
-    static bool IsHurtState(AnimatorStateInfo info)
+    static bool IsStunState(AnimatorStateInfo info)
     {
-        return info.IsName("Hurt")
-            || info.IsName("HurtCombat")
-            || info.IsName("HurtBlend Tree");
+        return info.IsName("Stun") || info.IsName("StunCombat");
     }
 
     void LateUpdate()

@@ -1,0 +1,46 @@
+ROQUE ElectroDome V2 · paths relative to Assets/ROQUE_ElectroDome
+
+REPLACED WITH ORIGINAL GUID
+Editor/RoqueElectroDomeBenchmark.cs
+Editor/RoqueElectroDomeInspectors.cs
+Editor/RoqueElectroDomeStudio.cs
+Runtime/RoqueElectroDomeEmitter.cs
+Runtime/RoqueElectroDomeField.cs
+Runtime/RoqueElectroDomeInstance.cs
+Runtime/RoqueElectroDomeLighting.cs
+Runtime/RoqueElectroDomeParticles.cs
+Runtime/RoqueElectroDomeProfile.cs
+
+ADDED
+Documentation/RESONANCE_V2.md
+Documentation/Resonance_V2_Files.txt
+Resources
+Resources/RoqueElectroDomeV2
+Resources/RoqueElectroDomeV2/Atmosphere.mat
+Resources/RoqueElectroDomeV2/Channels.mat
+Resources/RoqueElectroDomeV2/Cinematic Ultra V2.asset
+Resources/RoqueElectroDomeV2/Diffraction.mat
+Resources/RoqueElectroDomeV2/Dust.mat
+Resources/RoqueElectroDomeV2/Exposure.mat
+Resources/RoqueElectroDomeV2/High V2.asset
+Resources/RoqueElectroDomeV2/JYN Thunder God V2 Resonance.asset
+Resources/RoqueElectroDomeV2/Low V2.asset
+Resources/RoqueElectroDomeV2/Medium V2.asset
+Resources/RoqueElectroDomeV2/Motes.mat
+Resources/RoqueElectroDomeV2/Plasma.mat
+Resources/RoqueElectroDomeV2/Receiver.mat
+Resources/RoqueElectroDomeV2/Streaks.mat
+Runtime/ResonanceReceiver.cs
+Runtime/ResonanceRenderer.cs
+Runtime/ResonanceSettings.cs
+Shaders/ResonanceChannels.shader
+Shaders/ResonanceExposure.shader
+Shaders/ResonanceParticles.shader
+Shaders/ResonancePlasma.shader
+Shaders/ResonanceReceiver.shader
+TexturesV2
+TexturesV2/Discharge density.png
+TexturesV2/Field flow.png
+TexturesV2/Ion populations.png
+
+Each entry has a matching .meta file. The backup contains the replaced V1 scripts only.

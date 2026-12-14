@@ -14,6 +14,9 @@ public class MeleeHitbox : MonoBehaviour
     [Tooltip("When this hitbox belongs to an enemy: Normal Hit, or Electrocute/Burn status. Ignored for player→enemy hits.")]
     [SerializeField] private DamageType damageType = DamageType.Normal;
 
+    [Tooltip("Enemy→player: heavy hits interrupt Thunder Punch armor. Leave off until an attack needs it.")]
+    [SerializeField] private bool isHeavyAttack;
+
     [Header("Hit Stop")]
     [SerializeField] private bool enableHitStop = true;
     [SerializeField] private float hitStopStep1 = 0.04f;
@@ -86,6 +89,10 @@ public class MeleeHitbox : MonoBehaviour
     private float knockbackForce;
     private float knockbackDuration;
 
+    // Outgoing flavor for player→enemy hits (Thunder Punch = Electrocute).
+    private bool hasOutgoingDamageType;
+    private DamageType outgoingDamageType = DamageType.Normal;
+
     public void SetAttackStep(int step)
     {
         attackStep = Mathf.Clamp(step, 1, 99);
@@ -111,11 +118,27 @@ public class MeleeHitbox : MonoBehaviour
         knockbackDuration = 0f;
     }
 
+    public void SetOutgoingDamageType(DamageType type)
+    {
+        hasOutgoingDamageType = true;
+        outgoingDamageType = type;
+    }
+
+    public void ClearOutgoingDamageType()
+    {
+        hasOutgoingDamageType = false;
+        outgoingDamageType = DamageType.Normal;
+    }
+
+    public void SetHeavyAttack(bool heavy) => isHeavyAttack = heavy;
+
     /// <summary>
     /// Start a fresh hit window for this swing. Each enemy/player can be damaged
     /// at most once until the next BeginHitWindow (multi-target still allowed).
+    /// Pass <paramref name="duration"/> &gt; 0 to own the window length (skills);
+    /// otherwise uses <see cref="SetWindowDuration"/> override or <see cref="autoDisableAfter"/>.
     /// </summary>
-    public void BeginHitWindow(int step)
+    public void BeginHitWindow(int step, float duration = -1f)
     {
         SetAttackStep(step);
         hitEnemyIds.Clear();
@@ -126,7 +149,11 @@ public class MeleeHitbox : MonoBehaviour
         if (box)
             box.enabled = true;
 
-        disableAtTime = (autoDisableAfter > 0f) ? Time.time + autoDisableAfter : -1f;
+        float window = duration > 0f
+            ? duration
+            : (overrideWindowDuration > 0f ? overrideWindowDuration : autoDisableAfter);
+        overrideWindowDuration = -1f;
+        disableAtTime = (window > 0f) ? Time.time + window : -1f;
         UpdateDebugCubeActive();
     }
 
@@ -151,14 +178,18 @@ public class MeleeHitbox : MonoBehaviour
         if (logDebug)
             Debug.Log($"[Hitbox] ENABLED on {name} | owner={(owner ? owner.name : "NULL")} | step={attackStep}", this);
 
-        // Fresh window whenever the hitbox GameObject turns on.
+        // Fresh list when the GO turns on. Window length is owned by BeginHitWindow
+        // (or a pre-set SetWindowDuration consumed there) — not by autoDisableAfter here,
+        // so skills don't fight the 0.2s failsafe.
         hitEnemyIds.Clear();
         hitPlayerIds.Clear();
 
-        box.enabled = true;
+        if (box == null)
+            box = GetComponent<BoxCollider>();
+        if (box)
+            box.enabled = true;
 
-        disableAtTime = (autoDisableAfter > 0f) ? Time.time + autoDisableAfter : -1f;
-
+        disableAtTime = -1f;
         UpdateDebugCubeActive();
     }
 
@@ -166,6 +197,9 @@ public class MeleeHitbox : MonoBehaviour
     {
         if (box) box.enabled = false;
         disableAtTime = -1f;
+        ClearOverrideDamage();
+        ClearKnockback();
+        ClearOutgoingDamageType();
 
         UpdateDebugCubeActive();
     }
@@ -242,9 +276,12 @@ public class MeleeHitbox : MonoBehaviour
 
             DoHitStop();
             Vector3 dir = (player.transform.position - owner.position).normalized;
-            player.TakeDamage(ResolveDamage(), dir, damageType);
+            bool heavy = isHeavyAttack;
+            var enemyAttack = owner.GetComponent<EnemyCombatController>();
+            if (enemyAttack != null)
+                heavy = heavy || enemyAttack.CurrentAttackIsHeavy;
+            player.TakeDamage(ResolveDamage(), dir, damageType, heavy);
 
-            EnemyCombatController enemyAttack = owner.GetComponent<EnemyCombatController>();
             if (enemyAttack != null)
                 enemyAttack.NotifyPlayerHit();
             return;
@@ -316,8 +353,12 @@ public class MeleeHitbox : MonoBehaviour
             if (!IsDefender(ai))
                 ShakeCameraOnHit();
 
+            DamageType outType = hasOutgoingDamageType ? outgoingDamageType : DamageType.Normal;
+
             if (hasAttackerKnockback)
-                enemy.TakeDamage(ResolveDamage(), dir, attackStep, knockbackPush, knockbackForce, knockbackDuration);
+                enemy.TakeDamage(ResolveDamage(), dir, attackStep, knockbackPush, knockbackForce, knockbackDuration, outType);
+            else if (outType != DamageType.Normal)
+                enemy.TakeDamage(ResolveDamage(), dir, attackStep, false, 0f, 0f, outType);
             else
                 enemy.TakeDamage(ResolveDamage(), dir, attackStep);
 
@@ -326,6 +367,7 @@ public class MeleeHitbox : MonoBehaviour
     }
 
     int overrideDamage = -1;
+    float overrideWindowDuration = -1f;
 
     /// <summary>Set a damage value that overrides both baseDamage and the
     /// equipped-weapon damage until <see cref="ClearOverrideDamage"/> is called.
@@ -333,6 +375,35 @@ public class MeleeHitbox : MonoBehaviour
     /// for the duration of a variant.</summary>
     public void SetOverrideDamage(int value) => overrideDamage = value;
     public void ClearOverrideDamage() => overrideDamage = -1;
+
+    /// <summary>
+    /// Overrides <see cref="autoDisableAfter"/> for the next BeginHitWindow / OnEnable only.
+    /// </summary>
+    public void SetWindowDuration(float seconds) => overrideWindowDuration = seconds;
+
+    public void ClearWindowDuration() => overrideWindowDuration = -1f;
+
+    /// <summary>
+    /// Force the translucent debug cube on/off and optionally retint it for a skill preview.
+    /// </summary>
+    public void SetDebugVisual(bool show, Color? color = null)
+    {
+        alwaysShowDebug = show;
+        if (color.HasValue)
+            debugColor = color.Value;
+
+        if (show && debugCube == null)
+            CreateDebugCube();
+
+        if (debugCube != null)
+        {
+            var renderer = debugCube.GetComponent<MeshRenderer>();
+            if (renderer != null && renderer.material != null)
+                renderer.material.color = debugColor;
+        }
+
+        UpdateDebugCubeActive();
+    }
 
     int ResolveDamage()
     {

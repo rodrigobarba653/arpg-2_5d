@@ -35,9 +35,28 @@ public class EventRunner : MonoBehaviour
     [Tooltip("Log step progress to the Console.")]
     public bool debugLog = true;
 
+    [Tooltip("When on, Start Dialogue / End Event flag gates freeze on first read for this run. " +
+             "SetFlag mid-event will not unlock later gated actions in the same sequence. " +
+             "Off = gates always read live WorldState.")]
+    public bool freezeFlagGatesDuringRun = false;
+
     [Header("Start Mode")]
-    [Tooltip("Manual / volume trigger / interact / toggle cross. Trigger modes use this object's Collider.")]
+    [Tooltip("Manual = code / Kill Gate / Inspector Try Start only (NOT player proximity).\n" +
+             "Interact = player press Interact + ?/! prompt.\n" +
+             "Interact Silent = same radii / Interaction Point, but NO prompt.\n" +
+             "Trigger / Toggle Cross = Collider volume on this object.")]
     public EventStartMode startMode = EventStartMode.ManualOnly;
+
+    [Header("Interact / Interact Silent")]
+    [Tooltip("Optional point used for discovery/interaction distance. Empty = this transform. " +
+             "Assign a child near the NPC/object so the radius is measured from the body.")]
+    public Transform interactionPoint;
+
+    [Min(0.1f)]
+    public float interactDiscoveryRadius = 3.5f;
+
+    [Min(0.05f)]
+    public float interactInteractionRadius = 1.6f;
 
     [Tooltip("Trigger modes only. Layers that can fire the volume.")]
     public LayerMask triggerPlayerLayers = ~0;
@@ -90,11 +109,57 @@ public class EventRunner : MonoBehaviour
     public int CurrentActionIndex { get; private set; } = -1;
     public bool ToggleCrossIsOn => toggleCrossOn;
 
+    void Awake()
+    {
+        SyncInteractableFromStartMode(createIfMissing: true);
+    }
+
+    void OnValidate()
+    {
+        if (interactDiscoveryRadius < interactInteractionRadius)
+            interactDiscoveryRadius = interactInteractionRadius;
+        // Never AddComponent in OnValidate — only mirror onto an existing interactable.
+        SyncInteractableFromStartMode(createIfMissing: false);
+    }
+
     void OnEnable()
     {
         WorldState.OnRestored += SyncCompletedFromWorldState;
         SyncCompletedFromWorldState();
         WarnIfDuplicateEventId();
+        SyncInteractableFromStartMode(createIfMissing: Application.isPlaying);
+    }
+
+    public static bool UsesPlayerInteract(EventStartMode mode) =>
+        mode == EventStartMode.Interact || mode == EventStartMode.InteractSilent;
+
+    /// <summary>
+    /// Ensures WorldInteractable exists (optional) and mirrors Interaction Point / radii when
+    /// Start Mode is Interact or Interact Silent.
+    /// </summary>
+    public void SyncInteractableFromStartMode(bool createIfMissing = true)
+    {
+        if (!UsesPlayerInteract(startMode))
+            return;
+
+        var interactable = GetComponent<WorldInteractable>();
+        if (interactable == null)
+        {
+            if (!createIfMissing)
+                return;
+            interactable = gameObject.AddComponent<WorldInteractable>();
+        }
+
+        interactable.eventRunner = this;
+        interactable.useCentralDetector = true;
+        interactable.promptMode = startMode == EventStartMode.InteractSilent
+            ? InteractPromptMode.Hidden
+            : InteractPromptMode.DiscoveryAndInteraction;
+        interactable.interactionPoint = interactionPoint;
+        interactable.discoveryRadius = Mathf.Max(0.1f, interactDiscoveryRadius);
+        interactable.interactionRadius = Mathf.Max(0.05f, interactInteractionRadius);
+        if (!interactable.enabled)
+            interactable.enabled = true;
     }
 
     void OnDisable()
@@ -604,6 +669,16 @@ public class EventRunner : MonoBehaviour
 
                 currentAction = null;
 
+                if (ctx.EndRequested)
+                {
+                    if (debugLog)
+                        Debug.Log(
+                            $"[Event:{name}] Ended at action [{i}] — {ctx.EndReason}. " +
+                            "Remaining actions skipped (successful end).",
+                            this);
+                    break;
+                }
+
                 if (ctx.StopRequested)
                 {
                     if (debugLog)
@@ -656,6 +731,8 @@ public class EventRunner : MonoBehaviour
             CameraDirector.NotifyRunnerFinished(this);
             PlayCharacterAnimationAction.ReleaseHeldForRunner(this);
             MoveCharacterAction.ReleaseHeldForRunner(this);
+            RevealObjectAction.ReleaseHeldForRunner(this);
+            ScreenFadeOverlay.ReleaseForRunner(this);
 
             if (holdsGameplayLock)
             {

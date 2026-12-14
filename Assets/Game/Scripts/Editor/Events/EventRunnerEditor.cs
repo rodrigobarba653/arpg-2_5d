@@ -11,6 +11,9 @@ public class EventRunnerEditor : Editor
     {
         typeof(FlagIsTrueCondition),
         typeof(FlagIsFalseCondition),
+        typeof(HasItemCondition),
+        typeof(FlagAndHasItemCondition),
+        typeof(FlagFalseOrMissingItemCondition),
         typeof(EventIsCompletedCondition),
         typeof(EventIsNotCompletedCondition),
     };
@@ -20,6 +23,7 @@ public class EventRunnerEditor : Editor
     SerializedProperty executionMode;
     SerializedProperty persistOnce;
     SerializedProperty debugLog;
+    SerializedProperty freezeFlagGatesDuringRun;
     SerializedProperty startMode;
     SerializedProperty triggerPlayerLayers;
     SerializedProperty triggerRequirePlayerTag;
@@ -43,6 +47,7 @@ public class EventRunnerEditor : Editor
         executionMode = serializedObject.FindProperty("executionMode");
         persistOnce = serializedObject.FindProperty("persistOnce");
         debugLog = serializedObject.FindProperty("debugLog");
+        freezeFlagGatesDuringRun = serializedObject.FindProperty("freezeFlagGatesDuringRun");
         startMode = serializedObject.FindProperty("startMode");
         triggerPlayerLayers = serializedObject.FindProperty("triggerPlayerLayers");
         triggerRequirePlayerTag = serializedObject.FindProperty("triggerRequirePlayerTag");
@@ -142,6 +147,13 @@ public class EventRunnerEditor : Editor
         }
 
         EditorGUILayout.PropertyField(debugLog);
+        EditorGUILayout.PropertyField(
+            freezeFlagGatesDuringRun,
+            new GUIContent(
+                "Freeze Flag Gates During Run",
+                "On: Start Dialogue / End Event flag gates lock on first read for this run. " +
+                "SetFlag mid-event will not unlock later gated actions in the same sequence.\n" +
+                "Off: gates always read live WorldState."));
 
         EditorGUILayout.Space(8);
         DrawStartModeSection();
@@ -222,10 +234,11 @@ public class EventRunnerEditor : Editor
             new GUIContent(
                 "Start Mode",
                 "What triggers a start attempt.\n" +
-                "Manual = Inspector Try Start / code only.\n" +
+                "Manual = Inspector Try Start / Kill Gate / code only (NOT proximity).\n" +
+                "Interact = press Interact + show ?/! prompt.\n" +
+                "Interact Silent = press Interact in radius, NO prompt.\n" +
                 "Trigger On Enter/Exit = Collider volume.\n" +
-                "Toggle Cross = plane cross sets ON/OFF from travel direction.\n" +
-                "Interact = WorldInteractable prompt.\n" +
+                "Toggle Cross = plane cross ON/OFF.\n" +
                 "Not the same as Execution Mode (Once vs Repeat)."));
         if (EditorGUI.EndChangeCheck())
         {
@@ -238,14 +251,16 @@ public class EventRunnerEditor : Editor
         {
             case EventStartMode.ManualOnly:
                 EditorGUILayout.HelpBox(
-                    "Manual: no auto-start. Use Inspector Try Start (Play Mode) or call TryStart from code.",
-                    MessageType.None);
+                    "Manual does NOT listen to the player standing nearby.\n" +
+                    "Want Interact without the ?/! bubble → use Start Mode = Interact Silent.",
+                    MessageType.Info);
                 break;
             case EventStartMode.TriggerOnEnter:
             case EventStartMode.TriggerOnExit:
                 DrawTriggerExtras(runner);
                 break;
             case EventStartMode.Interact:
+            case EventStartMode.InteractSilent:
                 DrawInteractExtras(runner);
                 break;
             case EventStartMode.ToggleCross:
@@ -345,19 +360,46 @@ public class EventRunnerEditor : Editor
 
     void DrawInteractExtras(EventRunner runner)
     {
-        var interactable = runner.GetComponent<WorldInteractable>();
-        if (interactable == null)
-            return;
+        bool silent = runner.startMode == EventStartMode.InteractSilent;
+        EditorGUILayout.HelpBox(
+            silent
+                ? "Interact Silent: press Interact inside the green radius — no ?/! prompt. " +
+                  "Assign Interaction Point to a child near the object/NPC."
+                : "Interact: shows ?/! via InteractionDetector. Assign Interaction Point to a child " +
+                  "near the character so the radius is measured from the body, not an empty parent.",
+            MessageType.None);
 
         EditorGUI.BeginChangeCheck();
-        float discovery = EditorGUILayout.FloatField("Discovery Radius", interactable.discoveryRadius);
-        float interaction = EditorGUILayout.FloatField("Interaction Radius", interactable.interactionRadius);
+        Transform point = (Transform)EditorGUILayout.ObjectField(
+            new GUIContent(
+                "Interaction Point",
+                "Distance origin for discovery/interact. Empty = this EventRunner transform."),
+            runner.interactionPoint,
+            typeof(Transform),
+            true);
+        float discovery = EditorGUILayout.FloatField("Discovery Radius", runner.interactDiscoveryRadius);
+        float interaction = EditorGUILayout.FloatField("Interaction Radius", runner.interactInteractionRadius);
         if (EditorGUI.EndChangeCheck())
         {
-            Undo.RecordObject(interactable, "Edit WorldInteractable");
-            interactable.discoveryRadius = Mathf.Max(0.1f, discovery);
-            interactable.interactionRadius = Mathf.Max(0.05f, interaction);
-            EditorUtility.SetDirty(interactable);
+            Undo.RecordObject(runner, "Edit EventRunner Interact");
+            runner.interactionPoint = point;
+            runner.interactDiscoveryRadius = Mathf.Max(0.1f, discovery);
+            runner.interactInteractionRadius = Mathf.Max(0.05f, interaction);
+            if (runner.interactDiscoveryRadius < runner.interactInteractionRadius)
+                runner.interactDiscoveryRadius = runner.interactInteractionRadius;
+            EditorUtility.SetDirty(runner);
+            runner.SyncInteractableFromStartMode(createIfMissing: true);
+        }
+
+        var interactable = runner.GetComponent<WorldInteractable>();
+        if (interactable == null)
+        {
+            EditorGUILayout.HelpBox("WorldInteractable missing — created on Play, or click below.", MessageType.Warning);
+            if (GUILayout.Button("Add WorldInteractable Now"))
+            {
+                runner.SyncInteractableFromStartMode(createIfMissing: true);
+                EditorUtility.SetDirty(runner.gameObject);
+            }
         }
     }
 
@@ -423,19 +465,13 @@ public class EventRunnerEditor : Editor
                 break;
 
             case EventStartMode.Interact:
-                var interactable = runner.GetComponent<WorldInteractable>();
-                if (interactable == null)
-                    interactable = Undo.AddComponent<WorldInteractable>(runner.gameObject);
-                Undo.RecordObject(interactable, "Configure WorldInteractable");
-                interactable.eventRunner = runner;
-                interactable.useCentralDetector = true;
-                interactable.promptMode = InteractPromptMode.DiscoveryAndInteraction;
-                if (interactable.discoveryRadius < 0.1f)
-                    interactable.discoveryRadius = 3.5f;
-                if (interactable.interactionRadius < 0.05f)
-                    interactable.interactionRadius = 1.6f;
-                interactable.enabled = true;
-                EditorUtility.SetDirty(interactable);
+            case EventStartMode.InteractSilent:
+                if (runner.interactDiscoveryRadius < 0.1f)
+                    runner.interactDiscoveryRadius = 3.5f;
+                if (runner.interactInteractionRadius < 0.05f)
+                    runner.interactInteractionRadius = 1.6f;
+                runner.SyncInteractableFromStartMode(createIfMissing: true);
+                EditorUtility.SetDirty(runner);
                 break;
 
             case EventStartMode.ToggleCross:
@@ -538,9 +574,24 @@ public class EventRunnerEditor : Editor
         rect.xMin += ReorderFoldoutPad;
 
         float pingW = 36f;
+        float moveW = 48f;
         float gap = 2f;
-        var body = new Rect(rect.x, rect.y, rect.width - pingW - gap, rect.height);
-        var ping = new Rect(body.xMax + gap, rect.y, pingW, EditorGUIUtility.singleLineHeight);
+        bool canMoveIntoParallel =
+            element.managedReferenceValue != null &&
+            !(element.managedReferenceValue is ParallelActions) &&
+            EventActionListMove.IsAllowedParallelChild(element.managedReferenceValue.GetType());
+
+        float rightTools = pingW + (canMoveIntoParallel ? moveW + gap : 0f);
+        var body = new Rect(rect.x, rect.y, rect.width - rightTools - gap, rect.height);
+        float toolX = body.xMax + gap;
+        Rect moveBtn = default;
+        if (canMoveIntoParallel)
+        {
+            moveBtn = new Rect(toolX, rect.y, moveW, EditorGUIUtility.singleLineHeight);
+            toolX = moveBtn.xMax + gap;
+        }
+
+        var ping = new Rect(toolX, rect.y, pingW, EditorGUIUtility.singleLineHeight);
 
         string label = $"{index + 1}. Null";
         if (element.managedReferenceValue is EventAction action)
@@ -551,8 +602,45 @@ public class EventRunnerEditor : Editor
         body.height = EditorGUI.GetPropertyHeight(element, true);
         EditorGUI.PropertyField(body, element, new GUIContent(label), true);
 
+        // Alt-drag the row into a Parallel drop zone, or use ‖→ / right-click.
+        HandleRootActionDragSource(body, listProp, index, element.managedReferenceValue);
+
+        if (canMoveIntoParallel)
+        {
+            if (GUI.Button(moveBtn, new GUIContent("‖→", "Move into a Parallel group (or Alt-drag onto Parallel)")))
+                EventActionListMove.ShowMoveIntoParallelMenu(listProp, index, moveBtn);
+
+            if (Event.current.type == EventType.ContextClick &&
+                (body.Contains(Event.current.mousePosition) || moveBtn.Contains(Event.current.mousePosition)))
+            {
+                EventActionListMove.ShowMoveIntoParallelMenu(listProp, index, moveBtn);
+                Event.current.Use();
+            }
+        }
+
         if (GUI.Button(ping, "Ping") && element.managedReferenceValue is EventAction pingAction)
             EventActionEditorUtility.PingActionRefs(pingAction);
+    }
+
+    static void HandleRootActionDragSource(
+        Rect body,
+        SerializedProperty listProp,
+        int index,
+        object value)
+    {
+        if (value == null || value is ParallelActions)
+            return;
+        if (!EventActionListMove.IsAllowedParallelChild(value.GetType()))
+            return;
+
+        var e = Event.current;
+        if (e.type != EventType.MouseDrag || e.button != 0 || !e.alt)
+            return;
+        if (!body.Contains(e.mousePosition))
+            return;
+
+        EventActionListMove.BeginDrag(listProp, index);
+        e.Use();
     }
 
     void DrawManagedElement(SerializedProperty listProp, Rect rect, int index, string prefix)
@@ -629,11 +717,17 @@ public class ParallelActionsDrawer : PropertyDrawer
 
     public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
     {
+        if (!IsPropertyAlive(property))
+            return EditorGUIUtility.singleLineHeight;
+
         var actions = property.FindPropertyRelative("actions");
         if (actions == null)
             return EditorGUIUtility.singleLineHeight;
 
         var list = GetList(property, actions);
+        if (list == null)
+            return EditorGUIUtility.singleLineHeight;
+
         float h = list.GetHeight();
         warningBuffer.Clear();
         if (property.managedReferenceValue is ParallelActions parallel)
@@ -645,6 +739,12 @@ public class ParallelActionsDrawer : PropertyDrawer
 
     public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
     {
+        if (!IsPropertyAlive(property))
+        {
+            EditorGUI.LabelField(position, label.text, "(stale — reselect object)");
+            return;
+        }
+
         var actions = property.FindPropertyRelative("actions");
         if (actions == null)
         {
@@ -666,36 +766,107 @@ public class ParallelActionsDrawer : PropertyDrawer
             position.height -= warnH + 4f;
         }
 
-        GetList(property, actions).DoList(position);
+        // Drop zone: Alt-drag a root action onto this Parallel to nest it.
+        if (EventActionListMove.HandleDropZone(position, actions))
+            GUI.changed = true;
+
+        var list = GetList(property, actions);
+        if (list != null)
+            list.DoList(position);
+
+        // Re-find after DoList — mutations can dispose the previous iterator.
+        actions = property.FindPropertyRelative("actions");
+        if (actions != null && EventActionListMove.HandleDropZone(position, actions))
+            GUI.changed = true;
     }
 
+    /// <summary>
+    /// Cache ReorderableList chrome, but never keep a stale SerializedProperty.
+    /// Closures resolve <c>actions</c> by path each callback so root-list edits
+    /// (reorder / type change) cannot throw ObjectDisposedException.
+    /// </summary>
     ReorderableList GetList(SerializedProperty parallelProp, SerializedProperty actions)
     {
-        string key = parallelProp.propertyPath;
-        if (lists.TryGetValue(key, out var existing) &&
-            existing.serializedProperty != null &&
-            existing.serializedProperty.propertyPath == actions.propertyPath)
-            return existing;
+        if (!IsPropertyAlive(parallelProp) || !IsPropertyAlive(actions))
+            return null;
 
-        var list = new ReorderableList(actions.serializedObject, actions, true, true, true, true)
+        string parallelPath = parallelProp.propertyPath;
+        SerializedObject so = parallelProp.serializedObject;
+
+        if (!lists.TryGetValue(parallelPath, out var list) || list == null)
         {
-            drawHeaderCallback = rect =>
+            list = new ReorderableList(so, actions, true, true, true, true)
             {
-                int count = actions.arraySize;
-                EditorGUI.LabelField(rect, $"Parallel children ({count}) — Start Delay per row");
-            },
-            elementHeightCallback = index => ElementHeight(actions, index),
-            drawElementCallback = (rect, index, active, focused) =>
-                DrawChild(actions, rect, index),
-            onAddDropdownCallback = (rect, _) =>
-                EventRunnerEditor.ShowCategorizedAddMenu(
-                    rect,
-                    actions,
-                    EventActionRegistry.AuthorContext.ParallelChild),
-        };
+                drawHeaderCallback = rect =>
+                {
+                    var live = FindActions(so, parallelPath);
+                    if (live == null)
+                        return;
+                    int count = live.arraySize;
+                    string title = EventActionListMove.IsDraggingInto(so)
+                        ? $"Parallel children ({count}) — drop here"
+                        : $"Parallel children ({count}) — Start Delay per row · Alt-drag root actions here";
+                    EditorGUI.LabelField(rect, title);
+                    EventActionListMove.HandleDropZone(rect, live);
+                },
+                elementHeightCallback = index =>
+                {
+                    var live = FindActions(so, parallelPath);
+                    return live != null
+                        ? ElementHeight(live, index)
+                        : EditorGUIUtility.singleLineHeight + 4f;
+                },
+                drawElementCallback = (rect, index, active, focused) =>
+                {
+                    var live = FindActions(so, parallelPath);
+                    if (live != null)
+                        DrawChild(live, rect, index);
+                },
+                onAddDropdownCallback = (rect, _) =>
+                {
+                    var live = FindActions(so, parallelPath);
+                    if (live != null)
+                    {
+                        EventRunnerEditor.ShowCategorizedAddMenu(
+                            rect,
+                            live,
+                            EventActionRegistry.AuthorContext.ParallelChild);
+                    }
+                },
+            };
+            lists[parallelPath] = list;
+        }
 
-        lists[key] = list;
+        // Always point at this frame's valid iterator.
+        list.serializedProperty = actions;
         return list;
+    }
+
+    static SerializedProperty FindActions(SerializedObject so, string parallelPath)
+    {
+        if (so == null || string.IsNullOrEmpty(parallelPath))
+            return null;
+        var parallel = so.FindProperty(parallelPath);
+        return parallel != null ? parallel.FindPropertyRelative("actions") : null;
+    }
+
+    static bool IsPropertyAlive(SerializedProperty prop)
+    {
+        if (prop == null)
+            return false;
+        try
+        {
+            _ = prop.propertyPath;
+            return prop.serializedObject != null;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+        catch (NullReferenceException)
+        {
+            return false;
+        }
     }
 
     static float ElementHeight(SerializedProperty actions, int index)

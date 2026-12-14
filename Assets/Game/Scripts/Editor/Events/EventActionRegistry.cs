@@ -36,6 +36,7 @@ public static class EventActionRegistry
     {
         // Flow
         new Entry(typeof(WaitAction), "Flow", "Wait", false, false),
+        new Entry(typeof(EndEventAction), "Flow", "End Event", true, true),
         new Entry(typeof(DebugLogAction), "Flow", "Debug Log", false, false),
         new Entry(typeof(UnityEventAction), "Flow", "Unity Event", false, false),
         new Entry(typeof(PlayAudioAction), "Audio", "Play Audio", false, false),
@@ -51,8 +52,13 @@ public static class EventActionRegistry
         new Entry(typeof(GameplayFollowOffsetAction), "Camera", "Gameplay Follow Offset", true, false),
         new Entry(typeof(CameraFarClipAction), "Camera", "Camera Far Clip", true, false),
 
+        // Screen
+        new Entry(typeof(FadeToBlackAction), "Screen", "Fade To Black", true, false),
+        new Entry(typeof(FadeFromBlackAction), "Screen", "Fade From Black", true, false),
+
         // Characters
         new Entry(typeof(MoveCharacterAction), "Characters", "Move Character", false, false),
+        new Entry(typeof(TeleportAction), "Characters", "Teleport", false, false),
         new Entry(typeof(FaceCharacterAction), "Characters", "Face Character", false, false),
         new Entry(typeof(PlayCharacterAnimationAction), "Characters", "Play Animation", false, false),
 
@@ -71,11 +77,20 @@ public static class EventActionRegistry
         new Entry(typeof(CloseDoorAction), "World", "Close Door", false, false),
         new Entry(typeof(SetDoorStateAction), "World", "Set Door State", false, false),
         new Entry(typeof(UnlockDoorAction), "World", "Unlock Door", false, false),
+        new Entry(typeof(OpenCyberChestAction), "World", "Open Cyber Chest", false, false),
+        new Entry(typeof(CloseCyberChestAction), "World", "Close Cyber Chest", false, false),
+        new Entry(typeof(SetCyberChestStateAction), "World", "Set Cyber Chest State", false, false),
         new Entry(typeof(MoveObjectAction), "World", "Move Object", false, false),
+        new Entry(typeof(SetGameObjectActiveAction), "World", "Set GameObject Active", false, false),
+        new Entry(typeof(RevealObjectAction), "World", "Reveal Object", false, false),
+        new Entry(typeof(HideObjectAction), "World", "Hide Object", false, false),
 
-        // Rewards
+        // Rewards / inventory
         new Entry(typeof(GrantRewardsAction), "Rewards", "Grant Rewards", false, false),
         new Entry(typeof(ClaimChestAction), "Rewards", "Claim Chest", true, false),
+        new Entry(typeof(GrantSpellAction), "Rewards", "Grant Spell", false, false),
+        new Entry(typeof(EquipItemAction), "Rewards", "Equip Item", false, false),
+        new Entry(typeof(RemoveItemAction), "Rewards", "Remove Item", false, false),
     };
 
     public static IEnumerable<Entry> ForContext(AuthorContext context)

@@ -26,6 +26,10 @@ public class CharacterPushApart : MonoBehaviour
     [Tooltip("Extra padding added to the overlap radius (per character).")]
     public float pushPadding = 0.02f;
 
+    [Tooltip("Never moved by push-apart or peer CharacterControllers. Other characters " +
+             "treat this as a wall (story NPCs, props with a CC, rooted bosses).")]
+    public bool immovable = false;
+
     [HideInInspector] public CharacterController controller;
 
     EnemyMotor enemyMotor;
@@ -90,6 +94,11 @@ public class CharacterPushApart : MonoBehaviour
     /// </summary>
     public bool IsImmovable()
     {
+        if (immovable)
+            return true;
+        // Narrative freeze / teleport lock — act as a wall, do not get shoved.
+        if (playerMotor != null && playerMotor.movementLocked)
+            return true;
         if (enemyMotor != null && enemyMotor.moveType == EnemyMotor.EnemyMoveType.Fixed)
             return true;
         return false;
@@ -123,7 +132,7 @@ public class CharacterPushApart : MonoBehaviour
         if (enemyMotor != null && HitStopperManager.Frozen)
             return;
 
-        // Immovable characters (Fixed-type enemies) never get pushed. Period.
+        // Immovable / movement-locked characters never get pushed. Period.
         if (IsImmovable())
             return;
 

@@ -150,7 +150,7 @@ public class EnemyRangedCombatController : MonoBehaviour
         if (HitStopperManager.Frozen)
             return;
 
-        if (ai != null && ai.patrolOnly)
+        if (ai != null && ai.IsCombatSuspended)
             return;
 
         if (!player)
@@ -598,7 +598,7 @@ public class EnemyRangedCombatController : MonoBehaviour
         if (Party.Active != null && marked != Party.Active)
             return;
 
-        marked.TakeDamage(projectileDamage, dir, projectileDamageType);
+        marked.TakeDamage(projectileDamage, dir, projectileDamageType, isHeavy: false);
     }
 
     bool PlayerInAimMarker()
@@ -714,7 +714,7 @@ public class EnemyRangedCombatController : MonoBehaviour
                 }
 
                 end = hits[i].point;
-                health.TakeDamage(projectileDamage, dir, projectileDamageType);
+                health.TakeDamage(projectileDamage, dir, projectileDamageType, isHeavy: false);
                 break;
             }
 
@@ -799,6 +799,11 @@ public class EnemyRangedCombatController : MonoBehaviour
         EndAimMarker();
         if (animator != null) animator.SetBool(IsAttackingHash, false);
         EnemyAttackScheduler.ReleaseIfExists(this);
+    }
+
+    public void ExtendHitStun(float seconds)
+    {
+        hitStunUntil = Mathf.Max(hitStunUntil, EnemyClock.time + Mathf.Max(0f, seconds));
     }
 
     public void OnTakeDamage(Vector3 hitDir)

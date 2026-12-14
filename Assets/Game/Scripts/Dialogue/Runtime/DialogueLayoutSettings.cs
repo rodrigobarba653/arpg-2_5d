@@ -17,10 +17,10 @@ public class DialogueLayoutSettings
     public float speakerOffsetRef = 24f;
 
     [Tooltip("Interactive chatbox minimum width in Canvas reference units.")]
-    public float interactiveMinWidthRef = 760f * DialogueBubbleKitBuilder.SizeScale;
+    public float interactiveMinWidthRef = 760f;
 
     [Tooltip("Interactive chatbox max width in Canvas reference units.")]
-    public float interactiveMaxWidthRef = 1100f * DialogueBubbleKitBuilder.SizeScale;
+    public float interactiveMaxWidthRef = 1200f;
 
     [Tooltip("Interactive chatbox height hint in Canvas reference units.")]
     public float interactiveHeightRef = 340f * DialogueBubbleKitBuilder.SizeScale;
@@ -66,14 +66,20 @@ public class DialogueLayoutSettings
     [Tooltip("Horizontal gap from speaker toward their reserved side (ref units).")]
     public float conversationSideGapRef = 36f;
 
-    [Tooltip("Upward lift from speaker head / speechAnchor (ref units).")]
-    public float conversationLiftRef = 72f;
+    [Tooltip("Upward lift from speaker head / speechAnchor (ref units). Tail on bottom.")]
+    public float conversationLiftRef = 110f;
 
-    [Tooltip("Upward lift when only one speaker is in the conversation (keep box closer).")]
-    public float conversationSoloLiftRef = 40f;
+    [Tooltip("Upward lift when only one speaker is in the conversation.")]
+    public float conversationSoloLiftRef = 72f;
 
-    [Tooltip("Downward gap past the feet when a speaker is assigned Below (ref units).")]
-    public float conversationBelowGapRef = 160f;
+    [Tooltip("Extra upward clearance for Above slots (tail on bottom) so the bubble clears the head.")]
+    public float conversationAboveClearanceRef = 72f;
+
+    [Tooltip("Downward gap past the speaker when the chatbox sits Below (tail on top). Ref units.")]
+    public float conversationBelowGapRef = 240f;
+
+    [Tooltip("Extra downward clearance for Below slots so the bubble does not cover the character.")]
+    public float conversationBelowClearanceRef = 100f;
 
     [Tooltip("Minimum free screen margin beside outer speakers before Left/Right slots are allowed (ref units).")]
     public float conversationSideSpaceMinRef = 280f;
@@ -82,6 +88,6 @@ public class DialogueLayoutSettings
     public float planRebuildDeltaRef = 160f;
 
     [Header("Choice menu")]
-    [Tooltip("Default choice-menu placement. LowerCenter unless an asset overrides it.")]
-    public DialogueChoicePresentation choicePresentation = DialogueChoicePresentation.LowerCenterDefault;
+    [Tooltip("Default choice-menu placement. Near player chatbox unless an asset overrides it.")]
+    public DialogueChoicePresentation choicePresentation = DialogueChoicePresentation.NearPlayerDefault;
 }

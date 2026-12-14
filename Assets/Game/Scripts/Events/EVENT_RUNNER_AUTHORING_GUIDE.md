@@ -27,11 +27,12 @@ No es una ventana aparte. Es el **Inspector** del componente `EventRunner`.
    - **Execution Mode (Run Limit)** — cuántas veces puede _completar_ bien: **Once** o **Repeat**.
    - **Start Mode (How It Starts)** — qué dispara el intento: Manual / Trigger / Toggle Cross / Interact.
 4. **Start Mode** (vive en el propio EventRunner):
-   - **Manual Only** — solo Try Start / código.
+   - **Manual Only** — solo Try Start / Kill Gate / código. **No** es interact del player.
    - **Trigger On Enter** — al caminar dentro del volumen (usa el Collider del mismo GO; Is Trigger).
    - **Trigger On Exit** — al salir del volumen.
    - **Toggle Cross** — cada cruce del plano dispara ON / OFF (collider fino + cooldown). Suele ir con **Repeat**.
-   - **Interact** — pulsar Interact cerca (crea `WorldInteractable` + radios).
+   - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios).
+   - **Interact Silent** — igual que Interact (punto + radios + tecla Interact) pero **sin** prompt.
 5. Completá:
    - **Event Id** — id estable (ej. `intro_pontiff`). Obligatorio si usás Persist Once.
    - **Seize Player Control** — casi siempre ON en cutscenes.
@@ -95,7 +96,8 @@ Move / Face / Play Animation hacen **Seize** → se corta la ruta y (opcional) `
 
 Menú: **Tools → ARPG → Level Design → Create Ambient NPC Prefab**.
 
-No uses Soldier/`EnemyAI` para NPCs de historia. Enemigos son otro stack; el EventRunner aún no overridea su patrol.
+No uses Soldier/`EnemyAI` para NPCs de historia. Enemigos son otro stack.
+Para revelar enemigos en cutscene (caen, sin atacar hasta que termine el event): Add → **World → Reveal Enemies** (targets + Hold Combat Until Event Ends).
 
 ---
 

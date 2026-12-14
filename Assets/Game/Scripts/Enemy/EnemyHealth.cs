@@ -141,7 +141,7 @@ public class EnemyHealth : MonoBehaviour
 
     public void TakeDamage(int amount, Vector3 hitDir, int step)
     {
-        TakeDamage(amount, hitDir, step, useAttackerKnockback: false, push: false, force: 0f, duration: 0f);
+        TakeDamage(amount, hitDir, step, useAttackerKnockback: false, push: false, force: 0f, duration: 0f, DamageType.Normal);
     }
 
     /// <summary>
@@ -150,10 +150,15 @@ public class EnemyHealth : MonoBehaviour
     /// </summary>
     public void TakeDamage(int amount, Vector3 hitDir, int step, bool push, float force, float duration)
     {
-        TakeDamage(amount, hitDir, step, useAttackerKnockback: true, push, force, duration);
+        TakeDamage(amount, hitDir, step, useAttackerKnockback: true, push, force, duration, DamageType.Normal);
     }
 
-    void TakeDamage(int amount, Vector3 hitDir, int step, bool useAttackerKnockback, bool push, float force, float duration)
+    public void TakeDamage(int amount, Vector3 hitDir, int step, bool push, float force, float duration, DamageType damageType)
+    {
+        TakeDamage(amount, hitDir, step, useAttackerKnockback: true, push, force, duration, damageType);
+    }
+
+    void TakeDamage(int amount, Vector3 hitDir, int step, bool useAttackerKnockback, bool push, float force, float duration, DamageType damageType)
     {
         if (isDead) return;
 
@@ -189,6 +194,10 @@ public class EnemyHealth : MonoBehaviour
         if (ai != null)
             ai.BreakDefense();
 
+        var affinity = GetComponent<EnemyAffinity>();
+        if (affinity != null)
+            amount = affinity.ModifyDamage(amount, damageType);
+
         currentHealth -= amount;
         currentHealth = Mathf.Max(currentHealth, 0);
 
@@ -198,10 +207,16 @@ public class EnemyHealth : MonoBehaviour
             return;
         }
 
+        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.Burn;
+
         // Flash + hurt sfx always happen (visual/audio feedback of the hit).
-        if (flashRoutine != null)
-            StopCoroutine(flashRoutine);
-        flashRoutine = StartCoroutine(FlashWhite());
+        // Electrocute owns a longer blue flicker via EnemyStatusEffects — skip the white flash.
+        if (!statusHit)
+        {
+            if (flashRoutine != null)
+                StopCoroutine(flashRoutine);
+            flashRoutine = StartCoroutine(FlashWhite());
+        }
         PlayHurtSfx();
 
         // If the enemy is uninterruptible, skip ALL flinch behaviour:
@@ -229,6 +244,14 @@ public class EnemyHealth : MonoBehaviour
         var ranged = GetComponent<EnemyRangedCombatController>();
         if (ranged != null)
             ranged.OnTakeDamage(hitDir);
+
+        if (statusHit)
+        {
+            var status = GetComponent<EnemyStatusEffects>();
+            if (status == null)
+                status = gameObject.AddComponent<EnemyStatusEffects>();
+            status.Apply(damageType, hitDir);
+        }
     }
 
     bool ApplyAttackerKnockback(Vector3 hitDir, bool push, float force, float duration)

@@ -27,17 +27,17 @@ public class DialogueAsset : ScriptableObject
     public bool overrideChoicePresentation;
 
     [Tooltip("Used when Override Choice Presentation is on. Otherwise the service uses DialogueLayoutSettings.")]
-    public DialogueChoicePresentation choicePresentation = DialogueChoicePresentation.LowerCenterDefault;
+    public DialogueChoicePresentation choicePresentation = DialogueChoicePresentation.NearPlayerDefault;
 
     [Header("Chatboxes")]
     [Tooltip("When true, each bubble freezes its screen position when it first appears " +
              "and does not follow the character if they move/walk.")]
     public bool pinBubblesOnShow = true;
 
-    [Tooltip("Per Speaker Sticky = bubbles stay while others talk. " +
-             "One At A Time = only the current line (previous closes). " +
+    [Tooltip("One At A Time = only the current line (previous speaker closes). " +
+             "Per Speaker Sticky = bubbles stay while others talk. " +
              "Keep Recent = keep the last N speakers visible.")]
-    public DialogueBubbleLifetime bubbleLifetime = DialogueBubbleLifetime.PerSpeakerSticky;
+    public DialogueBubbleLifetime bubbleLifetime = DialogueBubbleLifetime.OneAtATime;
 
     [Tooltip("Used when Bubble Lifetime = Keep Recent. Minimum 1.")]
     [Min(1)]
