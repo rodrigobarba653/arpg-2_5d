@@ -620,16 +620,16 @@ public class EnemyAI : MonoBehaviour
             alertIcon.SetActive(show);
     }
 
-    void PropagatePlayerToCombat()
+    void PropagatePlayerToCombat(bool force = false)
     {
         // Share the resolved Player reference with the combat controllers so
         // the user doesn't have to assign it twice.
         if (player == null) return;
 
-        if (melee != null && melee.player == null)
+        if (melee != null && (force || melee.player == null || melee.player != player))
             melee.player = player;
 
-        if (ranged != null && ranged.player == null)
+        if (ranged != null && (force || ranged.player == null || ranged.player != player))
             ranged.player = player;
     }
 
@@ -674,12 +674,16 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        // No player found yet → patrol if we have a route, otherwise stay idle.
-        // (Doesn't return — keeps trying to re-find the player next frame.)
-        if (!player)
+        // Prefer the active party member every tick (swap must not leave a stale Transform).
+        Transform resolvedPlayer = ResolvePlayerTransform();
+        if (resolvedPlayer != null && resolvedPlayer != player)
         {
-            player = ResolvePlayerTransform();
-
+            player = resolvedPlayer;
+            PropagatePlayerToCombat(force: true);
+        }
+        else if (!player)
+        {
+            player = resolvedPlayer;
             if (player != null)
                 PropagatePlayerToCombat();
         }
@@ -848,8 +852,22 @@ public class EnemyAI : MonoBehaviour
 
         wasInsideNoticeShape = insideNotice;
 
+        // alwaysDetect: never walk home / leash-return while a player exists.
+        if (alwaysDetectPlayer && player != null)
+        {
+            if (returningToPatrol)
+            {
+                returningToPatrol = false;
+                chasing = true;
+            }
+            ClearLostDetectBreadcrumbGrace();
+            StopFollowingPlayerBreadcrumbs();
+        }
+
         // Leash / return owns motor — above breadcrumb grace and combat.
-        if (returningToPatrol || (seesPlayer && IsBeyondPatrolLeash()))
+        // alwaysDetect enemies keep pursuit past the leash (they're meant to stay on the player).
+        if (!alwaysDetectPlayer
+            && (returningToPatrol || (seesPlayer && IsBeyondPatrolLeash())))
         {
             lostDetectBreadcrumbUntil = 0f;
             BeginReturnToPatrol();
@@ -907,7 +925,8 @@ public class EnemyAI : MonoBehaviour
             // Far from home with footsteps → retrace instead of NavMesh-cutting walls.
             Vector3 homeDelta = transform.position - GetPatrolHome();
             homeDelta.y = 0f;
-            if (useHomeTrail && homeTrailCount > 0
+            if (!alwaysDetectPlayer
+                && useHomeTrail && homeTrailCount > 0
                 && homeDelta.magnitude > Mathf.Max(2f, patrol != null ? patrol.arriveDistance * 3f : 2f))
             {
                 BeginReturnToPatrol();
@@ -1367,7 +1386,7 @@ public class EnemyAI : MonoBehaviour
             PopNewestTrailPoint();
 
             // Finished the trail with no reacquire → go home.
-            if (!hasLastKnown && lostPlayer)
+            if (!hasLastKnown && lostPlayer && !alwaysDetectPlayer)
             {
                 investigatingLastSeen = false;
                 BeginReturnToPatrol();
@@ -1503,6 +1522,10 @@ public class EnemyAI : MonoBehaviour
         if (returningToPatrol)
             return;
 
+        // Always-detect hunters should not peel off to spawn/home mid-fight.
+        if (alwaysDetectPlayer && player != null)
+            return;
+
         returningToPatrol = true;
         chasing = false;
         strafing = false;
@@ -1542,7 +1565,9 @@ public class EnemyAI : MonoBehaviour
         if (player != null)
         {
             float d = FlatDistance(player.position, transform.position);
-            if (InsideNoticeShape(player.position, d) && !IsBeyondPatrolLeash())
+            bool canReengage = alwaysDetectPlayer
+                || (InsideNoticeShape(player.position, d) && !IsBeyondPatrolLeash());
+            if (canReengage)
             {
                 returningToPatrol = false;
                 chasing = true;
@@ -1756,9 +1781,18 @@ public class EnemyAI : MonoBehaviour
         if (approachStuck < 0.85f)
             return;
 
-        // Stuck too long while intending to approach: break off and return home.
         approachStuck = 0f;
-        BeginReturnToPatrol();
+        // alwaysDetect: keep closing with a direct steer instead of walking home
+        // (looked like groups of robots "following" spawn while ignoring the player).
+        if (alwaysDetectPlayer && player != null)
+        {
+            ApproachWithoutNavMesh(player.position);
+            return;
+        }
+
+        // Stuck too long while intending to approach: break off and return home.
+        if (!alwaysDetectPlayer)
+            BeginReturnToPatrol();
     }
 
     /// <summary>

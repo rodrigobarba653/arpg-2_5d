@@ -103,12 +103,29 @@ public class EnemyMotor : MonoBehaviour
             agent.updatePosition = false;
             agent.updateRotation = false;
 
-            // Keep agent footprint close to the capsule that actually moves.
+            // Keep agent footprint close to the capsule that actually moves, but
+            // never larger than the baked Humanoid radius — oversized visuals
+            // (e.g. Crawling-Robot scale 3.5) otherwise fail narrow corridor paths
+            // and steer the long way around (looks like they're walking off).
             if (controller != null)
             {
                 float scale = Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
-                agent.radius = Mathf.Max(0.05f, controller.radius * scale);
-                agent.height = Mathf.Max(agent.radius * 2f, controller.height * Mathf.Max(0.01f, transform.lossyScale.y));
+                float bakedRadius = 0.2f;
+                int settingsCount = NavMesh.GetSettingsCount();
+                for (int i = 0; i < settingsCount; i++)
+                {
+                    NavMeshBuildSettings settings = NavMesh.GetSettingsByIndex(i);
+                    if (settings.agentTypeID == agent.agentTypeID)
+                    {
+                        bakedRadius = Mathf.Max(0.05f, settings.agentRadius);
+                        break;
+                    }
+                }
+
+                float bodyRadius = Mathf.Max(0.05f, controller.radius * scale);
+                agent.radius = Mathf.Min(bodyRadius, bakedRadius);
+                float bodyHeight = controller.height * Mathf.Max(0.01f, transform.lossyScale.y);
+                agent.height = Mathf.Max(agent.radius * 2f, Mathf.Min(bodyHeight, bakedRadius * 4f));
                 agent.baseOffset = 0f;
             }
 
