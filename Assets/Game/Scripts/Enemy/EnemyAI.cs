@@ -151,6 +151,9 @@ public class EnemyAI : MonoBehaviour
     public float trailRecordInterval = 0.2f;
 
     [Header("Player Breadcrumbs")]
+    [Tooltip("When off, chase never steers to PlayerBreadcrumbTrail — live target / last-seen / home trail only.")]
+    public bool followPlayerBreadcrumbs = false;
+
     [Tooltip("Start following crumbs when planar distance exceeds this.")]
     public float breadcrumbFollowDistance = 4f;
 
@@ -823,8 +826,8 @@ public class EnemyAI : MonoBehaviour
 
         // ===== NORMAL AI (Mobile) =====
         // Locomotion owners (high → low), one writer per frame:
-        // ReturnToPatrol → LostDetectBreadcrumbPursue → (in notice) Rush/StepBack/Strafe/Chase
-        // → InvestigateLastSeen → Patrol.
+        // While still in detect hysteresis (enter notice / exit disengage) → Chase wins.
+        // Only after leaving detect: ReturnToPatrol / breadcrumbs / last-seen / patrol.
         // Alert / defend / attack already returned above.
 
         bool hasLos = player != null
@@ -839,21 +842,41 @@ public class EnemyAI : MonoBehaviour
             RecordSighting(player.position);
         }
 
-        // Edge: left detect after being discovered → short exclusive breadcrumb pursue.
-        if (wasInsideNoticeShape && !insideNotice && (chasing || followingPlayerBreadcrumbs))
+        if (!followPlayerBreadcrumbs)
+        {
+            ClearLostDetectBreadcrumbGrace();
+            StopFollowingPlayerBreadcrumbs();
+        }
+
+        // Edge: left notice cone after being discovered → short exclusive breadcrumb pursue.
+        // Only arms once chase hysteresis has also dropped (seesPlayer false).
+        if (followPlayerBreadcrumbs
+            && !seesPlayer
+            && wasInsideNoticeShape && !insideNotice && (chasing || followingPlayerBreadcrumbs))
         {
             float grace = Mathf.Max(0f, breadcrumbPursueAfterLostDuration);
             if (grace > 0f)
                 lostDetectBreadcrumbUntil = EnemyClock.time + grace;
         }
 
-        if (insideNotice)
+        if (insideNotice || seesPlayer)
             lostDetectBreadcrumbUntil = 0f;
 
         wasInsideNoticeShape = insideNotice;
 
-        // alwaysDetect: never walk home / leash-return while a player exists.
-        if (alwaysDetectPlayer && player != null)
+        // ===== DETECT HYSTERESIS: CHASE AUTHORITY =====
+        // Enter: InsideNoticeShape (detect front/back). Exit: disengageDistance (UpdateChase).
+        // While seesPlayer, nothing else owns the motor — no leash peel, home return,
+        // last-seen investigate, or player-breadcrumb pursue.
+        if (seesPlayer)
+        {
+            if (returningToPatrol)
+                returningToPatrol = false;
+            ClearLostDetectBreadcrumbGrace();
+            StopFollowingPlayerBreadcrumbs();
+            investigatingLastSeen = false;
+        }
+        else if (alwaysDetectPlayer && player != null)
         {
             if (returningToPatrol)
             {
@@ -864,13 +887,12 @@ public class EnemyAI : MonoBehaviour
             StopFollowingPlayerBreadcrumbs();
         }
 
-        // Leash / return owns motor — above breadcrumb grace and combat.
-        // alwaysDetect enemies keep pursuit past the leash (they're meant to stay on the player).
-        if (!alwaysDetectPlayer
-            && (returningToPatrol || (seesPlayer && IsBeyondPatrolLeash())))
+        // Leash / return only after leaving detect. Never interrupt an active chase.
+        if (!seesPlayer
+            && !alwaysDetectPlayer
+            && returningToPatrol)
         {
             lostDetectBreadcrumbUntil = 0f;
-            BeginReturnToPatrol();
             TickReturnToPatrol();
             return;
         }
@@ -880,7 +902,9 @@ public class EnemyAI : MonoBehaviour
             || EnemyClock.time < lostDetectBreadcrumbUntil || IsBeyondPatrolLeash()))
             RecordHomeTrailStep();
 
-        bool lostDetectPursue = EnemyClock.time < lostDetectBreadcrumbUntil;
+        bool lostDetectPursue = followPlayerBreadcrumbs
+            && !seesPlayer
+            && EnemyClock.time < lostDetectBreadcrumbUntil;
 
         // Exclusive: left detect, follow player breadcrumbs only (no strafe / reactions move).
         if (lostDetectPursue)
@@ -1027,8 +1051,8 @@ public class EnemyAI : MonoBehaviour
             }
         }
 
-        // Outside orbit (or outside notice but still chasing until disengage):
-        // occlusion / distance → sticky player breadcrumbs via ApproachChaseTarget.
+        // Outside orbit (or outside notice cone but still inside disengage):
+        // chase the live player. Breadcrumbs / last-seen must not own the motor here.
         strafing = false;
         ApproachChaseTarget(orbit);
     }
@@ -1140,6 +1164,13 @@ public class EnemyAI : MonoBehaviour
 
     void UpdateBreadcrumbFollowState(float distToPlayer, Vector3 liveTarget)
     {
+        if (!followPlayerBreadcrumbs)
+        {
+            if (followingPlayerBreadcrumbs)
+                StopFollowingPlayerBreadcrumbs();
+            return;
+        }
+
         bool wantEnter = ShouldEnterBreadcrumbFollow(distToPlayer, liveTarget);
 
         if (!followingPlayerBreadcrumbs)
@@ -1522,9 +1553,15 @@ public class EnemyAI : MonoBehaviour
         if (returningToPatrol)
             return;
 
-        // Always-detect hunters should not peel off to spawn/home mid-fight.
-        if (alwaysDetectPlayer && player != null)
-            return;
+        // Never peel off to home while still inside detect hysteresis.
+        if (player != null)
+        {
+            if (alwaysDetectPlayer)
+                return;
+            float d = FlatDistance(player.position, transform.position);
+            if (UpdateChase(player.position, d))
+                return;
+        }
 
         returningToPatrol = true;
         chasing = false;
@@ -1782,15 +1819,16 @@ public class EnemyAI : MonoBehaviour
             return;
 
         approachStuck = 0f;
-        // alwaysDetect: keep closing with a direct steer instead of walking home
-        // (looked like groups of robots "following" spawn while ignoring the player).
-        if (alwaysDetectPlayer && player != null)
+
+        // Still in detect hysteresis → chase keeps priority; peel with direct
+        // physics approach instead of abandoning for home/last-seen.
+        if (player != null && (alwaysDetectPlayer || chasing))
         {
             ApproachWithoutNavMesh(player.position);
             return;
         }
 
-        // Stuck too long while intending to approach: break off and return home.
+        // Left detect and stuck while trying to close a non-chase goal: go home.
         if (!alwaysDetectPlayer)
             BeginReturnToPatrol();
     }
