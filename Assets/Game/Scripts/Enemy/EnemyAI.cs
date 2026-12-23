@@ -293,7 +293,10 @@ public class EnemyAI : MonoBehaviour
     public bool IsOpeningRushing => openingRushing;
 
     /// <summary>True while patrol-only or an event is holding combat off.</summary>
-    public bool IsCombatSuspended => patrolOnly || combatHeldByEvent;
+    public bool IsCombatSuspended => patrolOnly || IsHeldByEvent;
+
+    /// <summary>Held on its own (Reveal Object) or with every enemy (an event with Stops Enemies).</summary>
+    public bool IsHeldByEvent => combatHeldByEvent || GameplayLock.IsLocked(GameplayLockChannels.Enemies);
 
     static readonly List<EnemyAI> All = new List<EnemyAI>(32);
 
@@ -555,6 +558,19 @@ public class EnemyAI : MonoBehaviour
         UnregisterSurroundIfAny();
     }
 
+    /// <summary>Drop whatever was under way, so no strike or guard stays up during the event.</summary>
+    void BeginEventHold()
+    {
+        sawPlayerLastFrame = false;
+
+        if (melee != null)
+            melee.CancelAttack();
+        if (ranged != null)
+            ranged.CancelAttack();
+        if (isDefending)
+            EndDefense();
+    }
+
     void TickEventCombatHold()
     {
         ResetEngagement();
@@ -756,19 +772,22 @@ public class EnemyAI : MonoBehaviour
         if (motor != null)
             ResetSpeed();
 
+        // Event reveal / cinematic hold: idle (and fall), no notice or attack.
+        if (IsHeldByEvent)
+        {
+            if (ActiveMovement != Movement.EventHold)
+                BeginEventHold();
+
+            ActiveMovement = Movement.EventHold;
+            TickEventCombatHold();
+            return;
+        }
+
         // Ambient walker: ignore the player completely.
         if (patrolOnly)
         {
             ActiveMovement = Movement.PatrolOnly;
             TickPatrolOnly();
-            return;
-        }
-
-        // Event reveal / cinematic hold: idle (and fall), no notice or attack.
-        if (combatHeldByEvent)
-        {
-            ActiveMovement = Movement.EventHold;
-            TickEventCombatHold();
             return;
         }
 

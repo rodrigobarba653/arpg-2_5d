@@ -24,6 +24,10 @@ public class EventRunner : MonoBehaviour
              "and only one such event may run at a time.")]
     public bool seizesPlayerControl = true;
 
+    [Tooltip("When true, every enemy stops where it is and does not notice or attack until " +
+             "this event ends or is cancelled. Independent of Seizes Player Control.")]
+    public bool stopsEnemies = false;
+
     [Tooltip("Run limit — independent of Start Mode. Once = at most one successful completion. " +
              "Repeat = may complete again after finishing.")]
     public EventExecutionMode executionMode = EventExecutionMode.Once;
@@ -545,9 +549,15 @@ public class EventRunner : MonoBehaviour
 
         holdsSchedulerSlot = true;
 
+        GameplayLockChannels channels = GameplayLockChannels.None;
         if (seizesPlayerControl)
+            channels |= GameplayLockChannels.PlayerControl;
+        if (stopsEnemies)
+            channels |= GameplayLockChannels.Enemies;
+
+        if (channels != GameplayLockChannels.None)
         {
-            GameplayLock.Acquire(this, GameplayLockChannels.PlayerControl);
+            GameplayLock.Acquire(this, channels);
             holdsGameplayLock = true;
         }
 
@@ -639,7 +649,7 @@ public class EventRunner : MonoBehaviour
 
         if (debugLog)
             Debug.Log($"[Event:{name}] {label} ({sequence?.Count ?? 0} actions, " +
-                      $"playerControl={seizesPlayerControl}, eventId='{eventId}').", this);
+                      $"playerControl={seizesPlayerControl}, stopsEnemies={stopsEnemies}, eventId='{eventId}').", this);
 
         if (sequence != null)
         {

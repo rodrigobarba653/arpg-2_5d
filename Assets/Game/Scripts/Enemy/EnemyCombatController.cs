@@ -590,7 +590,8 @@ public class EnemyCombatController : EnemyAttackController
 
     public void EnableHitbox()
     {
-        if (!meleeHitbox)
+        // A late animation event must not strike during an event hold.
+        if (!meleeHitbox || (ai != null && ai.IsHeldByEvent))
             return;
 
         PositionHitbox();
@@ -640,6 +641,15 @@ public class EnemyCombatController : EnemyAttackController
         DisableHitbox();
 
         ReleaseAttackSlot();
+    }
+
+    public override void CancelAttack()
+    {
+        base.CancelAttack();
+        hoppingBack = false;
+
+        if (animator != null)
+            animator.ResetTrigger(AttackTrigger);
     }
 
     protected override void OnDisable()

@@ -20,6 +20,7 @@ public class EventRunnerEditor : Editor
 
     SerializedProperty eventId;
     SerializedProperty seizesPlayerControl;
+    SerializedProperty stopsEnemies;
     SerializedProperty executionMode;
     SerializedProperty persistOnce;
     SerializedProperty debugLog;
@@ -44,6 +45,7 @@ public class EventRunnerEditor : Editor
     {
         eventId = serializedObject.FindProperty("eventId");
         seizesPlayerControl = serializedObject.FindProperty("seizesPlayerControl");
+        stopsEnemies = serializedObject.FindProperty("stopsEnemies");
         executionMode = serializedObject.FindProperty("executionMode");
         persistOnce = serializedObject.FindProperty("persistOnce");
         debugLog = serializedObject.FindProperty("debugLog");
@@ -117,6 +119,7 @@ public class EventRunnerEditor : Editor
 
         EditorGUILayout.PropertyField(eventId);
         EditorGUILayout.PropertyField(seizesPlayerControl);
+        EditorGUILayout.PropertyField(stopsEnemies);
 
         EditorGUILayout.Space(4);
         EditorGUILayout.LabelField("Run Limit", EditorStyles.boldLabel);

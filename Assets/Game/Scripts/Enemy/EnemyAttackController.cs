@@ -55,6 +55,13 @@ public abstract class EnemyAttackController : MonoBehaviour
     /// <summary>Ends the current attack. Timers call it; animation events may call it too.</summary>
     public abstract void EndAttack();
 
+    /// <summary>Drop the attack at once (event hold), leaving nothing queued to resume later.</summary>
+    public virtual void CancelAttack()
+    {
+        EndAttack();
+        DisarmOrbitCountdown();
+    }
+
     protected virtual void Awake()
     {
         if (!motor)

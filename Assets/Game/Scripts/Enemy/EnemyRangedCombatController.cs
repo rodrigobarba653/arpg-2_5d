@@ -296,7 +296,8 @@ public class EnemyRangedCombatController : EnemyAttackController
     // Can be triggered by timer (default) or animation event.
     public void Shoot()
     {
-        if (shotFired) return;
+        // A late animation event must not fire during an event hold.
+        if (shotFired || (ai != null && ai.IsHeldByEvent)) return;
         shotFired = true;
         EndCharge();
         EndAimMarker();
@@ -698,6 +699,14 @@ public class EnemyRangedCombatController : EnemyAttackController
             }
             ReleaseAttackSlot();
         }
+    }
+
+    public override void CancelAttack()
+    {
+        base.CancelAttack();
+
+        if (animator != null)
+            animator.ResetTrigger(AttackTrigger);
     }
 
     protected override void OnDisable()

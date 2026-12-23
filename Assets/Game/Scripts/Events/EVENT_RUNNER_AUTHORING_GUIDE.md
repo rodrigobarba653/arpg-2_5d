@@ -35,7 +35,8 @@ No es una ventana aparte. Es el **Inspector** del componente `EventRunner`.
    - **Interact Silent** — igual que Interact (punto + radios + tecla Interact) pero **sin** prompt.
 5. Completá:
    - **Event Id** — id estable (ej. `intro_pontiff`). Obligatorio si usás Persist Once.
-   - **Seize Player Control** — casi siempre ON en cutscenes.
+   - **Seizes Player Control** — casi siempre ON en cutscenes. Detiene solo al jugador.
+   - **Stops Enemies** — todos los enemigos se quedan quietos, sin detectar ni atacar, hasta que el event termina o se cancela. Es independiente de Seizes Player Control. Al terminar, vuelven a detectar al jugador desde cero.
    - **Persist Once** — solo con Once; guarda el Completed en WorldState (save).
 
 ---
