@@ -17,11 +17,11 @@ public class NavMeshDynamicBlocker : MonoBehaviour
              "Defaults to the BoxCollider on this object.")]
     public BoxCollider shape;
 
-    [Tooltip("Extra horizontal margin in meters carved around the box. The NavMesh is baked for a " +
-             "thinner agent than the real enemy body, so without it enemies path through gaps they " +
-             "do not fit in. Use roughly (biggest enemy body radius - baked agent radius).")]
+    [Tooltip("Extra horizontal margin in meters carved around the box. The carve already leaves room " +
+             "for the baked agent radius, so keep 0 unless an enemy body is wider than that radius: " +
+             "then use (enemy body radius - baked agent radius).")]
     [Min(0f)]
-    public float bodyMargin = 0.25f;
+    public float bodyMargin = 0f;
 
     NavMeshObstacle obstacle;
 
