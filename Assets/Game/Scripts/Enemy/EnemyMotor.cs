@@ -45,8 +45,19 @@ public class EnemyMotor : MonoBehaviour
         {
             if (controller == null)
                 return 0f;
+            return controller.radius * HorizontalScale;
+        }
+    }
+
+    /// <summary>World-space radius other agents steer around (NavMeshAgent.radius is scaled by the Transform).</summary>
+    public float AvoidanceRadius => agent != null ? agent.radius * HorizontalScale : 0f;
+
+    float HorizontalScale
+    {
+        get
+        {
             Vector3 scale = transform.lossyScale;
-            return controller.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            return Mathf.Max(0.01f, Mathf.Abs(scale.x), Mathf.Abs(scale.z));
         }
     }
 
@@ -151,9 +162,15 @@ public class EnemyMotor : MonoBehaviour
                 }
 
                 float bodyRadius = Mathf.Max(0.05f, BodyRadius);
-                agent.radius = Mathf.Min(bodyRadius, bakedRadius);
-                float bodyHeight = controller.height * Mathf.Max(0.01f, transform.lossyScale.y);
-                agent.height = Mathf.Max(agent.radius * 2f, Mathf.Min(bodyHeight, bakedRadius * 4f));
+                float worldRadius = Mathf.Min(bodyRadius, bakedRadius);
+                float verticalScale = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y));
+                float bodyHeight = controller.height * verticalScale;
+                float worldHeight = Mathf.Max(worldRadius * 2f, Mathf.Min(bodyHeight, bakedRadius * 4f));
+
+                // NavMeshAgent multiplies radius and height by the Transform scale. Assigning
+                // meters directly made scale-3.5 enemies avoid each other as if 1.7 m wide.
+                agent.radius = worldRadius / HorizontalScale;
+                agent.height = worldHeight / verticalScale;
                 agent.baseOffset = 0f;
             }
 

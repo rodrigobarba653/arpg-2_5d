@@ -90,7 +90,7 @@ public static class EnemyNavigation
         if (agent.pathStatus == NavMeshPathStatus.PathPartial && !agent.pathPending && agent.hasPath)
         {
             float skin = motor.controller != null ? motor.controller.skinWidth : 0f;
-            float bodyExcess = Mathf.Max(0f, motor.BodyRadius + skin - agent.radius);
+            float bodyExcess = Mathf.Max(0f, motor.BodyRadius + skin - motor.AvoidanceRadius);
             if (agent.remainingDistance <= agent.stoppingDistance + ArriveSlack + bodyExcess)
                 return NavStatus.Arrived;
         }
@@ -273,6 +273,10 @@ public static class EnemyNavigation
         if (!NavMesh.SamplePosition(from, out NavMeshHit aHit, 2.5f, NavMesh.AllAreas)
             || !NavMesh.SamplePosition(to, out NavMeshHit bHit, 2.5f, NavMesh.AllAreas))
             return float.PositiveInfinity;
+
+        // Already there: Unity gives no usable path between coincident points, which is not "unreachable".
+        if ((aHit.position - bHit.position).sqrMagnitude < 0.01f)
+            return 0f;
 
         if (!NavMesh.CalculatePath(aHit.position, bHit.position, NavMesh.AllAreas, SharedPath)
             || SharedPath.status == NavMeshPathStatus.PathInvalid
