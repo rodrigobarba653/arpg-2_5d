@@ -47,6 +47,22 @@ public class PlayerMotor : MonoBehaviour
     [Range(1f, 3f)]
     public float groundStickMargin = 1.35f;
 
+    [Tooltip("Planar (XZ) speed multiplier when walking fully uphill at Slope Grade Reference Angle.")]
+    [Range(0.25f, 1f)]
+    public float slopeUphillSpeedScale = 0.72f;
+
+    [Tooltip("Planar (XZ) speed multiplier when walking fully downhill at Slope Grade Reference Angle.")]
+    [Range(0.5f, 1.5f)]
+    public float slopeDownhillSpeedScale = 1f;
+
+    [Tooltip("Ground angle (deg) where uphill/downhill speed scales reach their full effect.")]
+    [Range(10f, 60f)]
+    public float slopeGradeReferenceAngle = 35f;
+
+    [Tooltip("Extra into-surface stick while on a walkable slope. Keep small — large -normal sticks push horizontally uphill on tilted boxes (e.g. Stairs Collider).")]
+    [Range(0f, 3f)]
+    public float slopeContactStick = 0.35f;
+
     bool onSteepSlope;
     bool slopeSupported;
     Vector3 slopeNormal;
@@ -321,16 +337,25 @@ public class PlayerMotor : MonoBehaviour
             if (stickToGround && !onSteepSlope && groundAngle > 3f
                 && moveWorld.sqrMagnitude > 0.001f && verticalVelocity.y <= 0.5f)
             {
-                // Follow the surface. Adding world-down on top of this drives the capsule
-                // into the corner where a slope meets flat ground and the controller stops.
-                Vector3 slopedMove = Vector3.ProjectOnPlane(finalMove, groundNormal);
+                // Wish is flat walk intent. Project onto the ramp, then keep XZ speed
+                // stable both ways. Do NOT add speed*tan as -groundNormal — on a tilted
+                // box (Stairs Collider / CatWalk) that horizontal into-surface push
+                // accelerates uphill and brakes downhill.
+                Vector3 wish = new Vector3(finalMove.x, 0f, finalMove.z);
+                Vector3 slopedMove = Vector3.ProjectOnPlane(wish, groundNormal);
+                if (slopedMove.sqrMagnitude > 0.0001f)
+                {
+                    float gradeScale = ResolveSlopeGradeSpeedScale(slopedMove, groundAngle);
+                    Vector3 flat = new Vector3(slopedMove.x, 0f, slopedMove.z);
+                    float flatMag = flat.magnitude;
+                    if (flatMag > 0.0001f)
+                        slopedMove *= (speed * gradeScale) / flatMag;
+                    else
+                        slopedMove = slopedMove.normalized * (speed * gradeScale);
+                }
 
-                // Preserve movement speed along the slope.
-                slopedMove = slopedMove.normalized * finalMove.magnitude;
-
-                // Stick scales with walk speed × slope steepness so fast movement
-                // still hugs declines instead of launching off.
-                slopedMove -= groundNormal * groundStick;
+                if (slopeContactStick > 0f)
+                    slopedMove -= groundNormal * slopeContactStick;
 
                 finalMove = slopedMove;
             }
@@ -886,6 +911,25 @@ public class PlayerMotor : MonoBehaviour
         float angleRad = Mathf.Clamp(groundAngleDeg, 0f, 89f) * Mathf.Deg2Rad;
         float needed = Mathf.Abs(planarSpeed) * Mathf.Tan(angleRad) * groundStickMargin;
         return Mathf.Max(groundStickMin, needed);
+    }
+
+    /// <summary>
+    /// Scales planar (XZ) speed from travel direction vs downhill and ground angle.
+    /// +1 downhill, -1 uphill (from the projected move).
+    /// </summary>
+    float ResolveSlopeGradeSpeedScale(Vector3 alongSlopeMove, float groundAngleDeg)
+    {
+        Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, groundNormal);
+        if (downhill.sqrMagnitude < 0.0001f || alongSlopeMove.sqrMagnitude < 0.0001f)
+            return 1f;
+
+        float grade = Vector3.Dot(alongSlopeMove.normalized, downhill.normalized);
+        float angleT = Mathf.InverseLerp(3f, Mathf.Max(4f, slopeGradeReferenceAngle), groundAngleDeg);
+
+        if (grade >= 0f)
+            return Mathf.Lerp(1f, slopeDownhillSpeedScale, grade * angleT);
+
+        return Mathf.Lerp(1f, slopeUphillSpeedScale, -grade * angleT);
     }
 
     void TrySnapToGround(float planarSpeed, float groundAngleDeg)
