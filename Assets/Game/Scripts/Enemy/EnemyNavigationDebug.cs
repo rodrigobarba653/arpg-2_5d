@@ -111,37 +111,6 @@ public class EnemyNavigationDebug : MonoBehaviour
         return n;
     }
 
-    string ReactionState()
-    {
-        if (reactions == null)
-            return "none";
-        if (reactions.WantsDefend) return "Defend";
-        if (reactions.CloseActive)
-        {
-            if (reactions.WantsCloseHold) return "Close Hold";
-            if (reactions.WantsCloseStepBack) return "Close StepBack";
-            if (reactions.WantsCloseMelee) return "Close Melee";
-            if (reactions.WantsCloseShoot) return "Close Shoot";
-            return "Close (idle)";
-        }
-        if (reactions.WantsHold) return "Hold";
-        if (reactions.WantsStepBack) return "StepBack";
-        if (reactions.WantsShoot) return "Shoot";
-        return reactions.HasReaction ? "Press" : "none";
-    }
-
-    string Authority()
-    {
-        if (motor != null)
-        {
-            if (motor.suppressLocomotion) return "Special move (motor suppressed)";
-            if (motor.IsInKnockback()) return "Knockback";
-            if (motor.IsInHitStun()) return "HitStun";
-            if (motor.IsMovementLocked()) return "Movement lock";
-        }
-        return ai != null ? ai.LocomotionOwner : "?";
-    }
-
     void OnDrawGizmos()
     {
         if (!showDebug)
@@ -248,8 +217,8 @@ public class EnemyNavigationDebug : MonoBehaviour
         string fallback = Time.time - fallbackAt < 0.5f ? lastFallback : "-";
         string nav = navFresh ? lastStatus.ToString() : "idle (not navigating)";
         UnityEditor.Handles.Label(self + Vector3.up * 1.4f,
-            $"owner: {Authority()}\n" +
-            $"reaction: {ReactionState()}\n" +
+            $"owner: {(ai != null ? ai.ActiveMovementLabel : "?")}\n" +
+            $"reaction: {(reactions != null ? reactions.ActiveReaction : "None")}\n" +
             $"nav: {nav}  path: {pathState}\n" +
             $"fallback: {fallback}\n" +
             $"wall hits/s: {ContactsWithin(1f)}  agent drift: {drift:0.00}m");

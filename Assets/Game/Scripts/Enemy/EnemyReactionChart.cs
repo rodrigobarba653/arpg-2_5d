@@ -106,9 +106,9 @@ public class EnemyReactionChart : MonoBehaviour
     CloseReaction closeReaction;
     bool wasClose;
 
-    public float StepBackDistance => stepBackDistance;
+    /// <summary>Distance to the player at which a Step Back ends.</summary>
+    public float StepBackUntil => ai.stopDistance + stepBackDistance;
     public float HoldStrafeSpeed => holdStrafeSpeed;
-    public bool HasReaction => hasReaction;
     public bool AllowsAttack => !hasReaction || reaction == Reaction.Press;
     public bool WantsStepBack => !CloseActive && hasReaction && reaction == Reaction.StepBack;
     public bool WantsHold => !CloseActive && hasReaction && reaction == Reaction.Hold;
@@ -127,33 +127,35 @@ public class EnemyReactionChart : MonoBehaviour
     public bool WantsCloseStepBack => CloseActive && (closeReaction == CloseReaction.StepBack || closeReaction == CloseReaction.MeleeAndStepBack);
     public bool WantsCloseShoot => CloseActive && closeReaction == CloseReaction.Shoot;
 
-    public bool ShowsDefend
+    /// <summary>What the body does, whichever row (matrix or close range) asked for it.</summary>
+    public bool MoveHold => WantsHold || WantsCloseHold;
+    public bool MoveStepBack => WantsStepBack || WantsCloseStepBack;
+
+    /// <summary>Reaction in charge right now, for the Inspector and the debug gizmo.</summary>
+    public string ActiveReaction
     {
         get
         {
-            if (ai == null)
-                ai = GetComponent<EnemyAI>();
-            return ai != null && ai.canDefend;
+            if (WantsDefend)
+                return Reaction.Defend.ToString();
+            if (CloseActive)
+                return "Close range: " + closeReaction;
+            return hasReaction ? reaction.ToString() : "None";
         }
     }
 
-    public bool ShowsShoot
-    {
-        get
-        {
-            if (ai == null)
-                ai = GetComponent<EnemyAI>();
-            return ai != null && ai.ReactiveShooter;
-        }
-    }
+    public bool ShowsDefend => Brain != null && ai.canDefend;
+    public bool ShowsShoot => Brain != null && ai.ReactiveShooter;
+    public bool ShowsCloseModule => Brain != null && ai.CanMixRangeAndMelee;
 
-    public bool ShowsCloseModule
+    /// <summary>Resolved on demand: the Inspector asks before Awake runs.</summary>
+    EnemyAI Brain
     {
         get
         {
             if (ai == null)
                 ai = GetComponent<EnemyAI>();
-            return ai != null && ai.longRangeAttacker && ai.UsesMelee;
+            return ai;
         }
     }
 
@@ -183,7 +185,7 @@ public class EnemyReactionChart : MonoBehaviour
         PlayerIntentSignals.Frame frame = PlayerIntentSignals.Current;
         if (frame.player == null || health == null || health.IsDead)
         {
-            Clear();
+            CancelReaction();
             return;
         }
 
@@ -234,10 +236,10 @@ public class EnemyReactionChart : MonoBehaviour
             reactionUntil = Mathf.Max(reactionUntil, EnemyClock.time + Mathf.Max(0.05f, responseWindow));
 
         if (hasReaction && !tiedToSwing && EnemyClock.time >= reactionUntil)
-            Clear();
+            CancelReaction();
 
         if (hasReaction && tiedToSwing && !frame.swinging)
-            Clear();
+            CancelReaction();
     }
 
     void Commit(Reaction next, bool untilSwingEnds)
@@ -259,18 +261,16 @@ public class EnemyReactionChart : MonoBehaviour
         }
 
         float closeRange = ai.MeleeRange(melee);
-        float exitRange = closeRange * 1.25f + 0.15f;
 
         // Enter at punch range; leave with hysteresis so the edge does not re-roll.
         bool closeNow = wasClose || hasClose
-            ? dist <= exitRange
+            ? dist <= EnemyAI.PunchExitRange(closeRange)
             : dist <= closeRange;
 
         // Step Back / Melee+StepBack stay latched until the opened gap is reached.
         if (hasClose && (closeReaction == CloseReaction.StepBack || closeReaction == CloseReaction.MeleeAndStepBack))
         {
-            float backTo = ai.stopDistance + stepBackDistance;
-            if (dist < backTo)
+            if (dist < StepBackUntil)
                 closeNow = true;
         }
 
@@ -328,11 +328,6 @@ public class EnemyReactionChart : MonoBehaviour
 
     public void CancelReaction()
     {
-        Clear();
-    }
-
-    void Clear()
-    {
         hasReaction = false;
         tiedToSwing = false;
         ClearClose();
@@ -388,50 +383,41 @@ public class EnemyReactionChart : MonoBehaviour
             NormalizeClose(ref playerGetsClose);
     }
 
-    void ApplyPreset(Preset next)
+    /// <summary>The preset table. Columns: Press, Step Back, Hold.</summary>
+    static bool TryGetPreset(Preset which, out Row atMe, out Row ended, out Row atOther, out Row cast)
     {
-        switch (next)
+        switch (which)
         {
             case Preset.Aggressive:
-                swingAtMe = RowOf(7, 1, 2);
-                comboEnded = RowOf(8, 0, 2);
-                swingAtOther = RowOf(6, 1, 3);
-                casting = RowOf(8, 0, 2);
-                break;
+                atMe = RowOf(7, 1, 2); ended = RowOf(8, 0, 2); atOther = RowOf(6, 1, 3); cast = RowOf(8, 0, 2);
+                return true;
             case Preset.Cautious:
-                swingAtMe = RowOf(1, 7, 2);
-                comboEnded = RowOf(6, 2, 2);
-                swingAtOther = RowOf(2, 2, 6);
-                casting = RowOf(4, 4, 2);
-                break;
+                atMe = RowOf(1, 7, 2); ended = RowOf(6, 2, 2); atOther = RowOf(2, 2, 6); cast = RowOf(4, 4, 2);
+                return true;
             case Preset.Punisher:
-                swingAtMe = RowOf(1, 2, 7);
-                comboEnded = RowOf(5, 2, 3);
-                swingAtOther = RowOf(8, 0, 2);
-                casting = RowOf(8, 1, 1);
-                break;
+                atMe = RowOf(1, 2, 7); ended = RowOf(5, 2, 3); atOther = RowOf(8, 0, 2); cast = RowOf(8, 1, 1);
+                return true;
+            default:
+                atMe = ended = atOther = cast = default;
+                return false;
         }
+    }
+
+    void ApplyPreset(Preset next)
+    {
+        if (!TryGetPreset(next, out Row atMe, out Row ended, out Row atOther, out Row cast))
+            return;
+
+        swingAtMe = atMe;
+        comboEnded = ended;
+        swingAtOther = atOther;
+        casting = cast;
     }
 
     bool Matches(Preset next)
     {
-        Row a, b, c, d;
-        switch (next)
-        {
-            case Preset.Aggressive:
-                a = RowOf(7, 1, 2); b = RowOf(8, 0, 2); c = RowOf(6, 1, 3); d = RowOf(8, 0, 2);
-                break;
-            case Preset.Cautious:
-                a = RowOf(1, 7, 2); b = RowOf(6, 2, 2); c = RowOf(2, 2, 6); d = RowOf(4, 4, 2);
-                break;
-            case Preset.Punisher:
-                a = RowOf(1, 2, 7); b = RowOf(5, 2, 3); c = RowOf(8, 0, 2); d = RowOf(8, 1, 1);
-                break;
-            default:
-                return true;
-        }
-
-        return Same(swingAtMe, a) && Same(comboEnded, b) && Same(swingAtOther, c) && Same(casting, d);
+        return !TryGetPreset(next, out Row atMe, out Row ended, out Row atOther, out Row cast)
+            || (Same(swingAtMe, atMe) && Same(comboEnded, ended) && Same(swingAtOther, atOther) && Same(casting, cast));
     }
 
     static bool Same(Row x, Row y)

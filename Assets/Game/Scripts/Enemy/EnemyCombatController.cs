@@ -1,23 +1,15 @@
 using UnityEngine;
 
-public class EnemyCombatController : MonoBehaviour
+/// <summary>Melee weapon: swing, attack step, dash or parabolic leap, hitbox and hop back.</summary>
+public class EnemyCombatController : EnemyAttackController
 {
-    [Header("Refs")]
-    public Animator animator;
-    public EnemyMotor motor;
-    EnemyAI ai;
-    EnemyReactionChart reactions;
-
+    [Header("Melee Refs")]
     public GameObject meleeHitbox;
     public Transform meleeHitboxTransform;
-
-    public Transform player;
 
     [Header("Attack")]
     public float attackDistance = 1.4f;
     public float attackCooldown = 1.2f;
-
-    public bool lockMovementDuringAttack = true;
 
     [Header("Attack Step Forward")]
     public bool useAttackStepForward = true;
@@ -67,18 +59,11 @@ public class EnemyCombatController : MonoBehaviour
     [Tooltip("Fixed local Y height for the melee hitbox. Raise this if the hitbox is too low.")]
     public float hitboxLocalHeight = 0.5f;
 
-    [Header("Damage Reaction")]
-    public float hitStunTime = 0.3f;
-    public float attackDelayAfterHit = 0.45f;
-
     [Header("Timer-based Hitbox (no anim events needed)")]
     public bool useTimerBasedHitbox = true;
     public float hitboxEnableDelay = 0.20f;
     public float hitboxDisableDelay = 0.35f;
     public float attackEndDelay = 0.55f;
-
-    [Header("Safety")]
-    public float maxAttackDuration = 3f;
 
     // ============================================================
     // ATTACK VARIANTS
@@ -140,14 +125,6 @@ public class EnemyCombatController : MonoBehaviour
 
     AttackVariant currentAttack;
 
-    float hitStunUntil;
-    float nextAttackTime;
-    bool orbitArmed;
-    float orbitReadyAt;
-    bool orbitPaused;
-    float orbitRemaining;
-    float attackStartedAt;
-    bool isAttacking;
     bool hitboxEnabledByTimer;
     bool hitboxDisabledByTimer;
 
@@ -180,37 +157,21 @@ public class EnemyCombatController : MonoBehaviour
     static readonly Color DashChargeFlash = new Color(0.15f, 0.4f, 1f, 1f);
 
     static readonly int AttackTrigger = Animator.StringToHash("Attack");
-    static readonly int HurtTrigger = Animator.StringToHash("Hurt");
-    static readonly int IsAttackingHash = Animator.StringToHash("IsAttacking");
 
     static readonly int HitXHash = Animator.StringToHash("HitX");
     static readonly int HitYHash = Animator.StringToHash("HitY");
     static readonly int MoveXHash = Animator.StringToHash("MoveX");
     static readonly int MoveYHash = Animator.StringToHash("MoveY");
 
-    void Awake()
+    protected override void Awake()
     {
-        if (!motor)
-            motor = GetComponent<EnemyMotor>();
-
-        ai = GetComponent<EnemyAI>();
-        reactions = GetComponent<EnemyReactionChart>();
-
-        if (!animator)
-            animator = GetComponentInChildren<Animator>();
-
+        base.Awake();
         DisableHitbox();
     }
 
     void Update()
     {
-        if (HitStopperManager.Frozen)
-            return;
-
-        if (ai != null && ai.IsCombatSuspended)
-            return;
-
-        if (!player)
+        if (!CanTick())
             return;
 
         if (isAttacking)
@@ -223,7 +184,7 @@ public class EnemyCombatController : MonoBehaviour
 
         if (isAttacking && useTimerBasedHitbox)
         {
-            float elapsed = EnemyClock.time - attackStartedAt;
+            float elapsed = AttackElapsed;
 
             float strikeAt = DashWindup();
             float enableAt = strikeAt + CurrentEnableDelay();
@@ -246,38 +207,10 @@ public class EnemyCombatController : MonoBehaviour
                 EndAttack();
         }
 
-        if (isAttacking && EnemyClock.time - attackStartedAt > maxAttackDuration)
+        if (isAttacking && AttackElapsed > maxAttackDuration)
             EndAttack();
 
-        if (ai != null && ai.isAlerting)
-        {
-            PauseOrbitCountdown();
-            return;
-        }
-
-        if (ai != null && ai.isDefending)
-        {
-            PauseOrbitCountdown();
-            return;
-        }
-
-        if (isAttacking)
-            return;
-
-        if (EnemyClock.time < hitStunUntil)
-        {
-            PauseOrbitCountdown();
-            return;
-        }
-
-        // Walking home / leash return must not swing from a leftover orbit arm.
-        if (ai != null && (ai.IsReturningToPatrol || (!ai.IsChasing && !ai.IsOpeningRushing)))
-        {
-            DisarmOrbitCountdown();
-            return;
-        }
-
-        if (motor != null && motor.IsMovementLocked())
+        if (!MayStartAttack())
             return;
 
         if (ai != null && !ai.UsesMelee)
@@ -289,11 +222,10 @@ public class EnemyCombatController : MonoBehaviour
         toPlayer.y = 0f;
         float dist = toPlayer.magnitude;
         float range = ai != null ? ai.MeleeRange(this) : attackDistance;
-        float exitRange = range * 1.25f + 0.15f;
         if (ai != null)
             ai.TickCloseInMix(dist);
 
-        if (dist > exitRange && !(ai != null && ai.InOrbit(dist)))
+        if (dist > EnemyAI.PunchExitRange(range) && !(ai != null && ai.InOrbit(dist)))
         {
             DisarmOrbitCountdown();
             return;
@@ -309,9 +241,7 @@ public class EnemyCombatController : MonoBehaviour
                 return;
             if (reactions != null && !reactions.AllowsAttack)
                 return;
-            if (EnemyClock.time < nextAttackTime)
-                return;
-            if (!EnemyAttackScheduler.Instance.TryReserve(this))
+            if (!CooldownReady || !TakeAttackSlot())
                 return;
             StartAttack();
             ai.ConsumeCloseInChoice();
@@ -325,9 +255,9 @@ public class EnemyCombatController : MonoBehaviour
             {
                 // Keep Distance: the close row owns this range. A matrix hold still waits.
                 DisarmOrbitCountdown();
-                if (!reactions.AllowsAttack || !reactions.WantsCloseMelee || EnemyClock.time < nextAttackTime)
+                if (!reactions.AllowsAttack || !reactions.WantsCloseMelee || !CooldownReady)
                     return;
-                if (!EnemyAttackScheduler.Instance.TryReserve(this))
+                if (!TakeAttackSlot())
                     return;
                 StartAttack();
                 return;
@@ -344,9 +274,7 @@ public class EnemyCombatController : MonoBehaviour
         if (ai != null && ai.IsOpeningRushing)
         {
             DisarmOrbitCountdown();
-            if (EnemyClock.time < nextAttackTime)
-                return;
-            if (!EnemyAttackScheduler.Instance.TryReserve(this))
+            if (!CooldownReady || !TakeAttackSlot())
                 return;
             StartAttack();
             return;
@@ -359,61 +287,17 @@ public class EnemyCombatController : MonoBehaviour
             return;
         }
 
-        ArmOrbitCountdown();
+        ArmOrbitCountdown(attackCooldown);
 
-        if (EnemyClock.time < orbitReadyAt)
-            return;
-
-        if (dist > range)
-            return;
-
-        if (!EnemyAttackScheduler.Instance.TryReserve(this))
+        if (!OrbitCountdownDone || dist > range || !TakeAttackSlot())
             return;
 
         StartAttack();
     }
 
-    void PauseOrbitCountdown()
-    {
-        if (!orbitArmed || orbitPaused)
-            return;
-
-        orbitPaused = true;
-        orbitRemaining = Mathf.Max(0f, orbitReadyAt - EnemyClock.time);
-    }
-
-    void ArmOrbitCountdown()
-    {
-        if (orbitPaused)
-        {
-            orbitPaused = false;
-            orbitArmed = true;
-            orbitReadyAt = EnemyClock.time + orbitRemaining;
-            return;
-        }
-
-        if (orbitArmed)
-            return;
-
-        orbitArmed = true;
-        float fresh = EnemyClock.time + attackCooldown;
-        orbitReadyAt = nextAttackTime > EnemyClock.time ? nextAttackTime : fresh;
-    }
-
-    void DisarmOrbitCountdown()
-    {
-        orbitArmed = false;
-        orbitPaused = false;
-        orbitRemaining = 0f;
-    }
-
     void StartAttack()
     {
-        isAttacking = true;
-        orbitArmed = false;
-        orbitPaused = false;
-        orbitRemaining = 0f;
-        attackStartedAt = EnemyClock.time;
+        MarkAttackStarted();
         if (ai != null && ai.IsOpeningRushing)
             ai.NotifyOpeningRushStrike();
         hitboxEnabledByTimer = false;
@@ -511,26 +395,12 @@ public class EnemyCombatController : MonoBehaviour
         return attackVariants[0]; // shouldn't reach, but safe fallback
     }
 
-    float CurrentEnableDelay()
-    {
-        if (currentAttack != null && currentAttack.hitboxEnableDelay > 0f)
-            return currentAttack.hitboxEnableDelay;
-        return hitboxEnableDelay;
-    }
+    float CurrentEnableDelay() => OverrideOr(currentAttack?.hitboxEnableDelay, hitboxEnableDelay);
+    float CurrentDisableDelay() => OverrideOr(currentAttack?.hitboxDisableDelay, hitboxDisableDelay);
+    float CurrentEndDelay() => OverrideOr(currentAttack?.attackEndDelay, attackEndDelay);
 
-    float CurrentDisableDelay()
-    {
-        if (currentAttack != null && currentAttack.hitboxDisableDelay > 0f)
-            return currentAttack.hitboxDisableDelay;
-        return hitboxDisableDelay;
-    }
-
-    float CurrentEndDelay()
-    {
-        if (currentAttack != null && currentAttack.attackEndDelay > 0f)
-            return currentAttack.attackEndDelay;
-        return attackEndDelay;
-    }
+    /// <summary>A variant's timing when it sets one (above 0), otherwise the base timing.</summary>
+    static float OverrideOr(float? variant, float baseValue) => variant > 0f ? variant.Value : baseValue;
 
     /// <summary>Damage the current attack should deal. -1 means "use MeleeHitbox
     /// baseDamage as-is". Called by EnableHitbox to override the hitbox damage
@@ -547,7 +417,7 @@ public class EnemyCombatController : MonoBehaviour
         if (!useAttackStepForward)
             return;
 
-        float elapsed = EnemyClock.time - attackStartedAt;
+        float elapsed = AttackElapsed;
 
         if (!attackStepStarted)
         {
@@ -622,12 +492,18 @@ public class EnemyCombatController : MonoBehaviour
         moveAmount = Mathf.Min(moveAmount, remainingStep);
         moveAmount = Mathf.Min(moveAmount, allowedDistance);
 
-        if (motor != null && motor.controller != null)
-            motor.controller.Move(attackStepDirection * moveAmount);
-        else
-            transform.position += attackStepDirection * moveAmount;
+        MoveSelf(attackStepDirection * moveAmount);
 
         attackStepMoved += moveAmount;
+    }
+
+    /// <summary>Attack motion (step, dash, leap, hop) goes through the capsule so walls still stop it.</summary>
+    void MoveSelf(Vector3 delta)
+    {
+        if (motor != null && motor.controller != null)
+            motor.controller.Move(delta);
+        else
+            transform.position += delta;
     }
 
     bool UsesParabolicLeap()
@@ -689,12 +565,7 @@ public class EnemyCombatController : MonoBehaviour
         Vector3 desired = Vector3.Lerp(dashLeapOrigin, dashLeapLanding, t);
         desired.y = dashLeapOrigin.y + (4f * t * (1f - t) * Mathf.Max(0f, dashJumpHeight));
 
-        Vector3 delta = desired - transform.position;
-
-        if (motor != null && motor.controller != null)
-            motor.controller.Move(delta);
-        else
-            transform.position = desired;
+        MoveSelf(desired - transform.position);
 
         if (t >= 1f)
             EndParabolicLeap();
@@ -708,11 +579,7 @@ public class EnemyCombatController : MonoBehaviour
         // Snap back onto the ground plane at the locked landing.
         Vector3 grounded = transform.position;
         grounded.y = dashLeapLanding.y;
-        Vector3 snap = grounded - transform.position;
-        if (motor != null && motor.controller != null)
-            motor.controller.Move(snap);
-        else
-            transform.position = grounded;
+        MoveSelf(grounded - transform.position);
 
         if (motor != null)
             motor.suppressLocomotion = false;
@@ -751,7 +618,7 @@ public class EnemyCombatController : MonoBehaviour
             meleeHitbox.SetActive(false);
     }
 
-    public void EndAttack()
+    public override void EndAttack()
     {
         if (!isAttacking)
             return;
@@ -772,26 +639,18 @@ public class EnemyCombatController : MonoBehaviour
 
         DisableHitbox();
 
-        EnemyAttackScheduler.ReleaseIfExists(this);
+        ReleaseAttackSlot();
     }
 
-    public bool IsAttacking() => isAttacking;
-    public bool LockMovementDuringAttack => lockMovementDuringAttack;
-
-    void OnDisable()
+    protected override void OnDisable()
     {
-        EnemyAttackScheduler.ReleaseIfExists(this);
+        base.OnDisable();
         EndDashCharge();
         if (motor != null)
             motor.suppressLocomotion = false;
         ReleaseWindupFacing();
         ResetDashSpriteHeight();
         DisableHitbox();
-    }
-
-    void OnDestroy()
-    {
-        EnemyAttackScheduler.ReleaseIfExists(this);
     }
 
     void PositionHitbox()
@@ -869,10 +728,7 @@ public class EnemyCombatController : MonoBehaviour
         float speed = hopBackDistance / hopBackDuration;
         float moveAmount = Mathf.Min(speed * EnemyClock.deltaTime, hopBackDistance - hopMoved);
 
-        if (motor != null && motor.controller != null)
-            motor.controller.Move(hopDir * moveAmount);
-        else
-            transform.position += hopDir * moveAmount;
+        MoveSelf(hopDir * moveAmount);
 
         hopMoved += moveAmount;
     }
@@ -959,7 +815,7 @@ public class EnemyCombatController : MonoBehaviour
             return;
 
         dashChargeInstance = Instantiate(dashChargeVfxPrefab, DashChargePosition(), Quaternion.identity);
-        dashChargeInstance.transform.localScale = Vector3.one * DashChargeScale(0f);
+        dashChargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(0f, DashWindup(), dashChargeVfxScale);
         HitStopVfx.Arm(dashChargeInstance, DashWindup() + 0.2f);
     }
 
@@ -968,7 +824,7 @@ public class EnemyCombatController : MonoBehaviour
         if (dashChargeInstance == null)
             return;
 
-        float elapsed = EnemyClock.time - attackStartedAt;
+        float elapsed = AttackElapsed;
         if (elapsed >= DashWindup())
         {
             EndDashCharge();
@@ -976,15 +832,7 @@ public class EnemyCombatController : MonoBehaviour
         }
 
         dashChargeInstance.transform.position = DashChargePosition();
-        dashChargeInstance.transform.localScale = Vector3.one * DashChargeScale(elapsed);
-    }
-
-    float DashChargeScale(float elapsed)
-    {
-        float duration = Mathf.Max(0.05f, DashWindup());
-        float t = Mathf.Clamp01(elapsed / duration);
-        float grown = Mathf.SmoothStep(0.35f, 1f, t);
-        return Mathf.Max(0.05f, dashChargeVfxScale) * grown;
+        dashChargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(elapsed, DashWindup(), dashChargeVfxScale);
     }
 
     void EndDashCharge()
@@ -1058,12 +906,9 @@ public class EnemyCombatController : MonoBehaviour
 
     Vector3 DashChargePosition()
     {
-        if (animator != null)
-        {
-            SpriteRenderer sprite = animator.GetComponent<SpriteRenderer>();
-            if (sprite != null && sprite.sprite != null)
-                return sprite.bounds.center;
-        }
+        SpriteRenderer sprite = BodySprite();
+        if (sprite != null && sprite.sprite != null)
+            return sprite.bounds.center;
 
         return transform.position + Vector3.up * 0.57f;
     }
@@ -1077,17 +922,10 @@ public class EnemyCombatController : MonoBehaviour
         dashVfxInstance = null;
     }
 
-    public void ExtendHitStun(float seconds)
+    public override void OnTakeDamage(Vector3 hitDir)
     {
-        hitStunUntil = Mathf.Max(hitStunUntil, EnemyClock.time + Mathf.Max(0f, seconds));
-    }
-
-    public void OnTakeDamage(Vector3 hitDir)
-    {
+        base.OnTakeDamage(hitDir);
         hitDir.y = 0f;
-
-        hitStunUntil = EnemyClock.time + hitStunTime;
-        nextAttackTime = Mathf.Max(nextAttackTime, EnemyClock.time + attackDelayAfterHit);
 
         attackStepActive = false;
         attackStepStarted = false;
@@ -1107,7 +945,7 @@ public class EnemyCombatController : MonoBehaviour
             if (animator != null)
                 animator.SetBool(IsAttackingHash, false);
 
-            EnemyAttackScheduler.ReleaseIfExists(this);
+            ReleaseAttackSlot();
         }
 
         DisableHitbox();

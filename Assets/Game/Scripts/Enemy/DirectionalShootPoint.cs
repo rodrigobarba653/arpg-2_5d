@@ -34,8 +34,6 @@ public class DirectionalShootPoint : MonoBehaviour
     Vector3 anchorFromRoot;
     bool captured;
 
-    public Vector3 CurrentOffset => OffsetFor(Facing());
-
     void Awake()
     {
         anim = GetComponentInChildren<EnemyTopDownAnimDriver>();

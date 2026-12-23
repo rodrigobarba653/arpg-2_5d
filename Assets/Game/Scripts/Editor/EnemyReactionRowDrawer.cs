@@ -175,10 +175,15 @@ public class EnemyCloseRowDrawer : PropertyDrawer
 [CustomEditor(typeof(EnemyReactionChart))]
 public class EnemyReactionChartEditor : Editor
 {
+    public override bool RequiresConstantRepaint() => Application.isPlaying;
+
     public override void OnInspectorGUI()
     {
         serializedObject.Update();
         EnemyReactionChart chart = (EnemyReactionChart)target;
+        if (Application.isPlaying)
+            EditorGUILayout.HelpBox("Active reaction: " + chart.ActiveReaction, MessageType.None);
+
         SerializedProperty iterator = serializedObject.GetIterator();
         bool enterChildren = true;
         while (iterator.NextVisible(enterChildren))

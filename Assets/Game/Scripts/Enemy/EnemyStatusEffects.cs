@@ -61,7 +61,6 @@ public class EnemyStatusEffects : MonoBehaviour
     static readonly int HitXHash = Animator.StringToHash("HitX");
     static readonly int HitYHash = Animator.StringToHash("HitY");
 
-    Profile activeProfile;
     GameObject activeVfx;
     Vector3 activeVfxOffset;
     float activeVfxScale = 1f;
@@ -130,7 +129,6 @@ public class EnemyStatusEffects : MonoBehaviour
         ClearVfxOnly();
         UnfreezeAnimator();
 
-        activeProfile = profile;
         SpawnVfx(profile);
         routine = StartCoroutine(ElectrocuteRoutine(hold, hitDir, profile));
     }
@@ -276,8 +274,6 @@ public class EnemyStatusEffects : MonoBehaviour
 
         if (visuals != null)
             visuals.SetFlashColor(Color.black);
-
-        activeProfile = null;
     }
 
     void OnDisable()

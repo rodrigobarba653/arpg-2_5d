@@ -33,6 +33,14 @@ public static class EnemyNavigation
     static readonly RaycastHit[] Hits = new RaycastHit[24];
     static readonly NavMeshPath SharedPath = new NavMeshPath();
 
+    /// <summary>Distance on the ground plane, ignoring height.</summary>
+    public static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        a.y = 0f;
+        b.y = 0f;
+        return Vector3.Distance(a, b);
+    }
+
     public static bool HasAgent(EnemyMotor motor)
     {
         return motor != null
@@ -184,6 +192,7 @@ public static class EnemyNavigation
         return true;
     }
 
+    /// <summary>Drop the current path; the next Navigate requests a fresh one.</summary>
     public static void ResetPath(EnemyMotor motor)
     {
         if (motor == null)
@@ -191,12 +200,6 @@ public static class EnemyNavigation
         if (HasAgent(motor))
             motor.agent.ResetPath();
         motor.ClearNavRequest();
-    }
-
-    /// <summary>Drop the current path so the next Navigate requests a fresh one (stuck recovery).</summary>
-    public static void ForceRepath(EnemyMotor motor)
-    {
-        ResetPath(motor);
     }
 
     /// <summary>Nearest NavMesh point within a short radius (no path query).</summary>
@@ -302,16 +305,16 @@ public static class EnemyNavigation
             return false;
         desired.Normalize();
 
+        Transform self = motor != null ? motor.transform : null;
         float body = 0.25f;
         float probe = 0.65f;
         if (motor != null && motor.controller != null)
         {
-            float scale = Mathf.Max(motor.transform.lossyScale.x, motor.transform.lossyScale.z);
-            body = motor.controller.radius * scale + 0.08f;
+            body = motor.BodyRadius + 0.08f;
             probe = Mathf.Max(0.45f, body + 0.35f);
         }
 
-        if (!Blocked(selfPos, desired, body, probe, motor != null ? motor.transform : null))
+        if (!Blocked(selfPos, desired, body, probe, self))
         {
             moveDir = desired;
             return true;
@@ -321,14 +324,14 @@ public static class EnemyNavigation
         {
             float yaw = 30f * i;
             Vector3 left = Quaternion.AngleAxis(-yaw, Vector3.up) * desired;
-            if (!Blocked(selfPos, left, body, probe, motor != null ? motor.transform : null))
+            if (!Blocked(selfPos, left, body, probe, self))
             {
                 moveDir = left;
                 return true;
             }
 
             Vector3 right = Quaternion.AngleAxis(yaw, Vector3.up) * desired;
-            if (!Blocked(selfPos, right, body, probe, motor != null ? motor.transform : null))
+            if (!Blocked(selfPos, right, body, probe, self))
             {
                 moveDir = right;
                 return true;

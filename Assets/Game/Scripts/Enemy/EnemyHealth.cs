@@ -60,6 +60,9 @@ public class EnemyHealth : MonoBehaviour
     [SerializeField] private float flashDuration = 0.08f;
     [SerializeField] private float flashIntensity = 4f;
 
+    const float BlockFlashDuration = 0.05f;
+    static readonly Color BlockFlashColor = Color.gray * 2f;
+
     [Header("Varium Reward")]
     [Tooltip("Minimum varium awarded to the player on death.")]
     [SerializeField] private int variumMin = 5;
@@ -183,11 +186,7 @@ public class EnemyHealth : MonoBehaviour
         if (ai != null && ai.BlocksAttackFrom(transform.position - hitDir))
         {
             ai.NotifyBlockedHit();
-
-            if (flashRoutine != null)
-                StopCoroutine(flashRoutine);
-
-            flashRoutine = StartCoroutine(BlockFlash());
+            StartFlash(BlockFlashColor, BlockFlashDuration);
             return;
         }
 
@@ -212,11 +211,7 @@ public class EnemyHealth : MonoBehaviour
         // Flash + hurt sfx always happen (visual/audio feedback of the hit).
         // Electrocute owns a longer blue flicker via EnemyStatusEffects — skip the white flash.
         if (!statusHit)
-        {
-            if (flashRoutine != null)
-                StopCoroutine(flashRoutine);
-            flashRoutine = StartCoroutine(FlashWhite());
-        }
+            StartFlash(Color.white * flashIntensity, flashDuration);
         PlayHurtSfx();
 
         // If the enemy is uninterruptible, skip ALL flinch behaviour:
@@ -269,11 +264,11 @@ public class EnemyHealth : MonoBehaviour
         int index = step - 1;
         if (index < 0) return false;
 
-        bool enabled = GetStepBool(knockbackEnabledPerStep, index, false);
+        bool enabled = StepValue(knockbackEnabledPerStep, index, false);
         if (!enabled) return false;
 
-        float force = GetStepFloat(knockbackForcePerStep, index, defaultKnockbackForce);
-        float time = GetStepFloat(knockbackTimePerStep, index, defaultKnockbackTime);
+        float force = StepValue(knockbackForcePerStep, index, defaultKnockbackForce);
+        float time = StepValue(knockbackTimePerStep, index, defaultKnockbackTime);
 
         if (force <= 0f || time <= 0f) return false;
 
@@ -289,18 +284,9 @@ public class EnemyHealth : MonoBehaviour
         return true;
     }
 
-    bool GetStepBool(bool[] arr, int index, bool fallback)
+    static T StepValue<T>(T[] perStep, int index, T fallback)
     {
-        if (arr == null) return fallback;
-        if (index < 0 || index >= arr.Length) return fallback;
-        return arr[index];
-    }
-
-    float GetStepFloat(float[] arr, int index, float fallback)
-    {
-        if (arr == null) return fallback;
-        if (index < 0 || index >= arr.Length) return fallback;
-        return arr[index];
+        return perStep != null && index >= 0 && index < perStep.Length ? perStep[index] : fallback;
     }
 
     void Die()
@@ -459,29 +445,27 @@ public class EnemyHealth : MonoBehaviour
         if (visuals != null) visuals.SetDeathVisual(alpha, dither, white);
     }
 
+    AudioClip RandomHurtClip()
+    {
+        return hurtSounds != null && hurtSounds.Length > 0
+            ? hurtSounds[Random.Range(0, hurtSounds.Length)]
+            : null;
+    }
+
     void PlayHurtSfx()
     {
-        if (AudioManager.Instance == null) return;
-        if (hurtSounds == null || hurtSounds.Length == 0) return;
-
-        var clip = hurtSounds[Random.Range(0, hurtSounds.Length)];
-        if (clip == null) return;
-
-        var src = AudioManager.Instance.PlaySFXAt(clip, transform.position, hurtVolume);
-
-        if (src != null && hurtPitchVariation > 0f)
-            src.pitch = 1f + Random.Range(-hurtPitchVariation, hurtPitchVariation);
+        if (AudioManager.Instance != null)
+            PlaySfx(RandomHurtClip());
     }
 
     void PlayDeathSfx()
     {
-        if (AudioManager.Instance == null) return;
+        if (AudioManager.Instance != null)
+            PlaySfx(deathSound != null ? deathSound : RandomHurtClip());
+    }
 
-        AudioClip clip = deathSound;
-
-        if (clip == null && hurtSounds != null && hurtSounds.Length > 0)
-            clip = hurtSounds[Random.Range(0, hurtSounds.Length)];
-
+    void PlaySfx(AudioClip clip)
+    {
         if (clip == null) return;
 
         var src = AudioManager.Instance.PlaySFXAt(clip, transform.position, hurtVolume);
@@ -545,26 +529,20 @@ public class EnemyHealth : MonoBehaviour
         return pgo != null ? pgo.GetComponent<PlayerInventory>() : null;
     }
 
-    IEnumerator FlashWhite()
+    void StartFlash(Color color, float duration)
     {
-        if (visuals == null) yield break;
-        visuals.SetFlashColor(Color.white * flashIntensity);
-        float t = 0f;
-        while (t < flashDuration)
-        {
-            t += EnemyClock.deltaTime;
-            yield return null;
-        }
-        visuals.SetFlashColor(Color.black);
-        flashRoutine = null;
+        if (flashRoutine != null)
+            StopCoroutine(flashRoutine);
+
+        flashRoutine = StartCoroutine(Flash(color, duration));
     }
 
-    IEnumerator BlockFlash()
+    IEnumerator Flash(Color color, float duration)
     {
         if (visuals == null) yield break;
-        visuals.SetFlashColor(Color.gray * 2f);
+        visuals.SetFlashColor(color);
         float t = 0f;
-        while (t < 0.05f)
+        while (t < duration)
         {
             t += EnemyClock.deltaTime;
             yield return null;
