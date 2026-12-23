@@ -53,7 +53,7 @@ public class TopDownAnimDriver : MonoBehaviour
 
         bool hasInput = inputDir.sqrMagnitude > moveDeadzoneSqr;
 
-        bool grounded = motor.IsGrounded();
+        bool grounded = jump != null ? jump.IsGrounded : motor.IsGrounded();
 
         if (!grounded && wasGrounded)
         {

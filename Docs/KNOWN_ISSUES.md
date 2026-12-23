@@ -41,7 +41,8 @@ No usa `EnemyHealth` ni `EnemyClock`, y no se encontró código del juego que ll
 
 | ID | Problema | Estado |
 |---|---|---|
-| P1 | Movimiento irregular en slopes | Reportado. Ya hubo correcciones (`bdf9df50`); falta reproducir. `PlayerMotor` y `PlayerJump` detectan el suelo por separado |
+| P1 | Movimiento irregular en slopes y pose de caída trabada | Corregido y probado en un recorrido de prueba; falta confirmarlo en los slopes de Valcyr |
+| P3 | `PlayerMotor.LockMovement` es un solo sí/no compartido por unos 10 sistemas | Confirmado (código). Un sistema puede soltar el bloqueo de otro |
 | P2 | Orden visual en escaleras | Reportado. No se identificó la causa |
 
 ## Rendimiento

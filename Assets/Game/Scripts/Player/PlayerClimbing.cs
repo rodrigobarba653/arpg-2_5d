@@ -581,7 +581,10 @@ public class PlayerClimbing : MonoBehaviour
     {
         if (currentLadder == null || currentLadder.topPoint == null) return;
 
-        if (transform.position.y >= currentLadder.topPoint.position.y - topExitYThreshold)
+        // HandleClimbMovement stops the body at this same height, and the controller
+        // ignores the last sub-millimetre step, so an exact compare could never pass.
+        const float tolerance = 0.01f;
+        if (transform.position.y >= currentLadder.topPoint.position.y - topExitYThreshold - tolerance)
             ExitAtTop();
     }
 

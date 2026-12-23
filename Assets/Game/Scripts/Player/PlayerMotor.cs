@@ -20,25 +20,23 @@ public class PlayerMotor : MonoBehaviour
     public bool preserveAnalogMagnitude = false;
 
     [Header("Roll")]
-    public bool rollActive;
-    public float rollTimer;
-    public float rollDuration;
+    [System.NonSerialized] public bool rollActive;
     [Tooltip("Extra scale on the Roll Speed passed from PlayerCombatController. 1 = use that value as-is.")]
     [Range(0.1f, 3f)] public float rollSpeedMultiplier = 1f;
 
     [Header("Air Control")]
+    [Tooltip("How much of the way to the held direction the air movement turns each 1/60 s.")]
     [Range(0f, 1f)]
     public float airControl = 0.4f;
     Vector3 airMoveDirection;
 
     [Header("Slope")]
-    [InspectorName("Disable Custom Slope Movement (DEBUG)")]
-    [Tooltip("Temporary test. Skips slope projection, steep sliding, the slope wall push, and the steep-slope exception to the grounded velocity stick. Gravity, jumping, and horizontal input stay active.")]
-    public bool disableCustomSlopeMovement;
-
     public float slopeSlideSpeed = 6f;
     public float wallPushForce = 4f;
-    public float slopeCheckDistance = 0.6f;
+
+    [Tooltip("World units below the feet that still count as standing on the ground. Covers the frames where a seam or a small step drops CharacterController.isGrounded.")]
+    [Range(0.1f, 0.6f)]
+    public float groundProbeDistance = 0.36f;
 
     [Tooltip("Minimum into-ground / downward stick speed while grounded on a slope.")]
     public float groundStickMin = 2f;
@@ -63,25 +61,64 @@ public class PlayerMotor : MonoBehaviour
     [Range(0f, 3f)]
     public float slopeContactStick = 0.35f;
 
-    bool onSteepSlope;
-    bool slopeSupported;
-    Vector3 slopeNormal;
-    Vector3 groundNormal = Vector3.up;
+    // Below this angle the floor is treated as flat.
+    const float MinSlopeAngle = 3f;
+    // Going up faster than this means a jump, not a bump on the floor.
+    const float RisingSpeed = 0.5f;
+    // Thin on purpose: a wide sphere keeps hitting the ramp after the feet reach the flat floor.
+    const float GroundProbeRadius = 0.1f;
+    const float GroundProbeLift = 0.3f;
+
+    /// <summary>What is under the feet. The only ground probe the player uses.</summary>
+    struct GroundInfo
+    {
+        public bool hit;
+        public Vector3 normal;
+        public float angle;
+        public float gap;   // From the bottom of the capsule to the ground.
+        public bool steep;
+
+        public bool Walkable => hit && !steep;
+    }
+
+    GroundInfo ground;
+    int groundFrame = -1;
+    Vector3 groundPosition;
 
     // ATTACK LUNGE
-    bool attackLungeActive;
-    float attackLungeTimer;
-    float attackLungeDuration;
-    float attackLungeSpeed;
-    float attackLungeEaseOutPower; // 0 = constant speed, >=1 = ease-out (1 - t^power)
-    Vector3 attackLungeDir;
+    struct AttackLunge
+    {
+        public Vector3 dir;
+        public float speed;
+        public float duration;
+        public float easeOutPower; // 0 = constant speed, >=1 = ease-out (1 - t^power)
 
+        /// <summary>World-space travel left from normalized time t0 to the end.</summary>
+        public Vector3 TravelFrom(float t0)
+        {
+            if (speed <= 0f || duration <= 0f || dir.sqrMagnitude < 0.0001f)
+                return Vector3.zero;
+
+            t0 = Mathf.Clamp01(t0);
+            float p = easeOutPower;
+            float factor = p < 1f
+                ? 1f - t0
+                : (p / (p + 1f)) - t0 + Mathf.Pow(t0, p + 1f) / (p + 1f);
+
+            return dir * (speed * duration * Mathf.Max(0f, factor));
+        }
+
+        public float SpeedAt(float t)
+        {
+            return easeOutPower < 1f ? speed : speed * (1f - Mathf.Pow(t, easeOutPower));
+        }
+    }
+
+    AttackLunge attackLunge;
+    bool attackLungeActive;
     bool attackLungePending;
+    float attackLungeTimer;
     float attackLungeDelayTimer;
-    float pendingAttackLungeSpeed;
-    float pendingAttackLungeDuration;
-    float pendingAttackLungeEaseOutPower;
-    Vector3 pendingAttackLungeDir;
 
     // KNOCKBACK
     bool knockbackActive;
@@ -91,12 +128,7 @@ public class PlayerMotor : MonoBehaviour
 
     Vector3 rollDirection;
     float rollMoveSpeed;
-
-    MovementDiagnostics diagnostics;
-    bool slopeProbeHit;
-    string slopeProbeCollider;
-    Vector3 slopeProbePoint;
-    Vector3 slopeProbeNormal;
+    float rollTimer;
 
     private Vector2 moveInput;
     private Vector2 lastNonZeroFacing = Vector2.down;
@@ -151,12 +183,13 @@ public class PlayerMotor : MonoBehaviour
         if (!mainCam)
             mainCam = Camera.main;
 
-        diagnostics = GetComponent<MovementDiagnostics>();
-
         if (rb != null)
         {
             rb.isKinematic = true;
             rb.useGravity = false;
+            // The CharacterController moves the Transform. Interpolation writes the
+            // Rigidbody's older pose back over it, which ate speed depending on the FPS.
+            rb.interpolation = RigidbodyInterpolation.None;
         }
     }
 
@@ -178,6 +211,7 @@ public class PlayerMotor : MonoBehaviour
     {
         Vector3 moveWorld = Vector3.zero;
         float speed = moveSpeed;
+        bool grounded = IsSupported();
 
         // ---------- KNOCKBACK ----------
         // Hits cancel rolls; knockback must win over leftover roll motion.
@@ -218,11 +252,7 @@ public class PlayerMotor : MonoBehaviour
             {
                 attackLungePending = false;
                 attackLungeActive = true;
-                attackLungeSpeed = pendingAttackLungeSpeed;
-                attackLungeDuration = pendingAttackLungeDuration;
-                attackLungeTimer = pendingAttackLungeDuration;
-                attackLungeEaseOutPower = pendingAttackLungeEaseOutPower;
-                attackLungeDir = pendingAttackLungeDir;
+                attackLungeTimer = attackLunge.duration;
             }
         }
 
@@ -231,8 +261,8 @@ public class PlayerMotor : MonoBehaviour
         {
             attackLungeTimer -= Time.deltaTime;
 
-            moveWorld = attackLungeDir;
-            speed = attackLungeSpeed * GetAttackLungeSpeedFactor();
+            moveWorld = attackLunge.dir;
+            speed = attackLunge.SpeedAt(AttackLungeProgress());
 
             if (attackLungeTimer <= 0f)
             {
@@ -262,14 +292,7 @@ public class PlayerMotor : MonoBehaviour
                 airMoveDirection = moveWorld;
 
                 if (scriptedFaceMovement)
-                {
-                    Vector2 face = WorldToFacing(moveWorld);
-                    if (snapTo8Directions)
-                        face = SnapTo8(face);
-                    scriptedMoveInput2D = face;
-                    if (!facingLocked)
-                        lastNonZeroFacing = face;
-                }
+                    FaceScriptedMove(moveWorld);
             }
         }
 
@@ -281,7 +304,7 @@ public class PlayerMotor : MonoBehaviour
             if (targetMove.sqrMagnitude > 1f)
                 targetMove.Normalize();
 
-            if (controller.isGrounded)
+            if (grounded)
             {
                 moveWorld = targetMove;
                 airMoveDirection = moveWorld;
@@ -291,7 +314,7 @@ public class PlayerMotor : MonoBehaviour
                 airMoveDirection = Vector3.Lerp(
                     airMoveDirection,
                     targetMove,
-                    airControl
+                    1f - Mathf.Pow(1f - airControl, Time.deltaTime * 60f)
                 );
 
                 moveWorld = airMoveDirection;
@@ -299,144 +322,56 @@ public class PlayerMotor : MonoBehaviour
         }
 
         // ---------- GRAVITY ----------
-        bool traceMove = diagnostics != null && diagnostics.IsRecording;
-        float vyBeforeGravity = verticalVelocity.y;
-        bool groundedBeforeMove = traceMove && controller.isGrounded;
+        bool onSteepSlope = ground.steep;
+        bool stickToGround = grounded && !onSteepSlope;
 
-        CheckSlope(speed);
-
-        // A slope/flat seam often drops CharacterController.isGrounded for several
-        // frames while the feet are still on walkable ground. Keep the stick so
-        // the controller can reacquire the floor instead of staying airborne.
-        bool stickToGround = controller.isGrounded
-            || (slopeSupported && verticalVelocity.y <= 0.5f);
-
-        float groundAngle = Vector3.Angle(groundNormal, Vector3.up);
-        float groundStick = ResolveGroundStick(speed, groundAngle);
-
-        if (disableCustomSlopeMovement)
+        if (stickToGround && verticalVelocity.y < 0f)
         {
-            if (controller.isGrounded && verticalVelocity.y < 0f)
-                verticalVelocity.y = -groundStickMin;
+            // Without contact yet, keep a faster fall: slowing it here brakes the body just above the floor.
+            float stick = -ResolveGroundStick(speed);
+            verticalVelocity.y = controller.isGrounded ? stick : Mathf.Min(verticalVelocity.y, stick);
         }
-        else if (stickToGround && !onSteepSlope && verticalVelocity.y < 0f)
-            verticalVelocity.y = -groundStick;
 
         verticalVelocity.y += gravity * Time.deltaTime;
 
+        // ---------- SLOPE ----------
         Vector3 finalMove = moveWorld * speed;
 
-        if (disableCustomSlopeMovement)
-        {
-            finalMove.y = verticalVelocity.y;
-        }
+        if (stickToGround && ground.angle > MinSlopeAngle && moveWorld.sqrMagnitude > 0.001f)
+            finalMove = AlongSlope(finalMove, speed);
         else
+            finalMove.y = verticalVelocity.y;
+
+        if (onSteepSlope)
         {
-            // A jump while holding downhill still has the controller grounded for a
-            // frame, and this projection was throwing away the upward velocity.
-            if (stickToGround && !onSteepSlope && groundAngle > 3f
-                && moveWorld.sqrMagnitude > 0.001f && verticalVelocity.y <= 0.5f)
-            {
-                // Wish is flat walk intent. Project onto the ramp, then keep XZ speed
-                // stable both ways. Do NOT add speed*tan as -groundNormal — on a tilted
-                // box (Stairs Collider / CatWalk) that horizontal into-surface push
-                // accelerates uphill and brakes downhill.
-                Vector3 wish = new Vector3(finalMove.x, 0f, finalMove.z);
-                Vector3 slopedMove = Vector3.ProjectOnPlane(wish, groundNormal);
-                if (slopedMove.sqrMagnitude > 0.0001f)
-                {
-                    float gradeScale = ResolveSlopeGradeSpeedScale(slopedMove, groundAngle);
-                    Vector3 flat = new Vector3(slopedMove.x, 0f, slopedMove.z);
-                    float flatMag = flat.magnitude;
-                    if (flatMag > 0.0001f)
-                        slopedMove *= (speed * gradeScale) / flatMag;
-                    else
-                        slopedMove = slopedMove.normalized * (speed * gradeScale);
-                }
+            Vector3 horizontal = Vector3.ProjectOnPlane(new Vector3(finalMove.x, 0f, finalMove.z), ground.normal);
+            finalMove.x = horizontal.x;
+            finalMove.z = horizontal.z;
+            finalMove += Vector3.ProjectOnPlane(Vector3.down, ground.normal).normalized * slopeSlideSpeed;
 
-                if (slopeContactStick > 0f)
-                    slopedMove -= groundNormal * slopeContactStick;
-
-                finalMove = slopedMove;
-            }
-            else
-            {
-                finalMove.y = verticalVelocity.y;
-            }
-
-            if (onSteepSlope)
-            {
-                Vector3 horizontal = new Vector3(finalMove.x, 0f, finalMove.z);
-
-                horizontal = Vector3.ProjectOnPlane(horizontal, slopeNormal);
-
-                finalMove.x = horizontal.x;
-                finalMove.z = horizontal.z;
-
-                Vector3 slideDir = Vector3.ProjectOnPlane(
-                    Vector3.down,
-                    slopeNormal
-                ).normalized;
-
-                finalMove += slideDir * slopeSlideSpeed;
-            }
-
-            if (onSteepSlope && !controller.isGrounded)
-            {
-                Vector3 push = Vector3.ProjectOnPlane(
-                    slopeNormal,
-                    Vector3.up
-                ).normalized;
-
-                finalMove += push * wallPushForce;
-            }
+            if (!controller.isGrounded)
+                finalMove += Vector3.ProjectOnPlane(ground.normal, Vector3.up).normalized * wallPushForce;
         }
 
-        Vector3 positionBeforeMove = traceMove ? transform.position : default;
-        CollisionFlags moveFlags = controller.Move(finalMove * Time.deltaTime);
+        controller.Move(finalMove * Time.deltaTime);
 
-        // High walk speeds can still clear the capsule past the floor for a frame
-        // even after projection. Pull back down by the same velocity-relative amount.
-        if (!disableCustomSlopeMovement
-            && stickToGround
-            && !onSteepSlope
-            && verticalVelocity.y <= 0.5f)
-        {
-            TrySnapToGround(speed, groundAngle);
-        }
-
-        if (traceMove)
-            diagnostics.RecordMotor(BuildMoveObservation(positionBeforeMove, finalMove, vyBeforeGravity, groundedBeforeMove, moveFlags));
+        if (stickToGround)
+            SnapToGround(speed);
     }
 
-    MovementDiagnostics.MotorObservation BuildMoveObservation(
-        Vector3 positionBeforeMove,
-        Vector3 finalMove,
-        float vyBeforeGravity,
-        bool groundedBeforeMove,
-        CollisionFlags moveFlags)
+    /// <summary>
+    /// Walks along the ramp keeping the horizontal speed stable both ways. Do NOT add
+    /// speed*tan as -normal: on a tilted box (Stairs Collider / CatWalk) that push
+    /// accelerates uphill and brakes downhill.
+    /// </summary>
+    Vector3 AlongSlope(Vector3 flatMove, float speed)
     {
-        return new MovementDiagnostics.MotorObservation
-        {
-            input = moveInput,
-            airMoveDirection = airMoveDirection,
-            requestedVelocity = finalMove,
-            requestedStep = finalMove * Time.deltaTime,
-            actualDisplacement = transform.position - positionBeforeMove,
-            verticalVelocityBefore = vyBeforeGravity,
-            verticalVelocityApplied = verticalVelocity.y,
-            controllerGroundedBefore = groundedBeforeMove,
-            controllerGroundedAfter = controller.isGrounded,
-            onSteepSlope = onSteepSlope,
-            groundNormal = groundNormal,
-            groundAngle = Vector3.Angle(groundNormal, Vector3.up),
-            probeHit = slopeProbeHit,
-            probeCollider = slopeProbeCollider,
-            probePoint = slopeProbePoint,
-            probeNormal = slopeProbeNormal,
-            flags = moveFlags,
-            movementLocked = movementLocked
-        };
+        Vector3 sloped = Vector3.ProjectOnPlane(flatMove, ground.normal);
+        float flatMagnitude = new Vector2(sloped.x, sloped.z).magnitude;
+        if (flatMagnitude > 0.0001f)
+            sloped *= speed * ResolveSlopeGradeSpeedScale(sloped) / flatMagnitude;
+
+        return sloped - ground.normal * slopeContactStick;
     }
 
     Vector3 GetMoveWorld(Vector2 input)
@@ -444,19 +379,8 @@ public class PlayerMotor : MonoBehaviour
         if (input.sqrMagnitude < 0.0001f)
             return Vector3.zero;
 
-        if (!mainCam)
-            mainCam = Camera.main;
-
-        if (!mainCam)
+        if (!TryGetCameraBasis(out Vector3 camForward, out Vector3 camRight))
             return new Vector3(input.x, 0f, input.y);
-
-        Vector3 camForward = mainCam.transform.forward;
-        camForward.y = 0f;
-        camForward.Normalize();
-
-        Vector3 camRight = mainCam.transform.right;
-        camRight.y = 0f;
-        camRight.Normalize();
 
         // Preserve analog magnitude for movement (do not force-normalize).
         return camForward * input.y + camRight * input.x;
@@ -485,24 +409,33 @@ public class PlayerMotor : MonoBehaviour
         if (worldDir.sqrMagnitude < 0.0001f)
             return lastNonZeroFacing;
 
-        if (!mainCam)
-            mainCam = Camera.main;
-
-        if (!mainCam)
+        if (!TryGetCameraBasis(out Vector3 camForward, out Vector3 camRight))
             return new Vector2(worldDir.x, worldDir.z).normalized;
-
-        Vector3 camForward = mainCam.transform.forward;
-        camForward.y = 0f;
-        camForward.Normalize();
-
-        Vector3 camRight = mainCam.transform.right;
-        camRight.y = 0f;
-        camRight.Normalize();
 
         float x = Vector3.Dot(worldDir.normalized, camRight);
         float y = Vector3.Dot(worldDir.normalized, camForward);
         Vector2 facing = new Vector2(x, y);
         return facing.sqrMagnitude > 0.0001f ? facing.normalized : lastNonZeroFacing;
+    }
+
+    bool TryGetCameraBasis(out Vector3 forward, out Vector3 right)
+    {
+        forward = Vector3.forward;
+        right = Vector3.right;
+
+        if (!mainCam)
+            mainCam = Camera.main;
+        if (!mainCam)
+            return false;
+
+        forward = mainCam.transform.forward;
+        forward.y = 0f;
+        forward.Normalize();
+
+        right = mainCam.transform.right;
+        right.y = 0f;
+        right.Normalize();
+        return true;
     }
 
     static Vector2 SnapTo8(Vector2 v)
@@ -549,6 +482,7 @@ public class PlayerMotor : MonoBehaviour
         return controller;
     }
 
+    /// <summary>Raw contact of the last Move. Gameplay should read <see cref="PlayerJump.IsGrounded"/>.</summary>
     public bool IsGrounded()
     {
         return controller != null && controller.isGrounded;
@@ -580,65 +514,37 @@ public class PlayerMotor : MonoBehaviour
 
             // Roll (and other locks) keep the body facing fixed, but still
             // remember stick aim so the next attack/move uses that direction.
-            if (rollActive)
-                TryBufferFacingFromRawInput();
+            if (rollActive && TryReadStickFacing(out Vector2 buffered))
+                lastNonZeroFacing = buffered;
 
             return;
         }
 
-        float mag = rawInput.magnitude;
-
-        if (mag < deadZone)
+        if (!TryReadStickFacing(out Vector2 dir))
         {
             moveInput = Vector2.zero;
             return;
         }
 
-        Vector2 dir = rawInput.normalized;
-
-        if (snapTo8Directions)
-            dir = SnapTo8(dir);
-
-        if (preserveAnalogMagnitude)
-        {
-            float remapped = Mathf.InverseLerp(deadZone, 1f, mag);
-            moveInput = dir * remapped;
-        }
-        else
-        {
-            moveInput = dir;
-        }
+        moveInput = preserveAnalogMagnitude
+            ? dir * Mathf.InverseLerp(deadZone, 1f, rawInput.magnitude)
+            : dir;
 
         if (!facingLocked && moveInput.sqrMagnitude > 0.0001f)
             lastNonZeroFacing = moveInput;
     }
 
+    /// <summary>Held stick direction, snapped like movement. False inside the dead zone.</summary>
     public bool TryReadStickFacing(out Vector2 facing)
     {
         facing = Vector2.zero;
-        float mag = rawInput.magnitude;
-        if (mag < deadZone)
+        if (rawInput.magnitude < deadZone)
             return false;
 
-        Vector2 dir = rawInput.normalized;
+        facing = rawInput.normalized;
         if (snapTo8Directions)
-            dir = SnapTo8(dir);
-
-        facing = dir;
+            facing = SnapTo8(facing);
         return true;
-    }
-
-    void TryBufferFacingFromRawInput()
-    {
-        float mag = rawInput.magnitude;
-        if (mag < deadZone)
-            return;
-
-        Vector2 dir = rawInput.normalized;
-        if (snapTo8Directions)
-            dir = SnapTo8(dir);
-
-        lastNonZeroFacing = dir;
     }
 
     public void LockMovement(bool locked)
@@ -694,12 +600,7 @@ public class PlayerMotor : MonoBehaviour
         toDest.y = 0f;
         if (toDest.sqrMagnitude > 0.0001f && faceMovement)
         {
-            Vector2 face = WorldToFacing(toDest.normalized);
-            if (snapTo8Directions)
-                face = SnapTo8(face);
-            scriptedMoveInput2D = face;
-            if (!facingLocked)
-                lastNonZeroFacing = face;
+            FaceScriptedMove(toDest.normalized);
         }
         else
         {
@@ -707,6 +608,17 @@ public class PlayerMotor : MonoBehaviour
         }
 
         return true;
+    }
+
+    void FaceScriptedMove(Vector3 worldDirection)
+    {
+        Vector2 face = WorldToFacing(worldDirection);
+        if (snapTo8Directions)
+            face = SnapTo8(face);
+
+        scriptedMoveInput2D = face;
+        if (!facingLocked)
+            lastNonZeroFacing = face;
     }
 
     public void EndScriptedMove(object owner)
@@ -738,7 +650,6 @@ public class PlayerMotor : MonoBehaviour
         movementLocked = true;
         rollActive = true;
 
-        rollDuration = duration;
         rollTimer = duration;
         // Combat owns the base Roll Speed; multiplier is only an optional motor-side scale.
         float baseSpeed = speed > 0f ? speed : moveSpeed;
@@ -777,26 +688,17 @@ public class PlayerMotor : MonoBehaviour
         worldDir.y = 0f;
         worldDir.Normalize();
 
-        attackLungeActive = false;
-        attackLungePending = false;
-
-        if (delay <= 0f)
+        attackLunge = new AttackLunge
         {
-            attackLungeDir = worldDir;
-            attackLungeSpeed = speed;
-            attackLungeDuration = duration;
-            attackLungeTimer = duration;
-            attackLungeEaseOutPower = easeOutPower;
-            attackLungeActive = true;
-            return;
-        }
-
-        pendingAttackLungeDir = worldDir;
-        pendingAttackLungeSpeed = speed;
-        pendingAttackLungeDuration = duration;
-        pendingAttackLungeEaseOutPower = easeOutPower;
+            dir = worldDir,
+            speed = speed,
+            duration = duration,
+            easeOutPower = easeOutPower
+        };
+        attackLungeTimer = duration;
         attackLungeDelayTimer = delay;
-        attackLungePending = true;
+        attackLungePending = delay > 0f;
+        attackLungeActive = !attackLungePending;
     }
 
     /// <summary>
@@ -806,64 +708,22 @@ public class PlayerMotor : MonoBehaviour
     public Vector3 GetRemainingAttackLungeDisplacement()
     {
         if (attackLungePending)
-        {
-            return LungeTravel(
-                pendingAttackLungeDir,
-                pendingAttackLungeSpeed,
-                pendingAttackLungeDuration,
-                pendingAttackLungeEaseOutPower,
-                0f);
-        }
+            return attackLunge.TravelFrom(0f);
 
-        if (!attackLungeActive || attackLungeDuration <= 0.0001f)
-            return Vector3.zero;
-
-        float elapsed = attackLungeDuration - attackLungeTimer;
-        float t0 = Mathf.Clamp01(elapsed / attackLungeDuration);
-        return LungeTravel(
-            attackLungeDir,
-            attackLungeSpeed,
-            attackLungeDuration,
-            attackLungeEaseOutPower,
-            t0);
-    }
-
-    static Vector3 LungeTravel(Vector3 dir, float speed, float duration, float easeOutPower, float t0)
-    {
-        if (speed <= 0f || duration <= 0f || dir.sqrMagnitude < 0.0001f)
-            return Vector3.zero;
-
-        t0 = Mathf.Clamp01(t0);
-        float factor;
-        if (easeOutPower < 1f)
-            factor = 1f - t0;
-        else
-        {
-            float p = easeOutPower;
-            factor = (p / (p + 1f)) - t0 + Mathf.Pow(t0, p + 1f) / (p + 1f);
-        }
-
-        return dir * (speed * duration * Mathf.Max(0f, factor));
+        return attackLungeActive ? attackLunge.TravelFrom(AttackLungeProgress()) : Vector3.zero;
     }
 
     public void CancelAttackLunge()
     {
         attackLungeActive = false;
         attackLungePending = false;
-        attackLungeTimer = 0f;
-        attackLungeDelayTimer = 0f;
-        attackLungeEaseOutPower = 0f;
-        pendingAttackLungeEaseOutPower = 0f;
     }
 
-    float GetAttackLungeSpeedFactor()
+    float AttackLungeProgress()
     {
-        if (attackLungeEaseOutPower < 1f || attackLungeDuration <= 0.0001f)
-            return 1f;
-
-        float elapsed = attackLungeDuration - attackLungeTimer;
-        float t = Mathf.Clamp01(elapsed / attackLungeDuration);
-        return 1f - Mathf.Pow(t, attackLungeEaseOutPower);
+        if (attackLunge.duration <= 0.0001f)
+            return 0f;
+        return Mathf.Clamp01(1f - attackLungeTimer / attackLunge.duration);
     }
 
     public void BeginKnockback(Vector3 worldDirection, float speed, float duration)
@@ -906,124 +766,87 @@ public class PlayerMotor : MonoBehaviour
     {
         return rawInput;
     }
-    float ResolveGroundStick(float planarSpeed, float groundAngleDeg)
+
+    // ---------- GROUND ----------
+
+    /// <summary>
+    /// Standing on something: the controller touches it, or walkable floor is right under
+    /// the feet (a seam or a small step drops the contact for a few frames).
+    /// False while going up.
+    /// </summary>
+    public bool IsSupported()
     {
-        float angleRad = Mathf.Clamp(groundAngleDeg, 0f, 89f) * Mathf.Deg2Rad;
-        float needed = Mathf.Abs(planarSpeed) * Mathf.Tan(angleRad) * groundStickMargin;
+        ProbeGround();
+        return verticalVelocity.y <= RisingSpeed && (controller.isGrounded || ground.Walkable);
+    }
+
+    /// <summary>Refreshes <see cref="ground"/>, once per frame and position.</summary>
+    void ProbeGround()
+    {
+        if (groundFrame == Time.frameCount && groundPosition == transform.position)
+            return;
+
+        groundFrame = Time.frameCount;
+        groundPosition = transform.position;
+        ground = new GroundInfo { normal = Vector3.up };
+
+        // CharacterController sizes are local; the characters are scaled.
+        float height = controller.height * transform.lossyScale.y;
+        Vector3 feet = transform.TransformPoint(controller.center) + Vector3.down * (height * 0.5f);
+
+        if (!Physics.SphereCast(
+                feet + Vector3.up * GroundProbeLift,
+                GroundProbeRadius,
+                Vector3.down,
+                out RaycastHit hit,
+                GroundProbeLift - GroundProbeRadius + groundProbeDistance,
+                ~0,
+                QueryTriggerInteraction.Ignore))
+            return;
+
+        ground.hit = true;
+        ground.normal = hit.normal;
+        ground.angle = Vector3.Angle(hit.normal, Vector3.up);
+        ground.gap = hit.distance + GroundProbeRadius - GroundProbeLift;
+        ground.steep = ground.angle > controller.slopeLimit;
+    }
+
+    float ResolveGroundStick(float planarSpeed)
+    {
+        float needed = Mathf.Abs(planarSpeed) * Mathf.Tan(ground.angle * Mathf.Deg2Rad) * groundStickMargin;
         return Mathf.Max(groundStickMin, needed);
     }
 
     /// <summary>
     /// Scales planar (XZ) speed from travel direction vs downhill and ground angle.
-    /// +1 downhill, -1 uphill (from the projected move).
     /// </summary>
-    float ResolveSlopeGradeSpeedScale(Vector3 alongSlopeMove, float groundAngleDeg)
+    float ResolveSlopeGradeSpeedScale(Vector3 alongSlopeMove)
     {
-        Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, groundNormal);
-        if (downhill.sqrMagnitude < 0.0001f || alongSlopeMove.sqrMagnitude < 0.0001f)
-            return 1f;
+        Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, ground.normal);
 
+        // +1 downhill, -1 uphill.
         float grade = Vector3.Dot(alongSlopeMove.normalized, downhill.normalized);
-        float angleT = Mathf.InverseLerp(3f, Mathf.Max(4f, slopeGradeReferenceAngle), groundAngleDeg);
+        float angleT = Mathf.InverseLerp(MinSlopeAngle, slopeGradeReferenceAngle, ground.angle);
 
-        if (grade >= 0f)
-            return Mathf.Lerp(1f, slopeDownhillSpeedScale, grade * angleT);
-
-        return Mathf.Lerp(1f, slopeUphillSpeedScale, -grade * angleT);
+        return grade >= 0f
+            ? Mathf.Lerp(1f, slopeDownhillSpeedScale, grade * angleT)
+            : Mathf.Lerp(1f, slopeUphillSpeedScale, -grade * angleT);
     }
 
-    void TrySnapToGround(float planarSpeed, float groundAngleDeg)
+    /// <summary>
+    /// A fast walk can clear the floor for a frame at a seam or the end of a ramp.
+    /// Pulls the body back down when the floor is close enough to have been followed.
+    /// </summary>
+    void SnapToGround(float planarSpeed)
     {
-        if (!controller)
+        if (controller.isGrounded)
             return;
 
-        float maxDrop = ResolveGroundStick(planarSpeed, groundAngleDeg) * Time.deltaTime;
-        maxDrop = Mathf.Max(maxDrop, controller.skinWidth + 0.02f);
-        if (maxDrop <= 0.0001f)
-            return;
+        float maxDrop = Mathf.Max(ResolveGroundStick(planarSpeed) * Time.deltaTime, controller.skinWidth);
 
-        float radius = Mathf.Clamp(controller.radius * 0.4f, 0.05f, 0.1f);
-        Vector3 origin = transform.position
-                       + controller.center
-                       + Vector3.up * 0.05f;
-
-        if (!Physics.SphereCast(
-                origin,
-                radius,
-                Vector3.down,
-                out RaycastHit hit,
-                maxDrop + 0.05f,
-                ~0,
-                QueryTriggerInteraction.Ignore))
-            return;
-
-        float gap = hit.distance - 0.05f;
-        if (gap <= 0.001f || gap > maxDrop)
-            return;
-
-        float hitAngle = Vector3.Angle(hit.normal, Vector3.up);
-        if (hitAngle > controller.slopeLimit + 0.5f)
-            return;
-
-        controller.Move(Vector3.down * gap);
-    }
-
-    void CheckSlope(float planarSpeed = 0f)
-    {
-        onSteepSlope = false;
-        slopeSupported = false;
-        slopeNormal = Vector3.up;
-        groundNormal = Vector3.up;
-
-        if (!controller)
-            return;
-
-        bool traceSlope = diagnostics != null && diagnostics.IsRecording;
-        if (traceSlope)
-            slopeProbeHit = false;
-
-        // A sphere almost as wide as the body still hits the ramp after the feet
-        // are on the flat floor, so the move keeps following the old slope.
-        float radius = Mathf.Clamp(controller.radius * 0.4f, 0.05f, 0.1f);
-        float castDistance = (controller.height * 0.5f) - controller.radius + slopeCheckDistance;
-
-        Vector3 origin = transform.position
-                       + controller.center
-                       + Vector3.up * 0.1f;
-
-        if (Physics.SphereCast(
-            origin,
-            radius,
-            Vector3.down,
-            out RaycastHit hit,
-            castDistance,
-            ~0,
-            QueryTriggerInteraction.Ignore))
-        {
-            groundNormal = hit.normal;
-            float slopeAngle = Vector3.Angle(hit.normal, Vector3.up);
-            float feetReach = 0.1f + controller.height * 0.5f - radius;
-            // Fast walks clear more floor per frame; keep support a bit longer.
-            float supportSlack = 0.15f
-                + Mathf.Abs(planarSpeed) * Time.deltaTime
-                  * Mathf.Tan(Mathf.Clamp(slopeAngle, 0f, 89f) * Mathf.Deg2Rad)
-                  * groundStickMargin;
-
-            if (slopeAngle > controller.slopeLimit)
-            {
-                onSteepSlope = true;
-                slopeNormal = hit.normal;
-            }
-            else if (hit.distance <= feetReach + supportSlack)
-                slopeSupported = true;
-
-            if (traceSlope)
-            {
-                slopeProbeHit = true;
-                slopeProbePoint = hit.point;
-                slopeProbeNormal = hit.normal;
-                slopeProbeCollider = hit.collider != null ? hit.collider.name : "(no collider)";
-            }
-        }
+        ProbeGround();
+        float drop = ground.gap - controller.skinWidth;
+        if (ground.Walkable && drop > 0f && drop <= maxDrop)
+            controller.Move(Vector3.down * drop);
     }
 }

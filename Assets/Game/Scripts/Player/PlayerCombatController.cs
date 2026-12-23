@@ -502,8 +502,7 @@ public class PlayerCombatController : MonoBehaviour
         buffered = false;
 
         Vector2 intent = motor != null ? motor.GetFacing2D() : Vector2.down;
-        LungeParams p = step1;
-        float easePower = p.useEaseOut ? Mathf.Max(1f, p.easeOutPower) : 0f;
+        TryGetLunge(1, out LungeParams p, out float easePower);
 
         MeleeSoftTargeting.SoftAim aim = softTargeting != null
             ? softTargeting.BeginCombo(intent, p.speed, p.duration, easePower)
@@ -541,23 +540,19 @@ public class PlayerCombatController : MonoBehaviour
         combatTimer = combatTimeout;
     }
 
+    private bool TryGetLunge(int step, out LungeParams lunge, out float easePower)
+    {
+        lunge = step == 1 ? step1 : step == 2 ? step2 : step3;
+        easePower = lunge.useEaseOut ? Mathf.Max(1f, lunge.easeOutPower) : 0f;
+        return step == 1 ? lungeStep1 : step == 2 ? lungeStep2 : lungeStep3;
+    }
+
     private void DoStepLunge(int step)
     {
         if (!useAttackLunge || motor == null) return;
 
-        bool enabled =
-            step == 1 ? lungeStep1 :
-            step == 2 ? lungeStep2 :
-                        lungeStep3;
+        if (!TryGetLunge(step, out LungeParams p, out float easePower)) return;
 
-        if (!enabled) return;
-
-        LungeParams p =
-            step == 1 ? step1 :
-            step == 2 ? step2 :
-                        step3;
-
-        float easePower = p.useEaseOut ? Mathf.Max(1f, p.easeOutPower) : 0f;
         Vector2 intent = motor.GetFacing2D();
 
         MeleeSoftTargeting.SoftAim aim = softTargeting != null
@@ -571,19 +566,7 @@ public class PlayerCombatController : MonoBehaviour
     {
         if (!useAttackLunge || motor == null) return;
 
-        bool enabled =
-            step == 1 ? lungeStep1 :
-            step == 2 ? lungeStep2 :
-                        lungeStep3;
-
-        if (!enabled) return;
-
-        LungeParams p =
-            step == 1 ? step1 :
-            step == 2 ? step2 :
-                        step3;
-
-        float easePower = p.useEaseOut ? Mathf.Max(1f, p.easeOutPower) : 0f;
+        if (!TryGetLunge(step, out LungeParams p, out float easePower)) return;
 
         // Soft targeting steers the SAME lunge — never a second magnet force.
         if (aim.steered)

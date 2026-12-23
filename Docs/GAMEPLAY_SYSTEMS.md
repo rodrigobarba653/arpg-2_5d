@@ -9,7 +9,7 @@
 | Movimiento | `Player/PlayerMotor` | `CharacterController`; entrada ajustada a 8 direcciones |
 | Combate | `Player/PlayerCombatController`, `MeleeHitbox` | Combo de 3, buffer, lunge por golpe, roll |
 | Soft targeting | `Player/MeleeSoftTargeting` | Orienta el lunge existente; no añade otra fuerza |
-| Salto | `Player/PlayerJump` | Detección de suelo propia, distinta de la de `PlayerMotor` |
+| Salto | `Player/PlayerJump` | Usa la detección de suelo de `PlayerMotor` (`IsSupported`) |
 | Nado | `Player/PlayerSwimming`, `PlayerWaterDetector` | Sustituye temporalmente velocidad y gravedad |
 | Escalada | `Player/PlayerClimbing`, `LevelDesign/Ladder/` | Entrada y salida superior e inferior |
 | Salud y estados | `Player/PlayerHealth`, `PlayerStatusEffects` | `Normal`, `Electrocute`, `SteamBurn` |
@@ -19,7 +19,9 @@
 
 **Prioridad en `PlayerMotor.Move`:** knockback → roll → espera de lunge → lunge → movimiento de evento → control normal.
 
-**Slopes:** el motor proyecta el movimiento sobre la rampa, ajusta la velocidad según la pendiente y pega el cuerpo al suelo. `MovementDiagnostics` permite grabar el movimiento sin alterarlo.
+**Slopes:** el motor proyecta el movimiento sobre la rampa, ajusta la velocidad según la pendiente y pega el cuerpo al suelo. `PlayerMotor.ProbeGround` es el único sondeo de suelo del jugador.
+
+**Caídas:** una caída sin salto menor a `Min Ledge Air Time For Landing` vuelve directo a caminar; una mayor usa la pose y el bloqueo de aterrizaje. El Rigidbody del jugador no debe usar `Interpolate`: pelea con el `CharacterController` y le quita velocidad según los FPS.
 
 ## Presentación 2.5D
 
