@@ -199,7 +199,7 @@ public class EnemyAI : MonoBehaviour
     [Tooltip("Optional override for the leash center. Empty = waypoint centroid, else spawn position.")]
     public Transform patrolHome;
 
-    [Tooltip("While away from patrol, drop own footsteps so return can retrace a walkable path instead of NavMesh-cutting through walls.")]
+    [Tooltip("While away from patrol, remember own footsteps and walk them back on return. Only used where there is no NavMesh; with one, the agent plans the way home.")]
     public bool useHomeTrail = true;
 
     [Tooltip("Seconds between home-trail crumbs while chasing / investigating.")]
@@ -355,7 +355,7 @@ public class EnemyAI : MonoBehaviour
     Vector3 spawnHome;
     bool returningToPatrol;
     float nextHomeTrailRecordTime;
-    int homeTrailFollowRemaining; // crumbs left to consume while returning (from newest)
+    int homeTrailAge; // crumb being walked to on return: 1 = newest, homeTrail.Count = closest to home
     float homeTrailStuck;
     Vector3 homeTrailStuckPos;
 
@@ -401,7 +401,8 @@ public class EnemyAI : MonoBehaviour
     const float HomeTrailStuckTime = 0.55f;
     const float HomeTrailStuckMove = 0.18f;
 
-    const float MinHomeRadius = 1.25f;
+    /// <summary>Without a route, this close to the spawn point counts as home.</summary>
+    const float HomeRadius = 1.25f;
 
     // ---------- Weapon questions shared with the attack controllers and the chart ----------
 
@@ -680,7 +681,7 @@ public class EnemyAI : MonoBehaviour
             PlayerBreadcrumbTrail.Resolve(player);
 
         PropagatePlayerToCombat();
-        spawnHome = transform.position;
+        spawnHome = motor != null ? motor.FeetPosition : transform.position;
 
         ResolveAlertIcon();
         ApplyAlertIconVisibility(forceHide: true);
@@ -966,7 +967,7 @@ public class EnemyAI : MonoBehaviour
 
         // Away from home: drop own footsteps for a walkable return path later.
         if (useHomeTrail && (chasing || followingPlayerBreadcrumbs || investigatingLastSeen
-            || EnemyClock.time < lostDetectBreadcrumbUntil || IsBeyondPatrolLeash()))
+            || EnemyClock.time < lostDetectBreadcrumbUntil))
             RecordHomeTrailStep();
 
         bool lostDetectPursue = followPlayerBreadcrumbs
@@ -1009,9 +1010,8 @@ public class EnemyAI : MonoBehaviour
             investigatingLastSeen = false;
             StopFollowingPlayerBreadcrumbs();
 
-            // Far from home with footsteps → retrace instead of NavMesh-cutting walls.
-            if (useHomeTrail && homeTrail.Count > 0
-                && DistanceToHome() > Mathf.Max(2f, patrol != null ? patrol.arriveDistance * 3f : 2f))
+            // Footsteps left from a chase: not back on the route yet.
+            if (useHomeTrail && homeTrail.Count > 0)
             {
                 ActiveMovement = Movement.ReturnToPatrol;
                 BeginReturnToPatrol();
@@ -1080,7 +1080,7 @@ public class EnemyAI : MonoBehaviour
                 Vector3 away = transform.position - player.position;
                 away.y = 0f;
                 ApplyStrafeSpeed();
-                if (EnemyNavigation.TrySteer(motor, transform.position, transform.position + away.normalized * StepBackProbe, out Vector3 backDir))
+                if (EnemyNavigation.TrySteer(motor, transform.position, motor.FeetPosition + away.normalized * StepBackProbe, out Vector3 backDir))
                     motor.SetMoveDirection(backDir);
                 else if (EnemyNavigation.TryUnblockedDir(motor, transform.position, away.normalized, out backDir))
                     motor.SetMoveDirection(backDir);
@@ -1379,7 +1379,10 @@ public class EnemyAI : MonoBehaviour
         StopFollowingPlayerBreadcrumbs();
     }
 
-    /// <summary>Walk to where the player was last seen, wait there, then try the previous spot.</summary>
+    /// <summary>
+    /// Walk to where the player was last seen, wait there once, then go home.
+    /// Older sightings are only used when the newest cannot be reached.
+    /// </summary>
     void TickFollowLastSeenTrail()
     {
         investigatingLastSeen = true;
@@ -1394,15 +1397,8 @@ public class EnemyAI : MonoBehaviour
             if (lastSeenWaitTimer < Mathf.Max(0.05f, lastSeenWait))
                 return;
 
-            lastSeenWaitTimer = 0f;
-            sightTrail.RemoveNewest();
-
-            // Finished the trail with no reacquire → go home.
-            if (sightTrail.Count == 0)
-            {
-                investigatingLastSeen = false;
-                BeginReturnToPatrol();
-            }
+            ClearLastSeen();
+            BeginReturnToPatrol();
             return;
         }
 
@@ -1446,8 +1442,13 @@ public class EnemyAI : MonoBehaviour
 
     float DistanceToHome() => EnemyNavigation.FlatDistance(transform.position, GetPatrolHome());
 
-    /// <summary>This close to home the return is over and the route takes over again.</summary>
-    float HomeRadius() => patrol != null ? Mathf.Max(MinHomeRadius, patrol.arriveDistance * 2f) : MinHomeRadius;
+    /// <summary>
+    /// With a route, home is any of its waypoints: the centroid can sit inside a wall or off
+    /// the NavMesh, so it only centers the leash. Without one, home is the spawn point.
+    /// </summary>
+    bool IsBackHome() => patrol != null && patrol.HasRoute
+        ? patrol.IsOnRoute
+        : DistanceToHome() <= HomeRadius;
 
     void TryBeginOpeningRushOnSpot()
     {
@@ -1543,10 +1544,8 @@ public class EnemyAI : MonoBehaviour
         if (useHomeTrail)
         {
             RecordHomeTrailStep(force: true);
-            homeTrailFollowRemaining = homeTrail.Count;
+            homeTrailAge = 1;
         }
-        else
-            homeTrailFollowRemaining = 0;
 
         UnregisterSurroundIfAny();
 
@@ -1572,20 +1571,24 @@ public class EnemyAI : MonoBehaviour
             }
         }
 
-        // 1) Retrace own footsteps (known-walkable) before any NavMesh shortcut.
-        if (useHomeTrail && homeTrailFollowRemaining > 0)
-        {
-            if (TickHomeTrailReturn())
-                return;
-        }
+        // Without a NavMesh nothing can plan the way back: retrace own footsteps first.
+        if (useHomeTrail && !EnemyNavigation.HasAgent(motor) && TickHomeTrailReturn())
+            return;
 
-        // 2) Trail done / empty → nearest patrol waypoint or home point.
+        // Nearest reachable waypoint; the route takes over from there.
         if (patrol != null && patrol.HasRoute)
         {
             patrol.Tick(transform, motor);
 
-            if (DistanceToHome() <= HomeRadius())
+            if (IsBackHome())
                 FinishReturnToPatrol();
+            return;
+        }
+
+        if (IsBackHome())
+        {
+            motor.Stop();
+            FinishReturnToPatrol();
             return;
         }
 
@@ -1639,22 +1642,17 @@ public class EnemyAI : MonoBehaviour
     bool TryGetHomeTrailTarget(out Vector3 target)
     {
         target = default;
-        if (homeTrailFollowRemaining <= 0 || homeTrail.Count <= 0)
+        if (homeTrailAge < 1 || homeTrailAge > homeTrail.Count)
             return false;
 
-        // Remaining N → the Nth-newest crumb.
-        target = homeTrail.FromNewest(homeTrailFollowRemaining);
+        target = homeTrail.FromNewest(homeTrailAge);
         return true;
     }
 
-    void AdvanceHomeTrailTarget()
-    {
-        if (homeTrailFollowRemaining > 0)
-            homeTrailFollowRemaining--;
-    }
+    void AdvanceHomeTrailTarget() => homeTrailAge++;
 
     /// <summary>
-    /// Walk reverse along recorded footsteps; the agent paths crumb to crumb.
+    /// Walk back over recorded footsteps, newest to oldest, where there is no NavMesh.
     /// Returns true while still owning the motor this frame.
     /// </summary>
     bool TickHomeTrailReturn()
@@ -1671,38 +1669,12 @@ public class EnemyAI : MonoBehaviour
         }
 
         if (!TryGetHomeTrailTarget(out Vector3 crumb))
-        {
-            homeTrailFollowRemaining = 0;
             return false;
-        }
 
-        // Near home already — drop the rest of the trail and resume patrol.
-        if (DistanceToHome() <= HomeRadius())
-        {
-            FinishReturnToPatrol();
-            motor.Stop();
-            return true;
-        }
-
-        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, crumb);
-        if (EnemyNavigation.IsMoving(status) || status == EnemyNavigation.NavStatus.Pending)
-        {
-            TickHomeTrailStuck(moved: true);
-            return true;
-        }
-
-        // Agent at the end of its path short of this crumb: the crumb is unreachable, skip it.
-        if (status == EnemyNavigation.NavStatus.Arrived)
-        {
-            AdvanceHomeTrailTarget();
-            return true;
-        }
-
-        // No usable NavMesh: direct step toward the crumb (already walked once).
+        // Direct step toward the crumb (already walked once).
         Vector3 toCrumb = crumb - transform.position;
         toCrumb.y = 0f;
-        if (EnemyNavigation.UsesFallback(status)
-            && toCrumb.sqrMagnitude > 0.0001f
+        if (toCrumb.sqrMagnitude > 0.0001f
             && EnemyNavigation.TryUnblockedDir(motor, transform.position, toCrumb.normalized, out Vector3 slid))
         {
             EnemyNavigationDebug.For(motor)?.RecordFallback("HomeTrail direct step (no NavMesh)");
@@ -1733,14 +1705,13 @@ public class EnemyAI : MonoBehaviour
         homeTrailStuck = 0f;
         homeTrailStuckPos = transform.position;
         AdvanceHomeTrailTarget();
-        if (homeTrailFollowRemaining > 0)
-            AdvanceHomeTrailTarget(); // skip an extra if still jammed
+        AdvanceHomeTrailTarget(); // skip an extra if still jammed
     }
 
     void ClearHomeTrail()
     {
         homeTrail.Clear();
-        homeTrailFollowRemaining = 0;
+        homeTrailAge = 0;
         nextHomeTrailRecordTime = 0f;
         homeTrailStuck = 0f;
     }

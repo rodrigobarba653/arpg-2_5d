@@ -63,6 +63,26 @@ public class EnemyMotor : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Ground point under the capsule. The pivot can sit well below the floor (visual offset),
+    /// so any NavMesh query must start here: with two walkable levels, one above the other,
+    /// the pivot is closer to the wrong one.
+    /// </summary>
+    public Vector3 FeetPosition
+    {
+        get
+        {
+            Vector3 position = transform.position;
+            if (controller == null)
+                return position;
+
+            float verticalScale = Mathf.Abs(transform.lossyScale.y);
+            position.y = transform.TransformPoint(controller.center).y
+                - controller.height * 0.5f * verticalScale - controller.skinWidth;
+            return position;
+        }
+    }
+
     /// <summary>World-space radius other agents steer around (NavMeshAgent.radius is scaled by the Transform).</summary>
     public float AvoidanceRadius => agent != null ? agent.radius * HorizontalScale : 0f;
 
@@ -123,6 +143,8 @@ public class EnemyMotor : MonoBehaviour
 
     // Agent re-sync after knockback / leaps / spawns that leave the NavMesh surface.
     const float AgentResyncDistance = 1f;
+    /// <summary>Taller than any step or slope error, lower than the gap between two walkable levels.</summary>
+    const float AgentLevelHeight = 0.6f;
     const float AgentRecoverInterval = 0.5f;
     const float AgentRecoverSampleRadius = 1.5f;
     float nextAgentRecoverTime;
@@ -330,12 +352,13 @@ public class EnemyMotor : MonoBehaviour
     /// </summary>
     void SyncAgentToBody()
     {
-        Vector3 body = transform.position;
+        Vector3 body = FeetPosition;
 
         if (agent.isOnNavMesh)
         {
             agent.nextPosition = body;
-            if (EnemyNavigation.FlatDistance(agent.nextPosition, body) <= AgentResyncDistance)
+            if (EnemyNavigation.FlatDistance(agent.nextPosition, body) <= AgentResyncDistance
+                && Mathf.Abs(agent.nextPosition.y - body.y) <= AgentLevelHeight)
                 return;
         }
 
@@ -346,11 +369,19 @@ public class EnemyMotor : MonoBehaviour
         // Only re-place when the mesh point is clearly closer to the body than the agent is,
         // so a body parked off-mesh cannot trigger a Warp loop.
         if (NavMesh.SamplePosition(body, out NavMeshHit hit, AgentRecoverSampleRadius, agent.areaMask)
-            && EnemyNavigation.FlatDistance(hit.position, body) < AgentResyncDistance * 0.5f)
+            && EnemyNavigation.FlatDistance(hit.position, body) < AgentResyncDistance * 0.5f
+            && (!agent.isOnNavMesh || IsCloserThanAgent(hit.position, body)))
         {
             agent.Warp(hit.position);
             ClearNavRequest();
         }
+    }
+
+    /// <summary>Off sideways, or on another level (a tunnel under a walkway) than the body. Airborne bodies are neither.</summary>
+    bool IsCloserThanAgent(Vector3 point, Vector3 body)
+    {
+        return EnemyNavigation.FlatDistance(agent.nextPosition, body) > AgentResyncDistance
+            || Mathf.Abs(point.y - body.y) + AgentLevelHeight * 0.5f < Mathf.Abs(agent.nextPosition.y - body.y);
     }
 
     public void ClearNavRequest()

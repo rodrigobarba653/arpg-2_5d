@@ -270,7 +270,10 @@ public static class EnemyNavigation
         return false;
     }
 
-    /// <summary>Full path length between two points. Not for per-frame use (patrol resume only).</summary>
+    /// <summary>
+    /// Path length between two points, infinite when the path does not get all the way there.
+    /// Not for per-frame use (patrol resume only).
+    /// </summary>
     public static float PathLength(Vector3 from, Vector3 to)
     {
         if (!NavMesh.SamplePosition(from, out NavMeshHit aHit, 2.5f, NavMesh.AllAreas)
@@ -282,7 +285,7 @@ public static class EnemyNavigation
             return 0f;
 
         if (!NavMesh.CalculatePath(aHit.position, bHit.position, NavMesh.AllAreas, SharedPath)
-            || SharedPath.status == NavMeshPathStatus.PathInvalid
+            || SharedPath.status != NavMeshPathStatus.PathComplete
             || SharedPath.corners == null
             || SharedPath.corners.Length < 2)
             return float.PositiveInfinity;

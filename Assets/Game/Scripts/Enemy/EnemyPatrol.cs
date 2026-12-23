@@ -61,7 +61,22 @@ public class EnemyPatrol : MonoBehaviour
     float stuckTimer;
     Vector3 stuckAnchor;
 
-    public bool HasRoute => waypoints != null && waypoints.Length > 0;
+    /// <summary>At least one waypoint is assigned; empty slots do not make a route.</summary>
+    public bool HasRoute
+    {
+        get
+        {
+            if (waypoints == null)
+                return false;
+            for (int i = 0; i < waypoints.Length; i++)
+                if (waypoints[i] != null)
+                    return true;
+            return false;
+        }
+    }
+
+    /// <summary>True once a waypoint has been reached since patrol last resumed.</summary>
+    public bool IsOnRoute { get; private set; }
 
     /// <summary>Centroid of valid waypoints, or this transform if none.</summary>
     public Vector3 GetHomePosition()
@@ -97,6 +112,7 @@ public class EnemyPatrol : MonoBehaviour
             finished = false;
             waitTimer = 0f;
             waitingAtWaypoint = false;
+            IsOnRoute = false;
             ResetStuck(self.position);
             // Drop the chase / return path so its "Arrived" is not read as this waypoint's.
             EnemyNavigation.ResetPath(motor);
@@ -108,7 +124,7 @@ public class EnemyPatrol : MonoBehaviour
             }
             else if (preferNearestNextResume || pickNearestOnReturn)
             {
-                SelectNearestWaypoint(self.position);
+                SelectNearestWaypoint(motor.FeetPosition);
             }
 
             preferNearestNextResume = false;
@@ -126,6 +142,7 @@ public class EnemyPatrol : MonoBehaviour
         if (wp == null)
         {
             motor.Stop();
+            AdvanceWaypoint();
             return;
         }
 
@@ -138,6 +155,7 @@ public class EnemyPatrol : MonoBehaviour
 
         if (waitingAtWaypoint)
         {
+            IsOnRoute = true;
             TickWait(self, motor);
             return;
         }
@@ -224,6 +242,7 @@ public class EnemyPatrol : MonoBehaviour
     {
         preferNearestNextResume = true;
         wasActiveLastFrame = false;
+        IsOnRoute = false;
     }
 
     public void SelectNearestWaypoint(Vector3 from)
