@@ -31,6 +31,9 @@ public class EnemyProjectile : MonoBehaviour
 
     void Update()
     {
+        if (EnemyShotDissolve.TryDissolve(this))
+            return;
+
         if (HitStopperManager.Frozen)
         {
             if (rb != null && !held)
@@ -56,6 +59,9 @@ public class EnemyProjectile : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
+        if (EnemyShotDissolve.TryDissolve(this))
+            return;
+
         if (!other.CompareTag("Player"))
             return;
 
