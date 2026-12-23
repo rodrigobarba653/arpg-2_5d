@@ -2,15 +2,34 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// Shared NavMesh steering for enemies. EnemyMotor still owns the body;
-/// this only picks a walkable move direction toward a goal.
+/// Thin adapter between EnemyAI (what to do), NavMeshAgent (how to get there) and
+/// EnemyMotor (the only thing that moves the body). The agent owns pathfinding,
+/// corners, steering and avoidance; this class hands it destinations, reads its state
+/// and passes agent.desiredVelocity to the motor. Physics probing (TryUnblockedDir)
+/// is only for scenes / agents without a usable NavMesh and for combat strafing.
 /// </summary>
 public static class EnemyNavigation
 {
+    public enum NavStatus
+    {
+        /// <summary>No agent, agent disabled, or the scene has no baked NavMesh.</summary>
+        NoNavMesh,
+        /// <summary>Agent enabled but not standing on the NavMesh (EnemyMotor retries placement).</summary>
+        OffNavMesh,
+        /// <summary>Path requested, not computed yet, or the agent has not built up a velocity.</summary>
+        Pending,
+        Moving,
+        /// <summary>Goal not fully reachable: following the agent's partial path to the closest point.</summary>
+        MovingPartial,
+        Arrived,
+        Invalid
+    }
+
     const float RepathSqr = 0.25f;
+    const float MinRepathInterval = 0.1f;
     const float DesiredMinSqr = 0.0004f;
-    const float MaxSampleDrift = 0.85f;
-    static readonly float[] SampleRadii = { 0.45f, 0.9f, 1.6f, 2.5f };
+    const float ArriveSlack = 0.05f;
+    const float SnapRadius = 0.75f;
     static readonly RaycastHit[] Hits = new RaycastHit[24];
     static readonly NavMeshPath SharedPath = new NavMeshPath();
 
@@ -22,82 +41,107 @@ public static class EnemyNavigation
             && motor.agent.isOnNavMesh;
     }
 
-    public static bool SampleReachable(Vector3 worldPos, out Vector3 hit)
+    public static bool IsMoving(NavStatus status)
     {
-        return SampleReachableFrom(worldPos, worldPos, out hit);
+        return status == NavStatus.Moving || status == NavStatus.MovingPartial;
+    }
+
+    public static bool UsesFallback(NavStatus status)
+    {
+        return status == NavStatus.NoNavMesh || status == NavStatus.OffNavMesh;
     }
 
     /// <summary>
-    /// Pick a NavMesh point near <paramref name="intended"/> that is actually on
-    /// the intended side of walls (not snapped through a thin collider toward <paramref name="from"/>).
+    /// Request <paramref name="goal"/> from the agent and read back its desired velocity.
+    /// Never moves anything. SetDestination is only called when the goal moved or the
+    /// path was lost, and at most every <see cref="MinRepathInterval"/> seconds.
     /// </summary>
-    public static bool SampleReachableFrom(Vector3 from, Vector3 intended, out Vector3 hit)
+    public static NavStatus Navigate(EnemyMotor motor, Vector3 goal, out Vector3 desiredVelocity)
     {
-        hit = intended;
-        bool any = false;
-        Vector3 best = intended;
-        float bestScore = float.PositiveInfinity;
+        desiredVelocity = Vector3.zero;
 
-        for (int r = 0; r < SampleRadii.Length; r++)
+        NavStatus status;
+        if (motor == null || motor.agent == null || !motor.agent.enabled)
+            status = NavStatus.NoNavMesh;
+        else if (!motor.agent.isOnNavMesh)
+            status = NavStatus.OffNavMesh;
+        else
+            status = ReadAgent(motor, goal, out desiredVelocity);
+
+        EnemyNavigationDebug.For(motor)?.RecordNav(status, goal, desiredVelocity);
+        return status;
+    }
+
+    static NavStatus ReadAgent(EnemyMotor motor, Vector3 goal, out Vector3 desiredVelocity)
+    {
+        desiredVelocity = Vector3.zero;
+        NavMeshAgent agent = motor.agent;
+
+        RequestDestination(motor, agent, goal);
+
+        if (agent.pathPending && !agent.hasPath)
+            return NavStatus.Pending;
+
+        if (agent.pathStatus == NavMeshPathStatus.PathInvalid)
+            return NavStatus.Invalid;
+
+        Vector3 desired = agent.desiredVelocity;
+        desired.y = 0f;
+        if (desired.sqrMagnitude > DesiredMinSqr)
         {
-            if (!NavMesh.SamplePosition(intended, out NavMeshHit nh, SampleRadii[r], NavMesh.AllAreas))
-                continue;
-
-            Vector3 candidate = nh.position;
-            float drift = PlanarDistance(candidate, intended);
-            if (drift > Mathf.Max(MaxSampleDrift, SampleRadii[r] * 0.65f))
-                continue;
-
-            // Reject samples that sit on the opposite side of a wall from the intended point.
-            if (PhysicsBlocked(intended + Vector3.up * 0.4f, candidate + Vector3.up * 0.4f))
-                continue;
-
-            float pathCost = PathLength(from, candidate);
-            if (float.IsInfinity(pathCost))
-                continue;
-
-            // Prefer little drift, then shorter path.
-            float score = drift * 10f + pathCost * 0.05f;
-            if (score < bestScore)
-            {
-                bestScore = score;
-                best = candidate;
-                any = true;
-            }
-
-            // Tight sample with a valid path is good enough.
-            if (drift < 0.35f && r <= 1)
-            {
-                hit = candidate;
-                return true;
-            }
+            desiredVelocity = desired;
+            return agent.pathStatus == NavMeshPathStatus.PathPartial
+                ? NavStatus.MovingPartial
+                : NavStatus.Moving;
         }
 
-        if (any)
-        {
-            hit = best;
-            return true;
-        }
+        if (!agent.pathPending && agent.hasPath
+            && agent.remainingDistance <= agent.stoppingDistance + ArriveSlack)
+            return NavStatus.Arrived;
 
-        // Last resort: plain sample, still reject hard wall snaps toward the seeker.
-        if (NavMesh.SamplePosition(intended, out NavMeshHit fallback, 2.5f, NavMesh.AllAreas))
-        {
-            Vector3 candidate = fallback.position;
-            if (PlanarDistance(candidate, intended) <= 1.25f
-                && !PhysicsBlocked(intended + Vector3.up * 0.4f, candidate + Vector3.up * 0.4f))
-            {
-                hit = candidate;
-                return true;
-            }
-        }
+        return NavStatus.Pending;
+    }
 
-        hit = intended;
-        return false;
+    static void RequestDestination(EnemyMotor motor, NavMeshAgent agent, Vector3 goal)
+    {
+        bool goalMoved = !motor.navHasRequest || (motor.navRequestedGoal - goal).sqrMagnitude > RepathSqr;
+        bool lostPath = !agent.hasPath && !agent.pathPending;
+        if (!goalMoved && !lostPath)
+            return;
+
+        if (motor.navHasRequest && EnemyClock.time - motor.navLastRepathTime < MinRepathInterval)
+            return;
+
+        motor.navRequestedGoal = goal;
+        motor.navHasRequest = true;
+        motor.navLastRepathTime = EnemyClock.time;
+        agent.SetDestination(goal);
     }
 
     /// <summary>
-    /// Steer toward a world goal. Returns false when the enemy should stop
-    /// (no useful path / blocked) instead of grinding into a wall.
+    /// Navigation owns the motor this frame: request the goal and hand the agent's
+    /// desired velocity to EnemyMotor. Pending / Arrived / Invalid stop the body
+    /// (never a direct shove at the goal). NoNavMesh / OffNavMesh leave the motor
+    /// untouched so the caller can pick its explicit fallback.
+    /// </summary>
+    public static NavStatus TryNavigate(EnemyMotor motor, Vector3 goal)
+    {
+        NavStatus status = Navigate(motor, goal, out Vector3 velocity);
+        if (UsesFallback(status))
+            return status;
+
+        if (IsMoving(status))
+            motor.SetMoveVelocity(velocity, motor.agent.speed);
+        else
+            motor.Stop();
+
+        return status;
+    }
+
+    /// <summary>
+    /// Direction-only steering for callers that set their own speed (Reaction step-back).
+    /// Uses the agent's desired velocity; falls back to physics probes only without a NavMesh.
+    /// Returns false only when the goal cannot be pathed or no free direction exists.
     /// </summary>
     public static bool TrySteer(EnemyMotor motor, Vector3 selfPos, Vector3 worldGoal, out Vector3 moveDir)
     {
@@ -105,111 +149,57 @@ public static class EnemyNavigation
         if (motor == null)
             return false;
 
-        Vector3 goal = worldGoal;
-        bool sampled = SampleReachableFrom(selfPos, worldGoal, out goal);
-
-        if (HasAgent(motor))
+        NavStatus status = Navigate(motor, worldGoal, out Vector3 velocity);
+        if (IsMoving(status))
         {
-            if (!sampled)
-            {
-                motor.agent.ResetPath();
-                return false;
-            }
-
-            return SteerAgentToward(motor.agent, selfPos, goal, out moveDir);
+            moveDir = velocity.normalized;
+            return true;
         }
 
-        // No NavMesh: avoid driving straight into colliders.
+        if (status == NavStatus.Pending || status == NavStatus.Arrived)
+            return true;
+
+        if (status == NavStatus.Invalid)
+            return false;
+
         Vector3 flat = worldGoal - selfPos;
         flat.y = 0f;
         if (flat.sqrMagnitude < 0.0001f)
             return false;
 
-        if (TryUnblockedDir(motor, selfPos, flat.normalized, out moveDir))
-            return true;
-
-        return false;
-    }
-
-    /// <summary>
-    /// Path around obstacles without SampleReachableFrom's wall-side rejection.
-    /// Used when LOS is blocked and we have no last-seen crumb yet — destination
-    /// snaps to the nearest walkable point, and we follow path corners around doors.
-    /// </summary>
-    public static bool TrySteerCornersOnly(EnemyMotor motor, Vector3 selfPos, Vector3 worldGoal, out Vector3 moveDir)
-    {
-        moveDir = Vector3.zero;
-        if (motor == null)
+        if (!TryUnblockedDir(motor, selfPos, flat.normalized, out moveDir))
             return false;
 
-        Vector3 goal = worldGoal;
-        if (NavMesh.SamplePosition(worldGoal, out NavMeshHit gh, 2.5f, NavMesh.AllAreas))
-            goal = gh.position;
-
-        if (HasAgent(motor))
-            return SteerAgentToward(motor.agent, selfPos, goal, out moveDir);
-
-        Vector3 flat = goal - selfPos;
-        flat.y = 0f;
-        if (flat.sqrMagnitude < 0.0001f)
-            return false;
-
-        return TryUnblockedDir(motor, selfPos, flat.normalized, out moveDir);
-    }
-
-    static bool SteerAgentToward(NavMeshAgent agent, Vector3 selfPos, Vector3 goal, out Vector3 moveDir)
-    {
-        moveDir = Vector3.zero;
-
-        if (!agent.hasPath
-            || agent.pathStatus == NavMeshPathStatus.PathInvalid
-            || (agent.destination - goal).sqrMagnitude > RepathSqr)
-        {
-            agent.SetDestination(goal);
-        }
-
-        if (agent.pathStatus == NavMeshPathStatus.PathInvalid)
-        {
-            agent.ResetPath();
-            return false;
-        }
-
-        // Follow the next path corner when desiredVelocity is sleepy near walls.
-        if (agent.hasPath && agent.path != null && agent.path.corners != null
-            && agent.path.corners.Length >= 2)
-        {
-            Vector3 corner = NextCorner(selfPos, agent.path.corners);
-            Vector3 toCorner = corner - selfPos;
-            toCorner.y = 0f;
-            if (toCorner.sqrMagnitude > 0.0004f)
-            {
-                moveDir = toCorner.normalized;
-                return true;
-            }
-        }
-
-        Vector3 desired = agent.desiredVelocity;
-        desired.y = 0f;
-        if (desired.sqrMagnitude > DesiredMinSqr)
-        {
-            moveDir = desired.normalized;
-            return true;
-        }
-
-        if (agent.pathPending
-            || agent.pathStatus == NavMeshPathStatus.PathPartial
-            || agent.hasPath)
-        {
-            return false;
-        }
-
-        return false;
+        EnemyNavigationDebug.For(motor)?.RecordFallback("TryUnblockedDir (no NavMesh)");
+        return true;
     }
 
     public static void ResetPath(EnemyMotor motor)
     {
+        if (motor == null)
+            return;
         if (HasAgent(motor))
             motor.agent.ResetPath();
+        motor.ClearNavRequest();
+    }
+
+    /// <summary>Drop the current path so the next Navigate requests a fresh one (stuck recovery).</summary>
+    public static void ForceRepath(EnemyMotor motor)
+    {
+        ResetPath(motor);
+    }
+
+    /// <summary>Nearest NavMesh point within a short radius (no path query).</summary>
+    public static bool SnapToNavMesh(Vector3 worldPos, out Vector3 hit)
+    {
+        if (NavMesh.SamplePosition(worldPos, out NavMeshHit nh, SnapRadius, NavMesh.AllAreas))
+        {
+            hit = nh.position;
+            return true;
+        }
+
+        hit = worldPos;
+        return false;
     }
 
     public static bool HasLineOfSight(Vector3 from, Vector3 to, Transform ignoreA = null, Transform ignoreB = null)
@@ -267,6 +257,7 @@ public static class EnemyNavigation
         return false;
     }
 
+    /// <summary>Full path length between two points. Not for per-frame use (patrol resume only).</summary>
     public static float PathLength(Vector3 from, Vector3 to)
     {
         if (!NavMesh.SamplePosition(from, out NavMeshHit aHit, 2.5f, NavMesh.AllAreas)
@@ -285,6 +276,10 @@ public static class EnemyNavigation
         return len;
     }
 
+    /// <summary>
+    /// Physics-probe direction (straight, then ±30°..120°). For scenes without a NavMesh
+    /// and for combat strafing, which deliberately does not path.
+    /// </summary>
     public static bool TryUnblockedDir(EnemyMotor motor, Vector3 selfPos, Vector3 desired, out Vector3 moveDir)
     {
         moveDir = Vector3.zero;
@@ -329,35 +324,6 @@ public static class EnemyNavigation
         return false;
     }
 
-    static Vector3 NextCorner(Vector3 selfPos, Vector3[] corners)
-    {
-        for (int i = 1; i < corners.Length; i++)
-        {
-            Vector3 delta = corners[i] - selfPos;
-            delta.y = 0f;
-            if (delta.sqrMagnitude > 0.12f * 0.12f)
-                return corners[i];
-        }
-
-        return corners[corners.Length - 1];
-    }
-
-    static bool PhysicsBlocked(Vector3 from, Vector3 to)
-    {
-        Vector3 delta = to - from;
-        float dist = delta.magnitude;
-        if (dist < 0.05f)
-            return false;
-
-        return Physics.Raycast(
-            from,
-            delta / dist,
-            out _,
-            dist,
-            Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore);
-    }
-
     static bool Blocked(Vector3 selfPos, Vector3 dir, float body, float probe, Transform self)
     {
         Vector3 origin = selfPos + Vector3.up * 0.4f + dir * body;
@@ -380,12 +346,5 @@ public static class EnemyNavigation
         }
 
         return false;
-    }
-
-    static float PlanarDistance(Vector3 a, Vector3 b)
-    {
-        a.y = 0f;
-        b.y = 0f;
-        return Vector3.Distance(a, b);
     }
 }

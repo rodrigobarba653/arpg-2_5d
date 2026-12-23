@@ -129,7 +129,12 @@ public class EnemyPatrol : MonoBehaviour
             return;
         }
 
-        if (EnemyNavigation.TrySteer(motor, self.position, wp.position, out Vector3 moveDir))
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, wp.position);
+        if (!EnemyNavigation.UsesFallback(status))
+            return;
+
+        // No usable NavMesh: physics-probed step toward the waypoint.
+        if (EnemyNavigation.TryUnblockedDir(motor, self.position, toWp, out Vector3 moveDir))
             motor.SetMoveDirection(moveDir);
         else
             motor.Stop();

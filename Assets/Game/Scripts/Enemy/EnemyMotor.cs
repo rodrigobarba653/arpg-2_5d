@@ -73,6 +73,23 @@ public class EnemyMotor : MonoBehaviour
     bool faceMoveSeparately;
 
     /// <summary>
+    /// 0..1 fraction of the active speed. NavMeshAgent braking and avoidance lower it;
+    /// every other move request runs at full speed (1).
+    /// </summary>
+    float moveThrottle = 1f;
+
+    // Agent re-sync after knockback / leaps / spawns that leave the NavMesh surface.
+    const float AgentResyncDistance = 1f;
+    const float AgentRecoverInterval = 0.5f;
+    const float AgentRecoverSampleRadius = 1.5f;
+    float nextAgentRecoverTime;
+
+    /// <summary>Last destination handed to the agent by EnemyNavigation (agent.destination is the snapped point).</summary>
+    [System.NonSerialized] public Vector3 navRequestedGoal;
+    [System.NonSerialized] public bool navHasRequest;
+    [System.NonSerialized] public float navLastRepathTime = -10f;
+
+    /// <summary>
     /// Set for the current guard only. Blocks rotation from movement, hit-facing,
     /// and knockback. EnemyAI.HoldDefendFacing is what writes the yaw.
     /// Do not also force this rotation in LateUpdate: the sprite billboard runs late,
@@ -169,9 +186,7 @@ public class EnemyMotor : MonoBehaviour
         if (agent != null && agent.enabled)
         {
             agent.speed = GetActiveSpeed();
-
-            if (agent.isOnNavMesh)
-                agent.nextPosition = transform.position;
+            SyncAgentToBody();
         }
 
         // A blocked hit still starts a face-the-attacker snap. While the guard
@@ -253,12 +268,55 @@ public class EnemyMotor : MonoBehaviour
             return;
         }
 
-        Vector3 finalMove = moveDirection * GetActiveSpeed();
+        Vector3 finalMove = moveDirection * (GetActiveSpeed() * moveThrottle);
         finalMove.y = verticalVelocity.y;
 
         controller.Move(finalMove * EnemyClock.deltaTime);
 
         Rotate();
+    }
+
+    /// <summary>
+    /// The agent never moves the Transform (updatePosition = false); it follows the body.
+    /// nextPosition handles normal frames. A body that ended up far from the agent
+    /// (knockback, leap) or an agent that dropped off the mesh is re-placed once, not every frame.
+    /// </summary>
+    void SyncAgentToBody()
+    {
+        Vector3 body = transform.position;
+
+        if (agent.isOnNavMesh)
+        {
+            agent.nextPosition = body;
+            if (PlanarDistance(agent.nextPosition, body) <= AgentResyncDistance)
+                return;
+        }
+
+        if (EnemyClock.time < nextAgentRecoverTime)
+            return;
+        nextAgentRecoverTime = EnemyClock.time + AgentRecoverInterval;
+
+        // Only re-place when the mesh point is clearly closer to the body than the agent is,
+        // so a body parked off-mesh cannot trigger a Warp loop.
+        if (NavMesh.SamplePosition(body, out NavMeshHit hit, AgentRecoverSampleRadius, agent.areaMask)
+            && PlanarDistance(hit.position, body) < AgentResyncDistance * 0.5f)
+        {
+            agent.Warp(hit.position);
+            ClearNavRequest();
+        }
+    }
+
+    static float PlanarDistance(Vector3 a, Vector3 b)
+    {
+        a.y = 0f;
+        b.y = 0f;
+        return Vector3.Distance(a, b);
+    }
+
+    public void ClearNavRequest()
+    {
+        navHasRequest = false;
+        navLastRepathTime = -10f;
     }
 
     void ApplyKnockbackAndGravityOnly()
@@ -314,6 +372,23 @@ public class EnemyMotor : MonoBehaviour
         ApplyMove(dir, dir);
     }
 
+    /// <summary>
+    /// Move along a NavMeshAgent desired velocity. Direction comes from the agent;
+    /// magnitude becomes a 0..1 throttle against <paramref name="referenceSpeed"/>
+    /// (the agent.speed it was computed with), so braking and avoidance slowdowns survive
+    /// while this enemy's own speed settings still set the top speed.
+    /// </summary>
+    public void SetMoveVelocity(Vector3 velocity, float referenceSpeed)
+    {
+        velocity.y = 0f;
+        ApplyMove(velocity, velocity);
+        if (moveDirection.sqrMagnitude > 0.0001f && referenceSpeed > 0.0001f)
+            moveThrottle = Mathf.Clamp01(velocity.magnitude / referenceSpeed);
+    }
+
+    /// <summary>World velocity this motor will try to apply next Move (before collisions).</summary>
+    public Vector3 RequestedVelocity => moveDirection * (GetActiveSpeed() * moveThrottle);
+
     /// <summary>Move one way while looking another. Used when holding turns into a strafe.</summary>
     public void SetMoveAndFacing(Vector3 moveDir, Vector3 faceDir)
     {
@@ -336,6 +411,7 @@ public class EnemyMotor : MonoBehaviour
 
         dir.y = 0f;
         faceDir.y = 0f;
+        moveThrottle = 1f;
         moveDirection = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.zero;
         aimDirection = faceDir.sqrMagnitude > 0.0001f ? faceDir.normalized : moveDirection;
         faceMoveSeparately = moveDirection.sqrMagnitude > 0.0001f
@@ -345,6 +421,7 @@ public class EnemyMotor : MonoBehaviour
 
     public void Stop()
     {
+        moveThrottle = 1f;
         moveDirection = Vector3.zero;
         aimDirection = Vector3.zero;
         faceMoveSeparately = false;

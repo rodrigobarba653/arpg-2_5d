@@ -409,6 +409,9 @@ public class EnemyAI : MonoBehaviour
     float strafeStuck;
     float approachStuck;
     Vector3 approachStuckPos;
+
+    /// <summary>Branch that owns the motor this frame. Debug only (EnemyNavigationDebug).</summary>
+    public string LocomotionOwner { get; private set; } = "None";
     Vector3 spawnHome;
 
     const int TrailCapacity = 10;
@@ -666,6 +669,7 @@ public class EnemyAI : MonoBehaviour
         // Ambient walker: ignore the player completely.
         if (patrolOnly)
         {
+            LocomotionOwner = "PatrolOnly";
             TickPatrolOnly();
             return;
         }
@@ -673,6 +677,7 @@ public class EnemyAI : MonoBehaviour
         // Event reveal / cinematic hold: idle (and fall), no notice or attack.
         if (combatHeldByEvent)
         {
+            LocomotionOwner = "EventHold";
             TickEventCombatHold();
             return;
         }
@@ -693,6 +698,7 @@ public class EnemyAI : MonoBehaviour
 
         if (!player)
         {
+            LocomotionOwner = "PatrolOnly (no player)";
             TickPatrolOnly();
             return;
         }
@@ -743,6 +749,7 @@ public class EnemyAI : MonoBehaviour
             // Push rushers keep closing during a short alert instead of freezing.
             if (openingRushing && motor != null && motor.moveType != EnemyMotor.EnemyMoveType.Fixed)
             {
+                LocomotionOwner = "Alert + OpeningRush";
                 if (chaseSpeed > 0f)
                     motor.activeSpeedOverride = chaseSpeed;
                 else
@@ -751,6 +758,7 @@ public class EnemyAI : MonoBehaviour
             }
             else
             {
+                LocomotionOwner = "Alert";
                 motor.Stop();
             }
 
@@ -777,6 +785,7 @@ public class EnemyAI : MonoBehaviour
 
         if (meleeLocking || rangedLocking)
         {
+            LocomotionOwner = "Attack";
             motor.Stop();
             return;
         }
@@ -785,6 +794,7 @@ public class EnemyAI : MonoBehaviour
         // frame it ends. The chart samples again on the next frame.
         if (isDefending)
         {
+            LocomotionOwner = "Reaction: Defend";
             defendTimer -= EnemyClock.deltaTime;
             HoldDefendFacing();
 
@@ -810,6 +820,7 @@ public class EnemyAI : MonoBehaviour
         // ranged attacks / defense / hit reactions align correctly.
         if (motor != null && motor.moveType == EnemyMotor.EnemyMoveType.Fixed)
         {
+            LocomotionOwner = "Fixed";
             motor.Stop();
 
             if (seesPlayer)
@@ -892,6 +903,7 @@ public class EnemyAI : MonoBehaviour
             && !alwaysDetectPlayer
             && returningToPatrol)
         {
+            LocomotionOwner = "ReturnToPatrol";
             lostDetectBreadcrumbUntil = 0f;
             TickReturnToPatrol();
             return;
@@ -909,6 +921,7 @@ public class EnemyAI : MonoBehaviour
         // Exclusive: left detect, follow player breadcrumbs only (no strafe / reactions move).
         if (lostDetectPursue)
         {
+            LocomotionOwner = "Breadcrumbs";
             approachStuck = 0f;
             strafing = false;
             investigatingLastSeen = false;
@@ -934,6 +947,7 @@ public class EnemyAI : MonoBehaviour
             // Lost detect range: finish the trail / last-seen before resuming patrol.
             if (hasLastKnown)
             {
+                LocomotionOwner = "LastSeenTrail";
                 if (chaseSpeed > 0f)
                     motor.activeSpeedOverride = chaseSpeed;
                 else
@@ -953,11 +967,13 @@ public class EnemyAI : MonoBehaviour
                 && useHomeTrail && homeTrailCount > 0
                 && homeDelta.magnitude > Mathf.Max(2f, patrol != null ? patrol.arriveDistance * 3f : 2f))
             {
+                LocomotionOwner = "ReturnToPatrol";
                 BeginReturnToPatrol();
                 TickReturnToPatrol();
                 return;
             }
 
+            LocomotionOwner = "Patrol";
             motor.activeSpeedOverride = patrolSpeed;
             if (patrol != null && patrol.HasRoute)
                 patrol.Tick(transform, motor);
@@ -995,6 +1011,7 @@ public class EnemyAI : MonoBehaviour
         {
             if (openingRushing)
             {
+                LocomotionOwner = "OpeningRush";
                 strafing = false;
                 TickOpeningRushApproach();
                 return;
@@ -1002,6 +1019,7 @@ public class EnemyAI : MonoBehaviour
 
             if (holding)
             {
+                LocomotionOwner = "Reaction: Hold";
                 if (!strafing)
                     BeginStrafe();
 
@@ -1012,6 +1030,7 @@ public class EnemyAI : MonoBehaviour
 
             if (steppingBack)
             {
+                LocomotionOwner = "Reaction: StepBack";
                 strafing = false;
                 float backTo = stopDistance + reactions.StepBackDistance;
                 if (dist >= backTo)
@@ -1035,6 +1054,7 @@ public class EnemyAI : MonoBehaviour
 
             if (strafing && InOrbit(dist))
             {
+                LocomotionOwner = "Strafe";
                 ApplyStrafeSpeed(false);
                 LooseStrafe(player.position, orbit);
                 return;
@@ -1042,6 +1062,7 @@ public class EnemyAI : MonoBehaviour
 
             if (dist <= orbit)
             {
+                LocomotionOwner = "Strafe";
                 if (!strafing)
                     BeginStrafe();
 
@@ -1053,6 +1074,7 @@ public class EnemyAI : MonoBehaviour
 
         // Outside orbit (or outside notice cone but still inside disengage):
         // chase the live player. Breadcrumbs / last-seen must not own the motor here.
+        LocomotionOwner = "Chase";
         strafing = false;
         ApproachChaseTarget(orbit);
     }
@@ -1086,23 +1108,9 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        if (!EnemyNavigation.HasAgent(motor))
-        {
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, crumb);
+        if (EnemyNavigation.UsesFallback(status))
             ApproachWithoutNavMesh(crumb);
-            return;
-        }
-
-        Vector3 goal = crumb;
-        if (!EnemyNavigation.SampleReachableFrom(transform.position, goal, out goal))
-        {
-            ApproachWithoutNavMesh(crumb);
-            return;
-        }
-
-        if (EnemyNavigation.TrySteer(motor, transform.position, goal, out Vector3 moveDir))
-            motor.SetMoveDirection(moveDir);
-        else
-            motor.Stop();
     }
 
     void ApproachChaseTarget(float orbit)
@@ -1132,33 +1140,37 @@ public class EnemyAI : MonoBehaviour
             }
         }
 
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, targetPos);
+
         // BattleRing (and any scene without a bake): still close on surround slots
         // with physics probes so we can enter the strafe band.
-        if (!EnemyNavigation.HasAgent(motor))
+        if (EnemyNavigation.UsesFallback(status))
         {
             ApproachWithoutNavMesh(targetPos);
             return;
         }
 
-        Vector3 steerGoal = targetPos;
-        if (!EnemyNavigation.SampleReachableFrom(transform.position, steerGoal, out steerGoal))
-        {
-            // While on crumbs, never snap back to the live player (that was the fight).
-            ApproachWithoutNavMesh(usingCrumbs ? targetPos : liveTarget);
-            return;
-        }
+        if (EnemyNavigation.IsMoving(status) && MoveIsStrafe(motor.MoveIntent))
+            ApplyStrafeSpeed(false);
 
-        if (EnemyNavigation.TrySteer(motor, transform.position, steerGoal, out Vector3 moveDir))
+        TickNavProgress(status);
+    }
+
+    /// <summary>
+    /// Stuck tracking for agent-driven moves. Moving counts only if the body actually
+    /// advances; Pending / Arrived are legitimate pauses, Invalid counts as stuck.
+    /// </summary>
+    void TickNavProgress(EnemyNavigation.NavStatus status)
+    {
+        switch (status)
         {
-            TickApproachStuck(false);
-            if (MoveIsStrafe(moveDir))
-                ApplyStrafeSpeed(false);
-            motor.SetMoveDirection(moveDir);
-        }
-        else
-        {
-            motor.Stop();
-            TickApproachStuck(true);
+            case EnemyNavigation.NavStatus.Pending:
+            case EnemyNavigation.NavStatus.Arrived:
+                TickApproachStuck(false);
+                break;
+            default:
+                TickApproachStuck(true);
+                break;
         }
     }
 
@@ -1281,8 +1293,14 @@ public class EnemyAI : MonoBehaviour
         lostDetectBreadcrumbUntil = 0f;
     }
 
+    /// <summary>
+    /// Explicit fallback for scenes / agents without a usable NavMesh only
+    /// (NavStatus NoNavMesh / OffNavMesh). Never used for pending or partial paths.
+    /// </summary>
     void ApproachWithoutNavMesh(Vector3 targetPos)
     {
+        EnemyNavigationDebug.For(motor)?.RecordFallback("ApproachWithoutNavMesh");
+
         Vector3 flat = targetPos - transform.position;
         flat.y = 0f;
         if (flat.sqrMagnitude < 0.0001f)
@@ -1308,9 +1326,7 @@ public class EnemyAI : MonoBehaviour
 
     void RecordSighting(Vector3 worldPos)
     {
-        Vector3 point = worldPos;
-        if (!EnemyNavigation.SampleReachableFrom(transform.position, worldPos, out point))
-            point = worldPos;
+        EnemyNavigation.SnapToNavMesh(worldPos, out Vector3 point);
 
         hasLastKnown = true;
         investigatingLastSeen = false;
@@ -1426,31 +1442,37 @@ public class EnemyAI : MonoBehaviour
         }
 
         lastSeenWaitTimer = 0f;
-        if (EnemyNavigation.TrySteer(motor, transform.position, goal, out Vector3 moveDir))
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, goal);
+        if (EnemyNavigation.UsesFallback(status))
         {
-            TickApproachStuck(false);
-            motor.SetMoveDirection(moveDir);
-        }
-        else
-        {
-            // Can't path to this crumb — skip it.
-            TickApproachStuck(true);
-            PopNewestTrailPoint();
-            motor.Stop();
-        }
-    }
-
-    void ApproachByPathCorners(Vector3 worldGoal)
-    {
-        if (EnemyNavigation.TrySteerCornersOnly(motor, transform.position, worldGoal, out Vector3 moveDir))
-        {
-            TickApproachStuck(false);
-            motor.SetMoveDirection(moveDir);
+            ApproachWithoutNavMesh(goal);
             return;
         }
 
-        motor.Stop();
-        TickApproachStuck(true);
+        // Invalid, or the agent reached the end of a partial path short of the crumb:
+        // this crumb can't be reached — skip it.
+        if (status == EnemyNavigation.NavStatus.Invalid || status == EnemyNavigation.NavStatus.Arrived)
+        {
+            TickApproachStuck(true);
+            PopNewestTrailPoint();
+            motor.Stop();
+            return;
+        }
+
+        TickNavProgress(status);
+    }
+
+    /// <summary>Detecting the player through a wall with no trail: let the agent path to the live position.</summary>
+    void ApproachByPathCorners(Vector3 worldGoal)
+    {
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, worldGoal);
+        if (EnemyNavigation.UsesFallback(status))
+        {
+            ApproachWithoutNavMesh(worldGoal);
+            return;
+        }
+
+        TickNavProgress(status);
     }
 
     Vector3 GetPatrolHome()
@@ -1533,19 +1555,14 @@ public class EnemyAI : MonoBehaviour
         }
 
         // Straight at the body — no surround offset during the opener.
-        if (!EnemyNavigation.HasAgent(motor))
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, player.position);
+        if (EnemyNavigation.UsesFallback(status))
         {
             ApproachWithoutNavMesh(player.position);
             return;
         }
 
-        if (EnemyNavigation.TrySteer(motor, transform.position, player.position, out Vector3 moveDir))
-        {
-            TickApproachStuck(false);
-            motor.SetMoveDirection(moveDir);
-        }
-        else
-            ApproachWithoutNavMesh(player.position);
+        TickNavProgress(status);
     }
 
     void BeginReturnToPatrol()
@@ -1633,9 +1650,21 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        if (EnemyNavigation.TrySteer(motor, transform.position, GetPatrolHome(), out Vector3 dir))
-            motor.SetMoveDirection(dir);
-        else
+        Vector3 homePoint = GetPatrolHome();
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, homePoint);
+        if (EnemyNavigation.UsesFallback(status))
+        {
+            if (EnemyNavigation.TryUnblockedDir(motor, transform.position, homePoint - transform.position, out Vector3 dir))
+                motor.SetMoveDirection(dir);
+            else
+            {
+                motor.Stop();
+                FinishReturnToPatrol();
+            }
+            return;
+        }
+
+        if (status == EnemyNavigation.NavStatus.Invalid || status == EnemyNavigation.NavStatus.Arrived)
         {
             motor.Stop();
             FinishReturnToPatrol();
@@ -1696,8 +1725,8 @@ public class EnemyAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Walk reverse along recorded footsteps with direct steering (no NavMesh
-    /// corner-cutting). Returns true while still owning the motor this frame.
+    /// Walk reverse along recorded footsteps; the agent paths crumb to crumb.
+    /// Returns true while still owning the motor this frame.
     /// </summary>
     bool TickHomeTrailReturn()
     {
@@ -1730,22 +1759,29 @@ public class EnemyAI : MonoBehaviour
             return true;
         }
 
-        Vector3 toCrumb = crumb - transform.position;
-        toCrumb.y = 0f;
-
-        // Direct step toward the crumb — denser than NavMesh elbows, already walked.
-        if (toCrumb.sqrMagnitude > 0.0001f
-            && EnemyNavigation.TryUnblockedDir(motor, transform.position, toCrumb.normalized, out Vector3 slid))
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, crumb);
+        if (EnemyNavigation.IsMoving(status) || status == EnemyNavigation.NavStatus.Pending)
         {
-            motor.SetMoveDirection(slid);
             TickHomeTrailStuck(moved: true);
             return true;
         }
 
-        // Fallback: NavMesh toward this crumb only.
-        if (EnemyNavigation.TrySteer(motor, transform.position, crumb, out Vector3 navDir))
+        // Agent at the end of its path short of this crumb: the crumb is unreachable, skip it.
+        if (status == EnemyNavigation.NavStatus.Arrived)
         {
-            motor.SetMoveDirection(navDir);
+            AdvanceHomeTrailTarget();
+            return true;
+        }
+
+        // No usable NavMesh: direct step toward the crumb (already walked once).
+        Vector3 toCrumb = crumb - transform.position;
+        toCrumb.y = 0f;
+        if (EnemyNavigation.UsesFallback(status)
+            && toCrumb.sqrMagnitude > 0.0001f
+            && EnemyNavigation.TryUnblockedDir(motor, transform.position, toCrumb.normalized, out Vector3 slid))
+        {
+            EnemyNavigationDebug.For(motor)?.RecordFallback("HomeTrail direct step (no NavMesh)");
+            motor.SetMoveDirection(slid);
             TickHomeTrailStuck(moved: true);
             return true;
         }
@@ -1820,11 +1856,18 @@ public class EnemyAI : MonoBehaviour
 
         approachStuck = 0f;
 
-        // Still in detect hysteresis → chase keeps priority; peel with direct
-        // physics approach instead of abandoning for home/last-seen.
+        // Still in detect hysteresis → chase keeps priority. With a NavMesh, drop the
+        // path and let the agent plan again (at most once per stuck window) instead of
+        // shoving at the player; physics probing is only for scenes without one.
         if (player != null && (alwaysDetectPlayer || chasing))
         {
-            ApproachWithoutNavMesh(player.position);
+            if (EnemyNavigation.HasAgent(motor))
+            {
+                EnemyNavigation.ForceRepath(motor);
+                EnemyNavigationDebug.For(motor)?.RecordFallback("Stuck: ForceRepath");
+            }
+            else
+                ApproachWithoutNavMesh(player.position);
             return;
         }
 
