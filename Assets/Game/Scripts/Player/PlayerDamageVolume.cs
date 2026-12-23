@@ -12,7 +12,7 @@ public class PlayerDamageVolume : MonoBehaviour
     [Tooltip("Damage dealt each hit. Same path as enemy melee/projectiles.")]
     public int damage = 1;
 
-    [Tooltip("Normal = usual Hit anim. Electrocute / Burn = status pose + VFX (reusable with enemies).")]
+    [Tooltip("Normal = usual Hit anim. Electrocute / SteamBurn = status pose + VFX (reusable with enemies).")]
     public DamageType damageType = DamageType.Normal;
 
     [Tooltip("Heavy hits interrupt Thunder Punch armor.")]

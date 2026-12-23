@@ -3,7 +3,7 @@ using UnityEngine;
 public class EnemyProjectile : MonoBehaviour
 {
     public int damage = 5;
-    [Tooltip("Normal Hit, or Electrocute/Burn status on the player.")]
+    [Tooltip("Normal Hit, or Electrocute/SteamBurn status on the player.")]
     public DamageType damageType = DamageType.Normal;
     [Tooltip("Heavy hits interrupt Thunder Punch armor.")]
     public bool isHeavy;

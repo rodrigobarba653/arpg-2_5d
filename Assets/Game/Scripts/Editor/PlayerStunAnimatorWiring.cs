@@ -1,12 +1,15 @@
 #if UNITY_EDITOR
-using System.IO;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// Builds editable Jyn-Stun-* clips as copies of Jyn-Hurt_* (Hurt is never modified),
-/// wires BlendTree Jyn-Stun, and points Stun / StunCombat states at that tree only.
+/// Builds editable Jyn-Stun-* / Jyn-StunCombat-* clips from Hurt / Jump / Roll
+/// (recipe from Jyn-Stun-Down). StunCombat uses WEAPON sheets on WeaponBody.
+/// Hurt clips are never modified.
+///
+/// Per direction (10 keys @ 10 fps):
+/// 1-2 Hurt, 3 Jump frame 11, 4-9 Roll frame 6 (hold), 10 Jump frame 1.
 /// </summary>
 public static class PlayerStunAnimatorWiring
 {
@@ -14,32 +17,44 @@ public static class PlayerStunAnimatorWiring
     const string AxController = "Assets/Game/Animations/Ax/AxPlayer.controller";
     const string JynSpriteFolder = "Assets/Game/Animations/Jyn/Jyn-Sprite";
     const string JynStunBlendTree = "Assets/Game/Animations/Jyn/BlendTree/Jyn-Stun.asset";
+    const string JynStunCombatBlendTree = "Assets/Game/Animations/Jyn/BlendTree/Jyn-StunCombat.asset";
     const string JynHurtBlendTree = "Assets/Game/Animations/Jyn/BlendTree/Jyn-Hurt.asset";
+    const string HurtSheet = "Assets/Game/Animations/Jyn/Jyn-Sprite/Jyn-Hurt.png";
+    const string JumpSheet = "Assets/Game/Animations/Jyn/Jyn-Sprite/Jyn-Jump.png";
+    const string RollSheet = "Assets/Game/Animations/Jyn/Jyn-Sprite/Jyn-Roll.png";
+    const string WeaponHurtSheet = "Assets/Game/Animations/Jyn/Jyn-Sprite/JynWEAPON-Hurt.png";
+    const string WeaponJumpSheet = "Assets/Game/Animations/Jyn/Jyn-Sprite/JynWEAPON-Jump.png";
+    const string WeaponRollSheet = "Assets/Game/Animations/Jyn/Jyn-Sprite/JynWEAPON-Roll.png";
 
+    // Sheet row order (matches Hurt_0..Hurt_7).
     static readonly string[] Directions =
     {
-        "Down", "DownLeft", "DownRight", "Left", "Right", "Up", "UpLeft", "UpRight"
+        "Down", "DownLeft", "Left", "UpLeft", "Up", "UpRight", "Right", "DownRight"
     };
 
-    [MenuItem("Tools/TOM/Player/Rebuild Jyn-Stun Clips From Hurt (Hurt untouched)")]
+    const int JumpFramesPerDir = 12;
+    const int WeaponJumpFramesPerDir = 7;
+    const int RollFramesPerDir = 7;
+
+    [MenuItem("Tools/TOM/Player/Rebuild Jyn-Stun + StunCombat Clips")]
     public static void RebuildJynStunClipsMenu()
     {
-        RebuildJynStunClipsFromHurt();
-        WireStunStatesToStunBlendTree(JynController, JynStunBlendTree);
+        RebuildJynStunClipsFromSheets(combat: false);
+        RebuildJynStunClipsFromSheets(combat: true);
+        WireStunStatesToStunBlendTrees(JynController);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Debug.Log(
-            "[StunAnimator] Jyn-Stun-* clips rebuilt. " +
-            "Stun/StunCombat → Jyn-Stun blend (full anim on Electrocute/Burn). " +
-            "Hurt was not modified.");
+            "[StunAnimator] Jyn-Stun-* + Jyn-StunCombat-* rebuilt. " +
+            "Stun → Jyn-Stun, StunCombat → Jyn-StunCombat (WEAPON on WeaponBody).");
     }
 
-    [MenuItem("Tools/TOM/Player/Wire Jyn Stun States → Jyn-Stun Blend")]
+    [MenuItem("Tools/TOM/Player/Wire Jyn Stun States → Stun / StunCombat Blends")]
     public static void WireJynStunToStunBlendMenu()
     {
-        WireStunStatesToStunBlendTree(JynController, JynStunBlendTree);
+        WireStunStatesToStunBlendTrees(JynController);
         AssetDatabase.SaveAssets();
-        Debug.Log("[StunAnimator] Jyn Stun/StunCombat → Jyn-Stun blend tree.");
+        Debug.Log("[StunAnimator] Jyn Stun → Jyn-Stun, StunCombat → Jyn-StunCombat.");
     }
 
     [MenuItem("Tools/TOM/Player/Wire Stun States Only (Keep Existing Motions)")]
@@ -64,9 +79,8 @@ public static class PlayerStunAnimatorWiring
         }
     }
 
-    static void RebuildJynStunClipsFromHurt()
+    static void RebuildJynStunClipsFromSheets(bool combat)
     {
-        // Hurt blend tree defines child order / positions — copy structure, swap motions.
         var hurtTree = AssetDatabase.LoadAssetAtPath<BlendTree>(JynHurtBlendTree);
         if (hurtTree == null)
         {
@@ -74,81 +88,174 @@ public static class PlayerStunAnimatorWiring
             return;
         }
 
+        var hurtSprites = LoadSheetSprites(HurtSheet);
+        var jumpSprites = LoadSheetSprites(JumpSheet);
+        var rollSprites = LoadSheetSprites(RollSheet);
+        var weaponHurtSprites = LoadSheetSprites(WeaponHurtSheet);
+        var weaponJumpSprites = combat ? LoadSheetSprites(WeaponJumpSheet) : null;
+        var weaponRollSprites = combat ? LoadSheetSprites(WeaponRollSheet) : null;
+        if (hurtSprites.Length < Directions.Length
+            || jumpSprites.Length < Directions.Length * JumpFramesPerDir
+            || rollSprites.Length < Directions.Length * RollFramesPerDir
+            || weaponHurtSprites.Length < Directions.Length
+            || (combat && (weaponJumpSprites.Length < Directions.Length * WeaponJumpFramesPerDir
+                           || weaponRollSprites.Length < Directions.Length * RollFramesPerDir)))
+        {
+            Debug.LogError("[StunAnimator] Sprite sheet frame counts do not match expected layout.");
+            return;
+        }
+
+        string prefix = combat ? "Jyn-StunCombat" : "Jyn-Stun";
+        string treePath = combat ? JynStunCombatBlendTree : JynStunBlendTree;
         var stunMotions = new Motion[Directions.Length];
         for (int i = 0; i < Directions.Length; i++)
         {
             string dir = Directions[i];
-            string hurtPath = $"{JynSpriteFolder}/Jyn-Hurt_{dir}.anim";
-            string stunPath = $"{JynSpriteFolder}/Jyn-Stun-{dir}.anim";
+            string stunPath = $"{JynSpriteFolder}/{prefix}-{dir}.anim";
 
-            var hurtClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(hurtPath);
-            if (hurtClip == null)
+            Sprite hurt = hurtSprites[i];
+            Sprite jump11 = jumpSprites[i * JumpFramesPerDir + 11];
+            Sprite jump1 = jumpSprites[i * JumpFramesPerDir + 0];
+            Sprite roll6 = rollSprites[i * RollFramesPerDir + 5];
+
+            Sprite[] weaponFrames;
+            if (combat)
             {
-                Debug.LogError($"[StunAnimator] Missing Hurt clip: {hurtPath}");
-                return;
+                // WEAPON-Jump only has 7 frames/dir — use last frame for body Jump 11.
+                Sprite wHurt = weaponHurtSprites[i];
+                Sprite wJump11 = weaponJumpSprites[i * WeaponJumpFramesPerDir + 6];
+                Sprite wJump1 = weaponJumpSprites[i * WeaponJumpFramesPerDir + 0];
+                Sprite wRoll6 = weaponRollSprites[i * RollFramesPerDir + 5];
+                weaponFrames = new[]
+                {
+                    wHurt, wHurt, wJump11, wRoll6, wRoll6, wRoll6, wRoll6, wRoll6, wRoll6, wJump1
+                };
+            }
+            else
+            {
+                Sprite weapon = weaponHurtSprites[i];
+                weaponFrames = new[]
+                {
+                    weapon, weapon, weapon, weapon, weapon, weapon, weapon, weapon, weapon, weapon
+                };
             }
 
-            // Independent editable copy. Never overwrite Hurt.
-            if (File.Exists(stunPath))
-                AssetDatabase.DeleteAsset(stunPath);
-
-            if (!AssetDatabase.CopyAsset(hurtPath, stunPath))
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(stunPath);
+            if (clip == null)
             {
-                Debug.LogError($"[StunAnimator] CopyAsset failed: {hurtPath} → {stunPath}");
-                return;
+                clip = new AnimationClip { name = $"{prefix}-{dir}", frameRate = 10f };
+                AssetDatabase.CreateAsset(clip, stunPath);
             }
 
-            var stunClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(stunPath);
-            if (stunClip == null)
-            {
-                Debug.LogError($"[StunAnimator] Stun clip missing after copy: {stunPath}");
-                return;
-            }
+            clip.name = $"{prefix}-{dir}";
+            clip.frameRate = 10f;
+            clip.ClearCurves();
 
-            stunClip.name = $"Jyn-Stun-{dir}";
-            EditorUtility.SetDirty(stunClip);
-            stunMotions[i] = stunClip;
+            var body = new ObjectReferenceKeyframe[10];
+            Sprite[] bodyFrames =
+            {
+                hurt, hurt, jump11, roll6, roll6, roll6, roll6, roll6, roll6, jump1
+            };
+            for (int k = 0; k < bodyFrames.Length; k++)
+                body[k] = new ObjectReferenceKeyframe { time = k * 0.1f, value = bodyFrames[k] };
+
+            var weaponKeys = new ObjectReferenceKeyframe[10];
+            for (int k = 0; k < weaponKeys.Length; k++)
+                weaponKeys[k] = new ObjectReferenceKeyframe { time = k * 0.1f, value = weaponFrames[k] };
+
+            var bodyBinding = EditorCurveBinding.PPtrCurve("", typeof(SpriteRenderer), "m_Sprite");
+            var weaponBinding = EditorCurveBinding.PPtrCurve("WeaponBody", typeof(SpriteRenderer), "m_Sprite");
+            AnimationUtility.SetObjectReferenceCurve(clip, bodyBinding, body);
+            AnimationUtility.SetObjectReferenceCurve(clip, weaponBinding, weaponKeys);
+
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = false;
+            settings.stopTime = 1f;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            EditorUtility.SetDirty(clip);
+            stunMotions[i] = clip;
         }
 
-        var stunTree = AssetDatabase.LoadAssetAtPath<BlendTree>(JynStunBlendTree);
+        var stunTree = AssetDatabase.LoadAssetAtPath<BlendTree>(treePath);
         if (stunTree == null)
         {
-            stunTree = new BlendTree { name = "Jyn-Stun" };
-            AssetDatabase.CreateAsset(stunTree, JynStunBlendTree);
+            stunTree = new BlendTree { name = prefix };
+            AssetDatabase.CreateAsset(stunTree, treePath);
         }
 
-        stunTree.name = "Jyn-Stun";
+        stunTree.name = prefix;
         stunTree.blendType = hurtTree.blendType;
         stunTree.blendParameter = hurtTree.blendParameter;
         stunTree.blendParameterY = hurtTree.blendParameterY;
         stunTree.useAutomaticThresholds = hurtTree.useAutomaticThresholds;
 
-        // Clear children then rebuild from Hurt layout + Stun clips.
         var so = new SerializedObject(stunTree);
         var children = so.FindProperty("m_Childs");
         children.ClearArray();
         so.ApplyModifiedPropertiesWithoutUndo();
 
         var hurtChildren = hurtTree.children;
-        for (int i = 0; i < hurtChildren.Length && i < stunMotions.Length; i++)
+        for (int i = 0; i < hurtChildren.Length; i++)
         {
-            stunTree.AddChild(stunMotions[i], hurtChildren[i].position);
+            Motion motion = stunMotions[0];
+            string hurtName = hurtChildren[i].motion != null ? hurtChildren[i].motion.name : "";
+            for (int d = 0; d < Directions.Length; d++)
+            {
+                if (hurtName.IndexOf(Directions[d], System.StringComparison.Ordinal) >= 0)
+                {
+                    motion = stunMotions[d];
+                    break;
+                }
+            }
+
+            stunTree.AddChild(motion, hurtChildren[i].position);
             var kids = stunTree.children;
-            kids[i].threshold = hurtChildren[i].threshold;
-            kids[i].timeScale = hurtChildren[i].timeScale;
-            kids[i].cycleOffset = hurtChildren[i].cycleOffset;
-            kids[i].mirror = hurtChildren[i].mirror;
+            kids[kids.Length - 1].threshold = hurtChildren[i].threshold;
+            kids[kids.Length - 1].timeScale = hurtChildren[i].timeScale;
+            kids[kids.Length - 1].cycleOffset = hurtChildren[i].cycleOffset;
+            kids[kids.Length - 1].mirror = hurtChildren[i].mirror;
             stunTree.children = kids;
         }
 
         EditorUtility.SetDirty(stunTree);
-        Debug.Log($"[StunAnimator] Wrote {Directions.Length} Jyn-Stun-* clips + {JynStunBlendTree}");
+        Debug.Log($"[StunAnimator] Wrote {Directions.Length} {prefix}-* clips + {treePath}");
     }
 
-    static void WireStunStatesToStunBlendTree(string controllerPath, string stunBlendTreePath)
+    static Sprite[] LoadSheetSprites(string assetPath)
+    {
+        var assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+        var list = new System.Collections.Generic.List<Sprite>();
+        for (int i = 0; i < assets.Length; i++)
+        {
+            if (assets[i] is Sprite s)
+                list.Add(s);
+        }
+
+        list.Sort((a, b) =>
+        {
+            int ai = ExtractTrailingInt(a.name);
+            int bi = ExtractTrailingInt(b.name);
+            return ai.CompareTo(bi);
+        });
+        return list.ToArray();
+    }
+
+    static int ExtractTrailingInt(string name)
+    {
+        int i = name.Length - 1;
+        while (i >= 0 && char.IsDigit(name[i]))
+            i--;
+        if (i == name.Length - 1)
+            return 0;
+        return int.TryParse(name.Substring(i + 1), out int n) ? n : 0;
+    }
+
+    static void WireStunStatesToStunBlendTrees(string controllerPath)
     {
         var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
-        var stunTree = AssetDatabase.LoadAssetAtPath<BlendTree>(stunBlendTreePath);
+        var stunTree = AssetDatabase.LoadAssetAtPath<BlendTree>(JynStunBlendTree);
+        var stunCombatTree = AssetDatabase.LoadAssetAtPath<BlendTree>(JynStunCombatBlendTree);
         if (controller == null || stunTree == null)
         {
             Debug.LogError($"[StunAnimator] Missing controller or stun tree.");
@@ -170,7 +277,6 @@ public static class PlayerStunAnimatorWiring
             return;
         }
 
-        // Never assign hurt.motion to Stun — always the Stun blend tree.
         var stun = FindOrCreateState(sm, "Stun", new Vector3(-150f, -200f, 0f));
         stun.motion = stunTree;
         stun.speed = 1f;
@@ -185,10 +291,10 @@ public static class PlayerStunAnimatorWiring
         }
         EnsureAnyStateTransition(sm, stun, needCombat: false);
 
-        if (hurtCombat != null)
+        if (hurtCombat != null && stunCombatTree != null)
         {
             var stunCombat = FindOrCreateState(sm, "StunCombat", new Vector3(-380f, -200f, 0f));
-            stunCombat.motion = stunTree;
+            stunCombat.motion = stunCombatTree;
             stunCombat.speed = 1f;
             stunCombat.writeDefaultValues = hurtCombat.writeDefaultValues;
             ClearTransitions(stunCombat);

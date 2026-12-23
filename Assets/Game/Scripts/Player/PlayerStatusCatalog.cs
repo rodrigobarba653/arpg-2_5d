@@ -1,7 +1,8 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
-/// Default pose sets + VFX for Electrocute/Burn. Lives in Resources so runtime
+/// Default pose sets + VFX for Electrocute/SteamBurn. Lives in Resources so runtime
 /// can fill empty PlayerStatusEffects slots without relying on the Wire menu.
 /// </summary>
 [CreateAssetMenu(menuName = "TOM/Player/Status Catalog", fileName = "PlayerStatusCatalog")]
@@ -12,7 +13,8 @@ public class PlayerStatusCatalog : ScriptableObject
     public PlayerStatusPoseSet jynPose;
     public PlayerStatusPoseSet axPose;
     public GameObject electrocuteVfx;
-    public GameObject burnVfx;
+    [FormerlySerializedAs("burnVfx")]
+    public GameObject steamBurnVfx;
 
     static PlayerStatusCatalog cached;
 

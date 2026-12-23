@@ -200,7 +200,7 @@ public class PlayerHealth : MonoBehaviour
     }
 
     /// <summary>
-    /// Extends i-frames + movement lock (used by Electrocute/Burn for full stun).
+    /// Extends i-frames + movement lock (used by Electrocute/SteamBurn for full stun).
     /// </summary>
     public void BeginStatusLock(float seconds)
     {
@@ -247,7 +247,7 @@ public class PlayerHealth : MonoBehaviour
     }
 
     /// <summary>
-    /// Same as enemy hits. Electrocute/Burn still play Hit, then stun pose + VFX
+    /// Same as enemy hits. Electrocute/SteamBurn still play Hit, then stun pose + VFX
     /// via <see cref="PlayerStatusEffects"/>.
     /// Non-heavy hits during Thunder Punch chip HP + flash without suspending the punch.
     /// </summary>
@@ -265,7 +265,7 @@ public class PlayerHealth : MonoBehaviour
         if (activeStatus != null && activeStatus.IsActive)
             return;
 
-        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.Burn;
+        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.SteamBurn;
         bool armorThrough = !isHeavy && !statusHit && AbsorbsNonHeavyHits();
 
         PlayerCombatController combat = GetComponent<PlayerCombatController>();

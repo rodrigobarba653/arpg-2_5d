@@ -52,19 +52,19 @@ public static class PlayerStatusEffectsSetup
             status.electrocute.vfxWorldOffset = new Vector3(0f, 1.1f, 0f);
             status.electrocute.vfxWorldScale = 0.55f;
 
-            if (status.burn == null)
-                status.burn = new PlayerStatusEffects.Profile();
-            status.burn.type = DamageType.Burn;
-            if (status.burn.hurtLeadIn < 0f)
-                status.burn.hurtLeadIn = 0.05f;
-            if (status.burn.duration < 0.8f)
-                status.burn.duration = 0.85f;
-            status.burn.flashColor = new Color(1f, 0.35f, 0.1f, 1f);
-            status.burn.flashStrength = 1f;
-            status.burn.flickerInterval = 0.05f;
-            status.burn.vfxPrefab = burn;
-            status.burn.vfxWorldOffset = new Vector3(0f, 1.1f, 0f);
-            status.burn.vfxWorldScale = 0.55f;
+            if (status.steamBurn == null)
+                status.steamBurn = new PlayerStatusEffects.Profile();
+            status.steamBurn.type = DamageType.SteamBurn;
+            if (status.steamBurn.hurtLeadIn < 0f)
+                status.steamBurn.hurtLeadIn = 0.05f;
+            if (status.steamBurn.duration < 0.8f)
+                status.steamBurn.duration = 0.85f;
+            status.steamBurn.flashColor = new Color(1f, 0.12f, 0.08f, 1f);
+            status.steamBurn.flashStrength = 1f;
+            status.steamBurn.flickerInterval = 0.05f;
+            status.steamBurn.vfxPrefab = burn;
+            status.steamBurn.vfxWorldOffset = new Vector3(0f, 1.0f, 0f);
+            status.steamBurn.vfxWorldScale = 0.45f;
 
             EditorUtility.SetDirty(status);
             PrefabUtility.SaveAsPrefabAsset(root, prefabPath);

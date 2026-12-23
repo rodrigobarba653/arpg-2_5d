@@ -1,8 +1,9 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
-/// Electrocute / Burn / status. Plays Stun / StunCombat (Jyn-Stun-*), runs a
+/// Electrocute / SteamBurn status. Plays Stun / StunCombat (Jyn-Stun-*), runs a
 /// customizable tint + flicker for the full stun clip, and keeps the player
 /// locked (no move / no damage) until it ends.
 /// </summary>
@@ -21,7 +22,7 @@ public class PlayerStatusEffects : MonoBehaviour
         public float duration = 0.85f;
 
         [Header("Tint + Flicker (status-only)")]
-        [Tooltip("Flash / paint color while stunned. Electrocute = blue, Burn = orange, etc.")]
+        [Tooltip("Flash / paint color while stunned. Electrocute = blue, SteamBurn = red.")]
         public Color flashColor = new Color(0.25f, 0.55f, 1f, 1f);
 
         [Range(0f, 1f)]
@@ -52,12 +53,13 @@ public class PlayerStatusEffects : MonoBehaviour
         flashStrength = 1f
     };
 
-    public Profile burn = new Profile
+    [FormerlySerializedAs("burn")]
+    public Profile steamBurn = new Profile
     {
-        type = DamageType.Burn,
+        type = DamageType.SteamBurn,
         hurtLeadIn = 0.05f,
         duration = 0.85f,
-        flashColor = new Color(1f, 0.35f, 0.1f, 1f),
+        flashColor = new Color(1f, 0.12f, 0.08f, 1f),
         flashStrength = 1f
     };
 
@@ -95,13 +97,14 @@ public class PlayerStatusEffects : MonoBehaviour
     {
         if (electrocute == null)
             electrocute = new Profile { type = DamageType.Electrocute };
-        if (burn == null)
-            burn = new Profile { type = DamageType.Burn };
+        if (steamBurn == null)
+            steamBurn = new Profile { type = DamageType.SteamBurn };
 
         if (electrocute.duration <= 0f) electrocute.duration = 0.85f;
-        if (burn.duration <= 0f) burn.duration = 0.85f;
+        if (steamBurn.duration <= 0f) steamBurn.duration = 0.85f;
         if (electrocute.flickerInterval <= 0f) electrocute.flickerInterval = 0.05f;
-        if (burn.flickerInterval <= 0f) burn.flickerInterval = 0.05f;
+        if (steamBurn.flickerInterval <= 0f) steamBurn.flickerInterval = 0.05f;
+        steamBurn.type = DamageType.SteamBurn;
 
         var catalog = PlayerStatusCatalog.Get();
         if (catalog == null)
@@ -109,8 +112,8 @@ public class PlayerStatusEffects : MonoBehaviour
 
         if (electrocute.vfxPrefab == null && catalog.electrocuteVfx != null)
             electrocute.vfxPrefab = catalog.electrocuteVfx;
-        if (burn.vfxPrefab == null && catalog.burnVfx != null)
-            burn.vfxPrefab = catalog.burnVfx;
+        if (steamBurn.vfxPrefab == null && catalog.steamBurnVfx != null)
+            steamBurn.vfxPrefab = catalog.steamBurnVfx;
     }
 
     void ResolveRefs()
@@ -172,7 +175,7 @@ public class PlayerStatusEffects : MonoBehaviour
         switch (type)
         {
             case DamageType.Electrocute: return electrocute;
-            case DamageType.Burn: return burn;
+            case DamageType.SteamBurn: return steamBurn;
             default: return null;
         }
     }

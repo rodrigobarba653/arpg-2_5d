@@ -12,7 +12,7 @@ public class MeleeHitbox : MonoBehaviour
              "use that weapon's damage instead of baseDamage.")]
     [SerializeField] private bool useEquippedWeaponDamage = true;
 
-    [Tooltip("When this hitbox belongs to an enemy: Normal Hit, or Electrocute/Burn status. Ignored for player→enemy hits.")]
+    [Tooltip("When this hitbox belongs to an enemy: Normal Hit, or Electrocute/SteamBurn status. Ignored for player→enemy hits.")]
     [SerializeField] private DamageType damageType = DamageType.Normal;
 
     [Tooltip("Enemy→player: heavy hits interrupt Thunder Punch armor. Leave off until an attack needs it.")]

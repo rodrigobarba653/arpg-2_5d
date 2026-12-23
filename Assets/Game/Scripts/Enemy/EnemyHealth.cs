@@ -206,7 +206,7 @@ public class EnemyHealth : MonoBehaviour
             return;
         }
 
-        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.Burn;
+        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.SteamBurn;
 
         // Flash + hurt sfx always happen (visual/audio feedback of the hit).
         // Electrocute owns a longer blue flicker via EnemyStatusEffects — skip the white flash.
