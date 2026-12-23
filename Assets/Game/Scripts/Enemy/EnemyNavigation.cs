@@ -85,6 +85,16 @@ public static class EnemyNavigation
         if (agent.pathStatus == NavMeshPathStatus.PathInvalid)
             return NavStatus.Invalid;
 
+        // A partial path ends against whatever blocks it (closed door, wall). A body wider
+        // than the agent can never reach that last point: stop there instead of pushing.
+        if (agent.pathStatus == NavMeshPathStatus.PathPartial && !agent.pathPending && agent.hasPath)
+        {
+            float skin = motor.controller != null ? motor.controller.skinWidth : 0f;
+            float bodyExcess = Mathf.Max(0f, motor.BodyRadius + skin - agent.radius);
+            if (agent.remainingDistance <= agent.stoppingDistance + ArriveSlack + bodyExcess)
+                return NavStatus.Arrived;
+        }
+
         Vector3 desired = agent.desiredVelocity;
         desired.y = 0f;
         if (desired.sqrMagnitude > DesiredMinSqr)

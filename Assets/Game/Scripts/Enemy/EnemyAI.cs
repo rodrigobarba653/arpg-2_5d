@@ -88,10 +88,11 @@ public class EnemyAI : MonoBehaviour
     public bool preferSeparation = true;
 
     [Tooltip("Comfort bubble. Outside this distance: no separation force (the cushion). " +
-             "Inside: soft push that grows as they overlap.")]
+             "Inside: soft push that grows until the bodies touch. Measured between " +
+             "centers, so it must be larger than both body radii added together.")]
     public float separationComfort = 1.2f;
 
-    [Tooltip("How strongly the soft push blends into strafe move when fully overlapping.")]
+    [Tooltip("How strongly the soft push blends into strafe move when the bodies touch.")]
     [Range(0f, 1.25f)]
     public float separationWeight = 0.55f;
 
@@ -1150,7 +1151,9 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        if (EnemyNavigation.IsMoving(status) && MoveIsStrafe(motor.MoveIntent))
+        // Judge the goal, not the path's current heading: rounding a corner is still
+        // closing in. Only sidestepping to a slot beside the player slows down.
+        if (EnemyNavigation.IsMoving(status) && MoveIsStrafe(targetPos - transform.position))
             ApplyStrafeSpeed(false);
 
         TickNavProgress(status);
@@ -1313,7 +1316,7 @@ public class EnemyAI : MonoBehaviour
         if (EnemyNavigation.TryUnblockedDir(motor, transform.position, flat.normalized, out Vector3 moveDir))
         {
             TickApproachStuck(false);
-            if (MoveIsStrafe(moveDir))
+            if (MoveIsStrafe(flat))
                 ApplyStrafeSpeed(false);
             motor.SetMoveDirection(moveDir);
         }
@@ -2131,6 +2134,7 @@ public class EnemyAI : MonoBehaviour
 
         float comfort = Mathf.Max(0.25f, separationComfort);
         float comfortSq = comfort * comfort;
+        float selfRadius = motor.BodyRadius;
         Vector3 sum = Vector3.zero;
         int hits = 0;
 
@@ -2147,8 +2151,11 @@ public class EnemyAI : MonoBehaviour
                 continue;
 
             float dist = Mathf.Sqrt(distSq);
-            float t = 1f - (dist / comfort);
-            t *= t; // gentle until they really overlap
+            // 0 at the edge of the bubble, 1 when the bodies touch. Colliders never let
+            // the centers meet, so ramping down to zero distance would barely push.
+            float contact = selfRadius + other.motor.BodyRadius;
+            float t = Mathf.InverseLerp(comfort, contact, dist);
+            t *= t; // gentle until they are nearly touching
 
             Vector3 away = delta / dist;
             // Keep the push mostly tangential so they slide apart on the orbit
@@ -2174,7 +2181,7 @@ public class EnemyAI : MonoBehaviour
         if (hits == 0 || sum.sqrMagnitude < 0.0001f)
             return Vector3.zero;
 
-        return sum.normalized * separationWeight;
+        return Vector3.ClampMagnitude(sum, 1f) * separationWeight;
     }
 
     bool IsSeparationPeer(EnemyAI other)

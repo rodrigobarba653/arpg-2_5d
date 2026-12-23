@@ -38,6 +38,18 @@ public class EnemyMotor : MonoBehaviour
     [HideInInspector]
     public float strafeSpeedMultiplier = 0.25f;
 
+    /// <summary>World-space radius of the capsule that actually collides (scale included).</summary>
+    public float BodyRadius
+    {
+        get
+        {
+            if (controller == null)
+                return 0f;
+            Vector3 scale = transform.lossyScale;
+            return controller.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+        }
+    }
+
     public float GetActiveSpeed()
     {
         float speed = activeSpeedOverride > 0f ? activeSpeedOverride : moveSpeed;
@@ -126,7 +138,6 @@ public class EnemyMotor : MonoBehaviour
             // and steer the long way around (looks like they're walking off).
             if (controller != null)
             {
-                float scale = Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
                 float bakedRadius = 0.2f;
                 int settingsCount = NavMesh.GetSettingsCount();
                 for (int i = 0; i < settingsCount; i++)
@@ -139,7 +150,7 @@ public class EnemyMotor : MonoBehaviour
                     }
                 }
 
-                float bodyRadius = Mathf.Max(0.05f, controller.radius * scale);
+                float bodyRadius = Mathf.Max(0.05f, BodyRadius);
                 agent.radius = Mathf.Min(bodyRadius, bakedRadius);
                 float bodyHeight = controller.height * Mathf.Max(0.01f, transform.lossyScale.y);
                 agent.height = Mathf.Max(agent.radius * 2f, Mathf.Min(bodyHeight, bakedRadius * 4f));
