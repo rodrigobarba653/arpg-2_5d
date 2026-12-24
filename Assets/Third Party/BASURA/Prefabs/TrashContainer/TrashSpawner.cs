@@ -36,14 +36,23 @@ public class TrashSpawner : MonoBehaviour
     [Tooltip("Opaque barrels ignore alpha. This dither shader is what makes the fade visible.")]
     public Shader fadeShader;
 
-    void Start()
+    void OnEnable()
     {
-        InvokeRepeating(nameof(SpawnTrash), 0f, spawnRate);
+        // Restart when proximity activation re-enables this spawner.
+        CancelInvoke(nameof(SpawnTrash));
+        float rate = Mathf.Max(0.05f, spawnRate);
+        InvokeRepeating(nameof(SpawnTrash), 0f, rate);
+    }
+
+    void OnDisable()
+    {
+        CancelInvoke(nameof(SpawnTrash));
     }
 
     void SpawnTrash()
     {
-        if (trashPrefab == null) return;
+        if (!isActiveAndEnabled || trashPrefab == null)
+            return;
 
         var trash = Instantiate(trashPrefab, transform.position, Quaternion.identity);
         IgnoreCollider(trash);
