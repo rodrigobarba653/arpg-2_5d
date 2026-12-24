@@ -15,7 +15,7 @@ MonoBehaviour:
   id: GauntletPlate
   displayName: Gauntlet Plate
   description: Reinforced plate scavenged from the junkyard pipes. Needed with the industrial glove gear.
-  icon: {fileID: 21300000, guid: c6065a652a741ce4dae559fa5d10f518, type: 3}
+  icon: {fileID: 21300000, guid: 0790b6c83cdba49f9afdb3e514ac3da9, type: 3}
   stackable: 0
   maxStack: 1
   materialTag: gauntlet
