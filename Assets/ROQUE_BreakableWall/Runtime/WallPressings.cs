@@ -49,13 +49,13 @@ namespace Roque.Earthborn
             foreach (var p in loose) Object.Destroy(p.mesh);
         }
 
-        struct Face
+        internal struct Face
         {
             public Vector2 origin, x, y;
             public Vector2 Map(float u,float v) => origin + x*u + y*v;
         }
         // Read the actual cube's local +Y and -Y UV bases before rotating it upright.
-        static Face Basis(Mesh cube,bool top)
+        internal static Face Basis(Mesh cube,bool top)
         {
             Face basis = new Face { x=Vector2.right, y=top ? Vector2.up:Vector2.down,
                                    origin=top ? Vector2.zero:Vector2.up };

@@ -8,6 +8,14 @@ namespace Roque.Earthborn
     [AddComponentMenu("ROQUE/Breakable Wall")]
     public sealed class ROQUE_BreakableWall : MonoBehaviour
     {
+        [Header("Idle light leak")]
+        public bool showSlit=true;
+        public SlitShape slitShape=new SlitShape();
+        public SlitLighting slitLighting=new SlitLighting();
+        public SlitRays slitRays=new SlitRays();
+        public SlitDust slitDust=new SlitDust();
+        [HideInInspector] public TextAsset slitData;
+        [HideInInspector] public Material slitCore, slitAir;
         [Header("Steel")]
         [Tooltip("Multiplier. 1 gives 105, 120 and 145 ms.")] [Range(.4f,2)] public float deformationSpeed=1;
         [Tooltip("Local travel direction through the wall. The first strike sets the dent side.")]
@@ -56,6 +64,46 @@ namespace Roque.Earthborn
         int topology=-1;
         internal float Scale => Mathf.Abs(transform.lossyScale.x);
 
+        WallLightLeak leak;
+        bool cueDirty,folding;
+        bool UseLeak => showSlit && slitData && slitCore && slitAir;
+        void OnValidate() { cueDirty=true; }
+        void RefreshIdle()
+        {
+            cueDirty=false;
+            if(UseLeak)
+            {
+                if(leak==null) leak=new WallLightLeak(this,false);
+                else leak.Rebuild();
+            }
+            leak?.Show(UseLeak);
+            intact.gameObject.SetActive(!UseLeak);
+        }
+#if UNITY_EDITOR
+        WallLightLeak preview;
+        MeshRenderer original;
+        bool wasHidden;
+        public void PreviewSlit(bool enable)
+        {
+            if(!enable || !UseLeak || Application.isPlaying)
+            {
+                if(preview!=null)
+                {
+                    if(original) original.forceRenderingOff=wasHidden;
+                    preview.Dispose(); preview=null;
+                }
+                return;
+            }
+            if(preview==null)
+            {
+                original=intact.GetComponent<MeshRenderer>();
+                wasHidden=original.forceRenderingOff;
+                preview=new WallLightLeak(this,true);
+                original.forceRenderingOff=true;
+            }
+            else preview.Rebuild();
+        }
+#endif
         void Awake()
         {
             var child=new GameObject("Buckled steel",typeof(MeshFilter),typeof(MeshRenderer));
@@ -123,15 +171,17 @@ namespace Roque.Earthborn
             nextHit=Time.time+Mathf.Max(minimumHitInterval,duration+.035f);
             animating=true;
             released=false;
+            folding=Stage==1 && leak!=null && UseLeak;
             intact.gameObject.SetActive(false);
-            skin.gameObject.SetActive(true);
+            skin.gameObject.SetActive(!folding);
+            if(!folding) leak?.Show(false);
             Pose(0);
             Sound(Stage-1,contact,.68f+Stage*.095f,false);
             effects.Punch(contact,force,Stage);
             if(cameraShakeIntensity>0)
             {
-                shakeTime=Time.time; shakeEnd=shakeTime+.095f+.062f*Stage;
                 Unhook();
+                shakeTime=Time.time; shakeEnd=shakeTime+.095f+.062f*Stage;
                 RenderPipelineManager.beginCameraRendering+=BeforeCamera;
                 RenderPipelineManager.endCameraRendering+=AfterCamera;
             }
@@ -140,6 +190,18 @@ namespace Roque.Earthborn
         {
             const float hinge=.48f;
             bool past=t>=hinge;
+            if(folding)
+            {
+                if(!past)
+                {
+                    float f=t/hinge;
+                    leak.Fold(f*(1.62f-.62f*f),set.reversed);
+                    return;
+                }
+                folding=false;
+                leak.Show(false);
+                skin.gameObject.SetActive(true);
+            }
             if(past && !released)
             {
                 released=true;
@@ -184,7 +246,8 @@ namespace Roque.Earthborn
             animating=false; released=false; nextHit=0; Stage=0;
             SetOpen(false);
             skin.gameObject.SetActive(false);
-            intact.gameObject.SetActive(true);
+            folding=false;
+            RefreshIdle();
             debris.Clear();
             effects.Clear();
             foreach(var a in voices) a.Stop();
@@ -202,6 +265,7 @@ namespace Roque.Earthborn
         }
         void Update()
         {
+            if(cueDirty && Stage==0) RefreshIdle();
             if(animating)
             {
                 elapsed+=Time.deltaTime;
@@ -247,6 +311,7 @@ namespace Roque.Earthborn
         }
         void OnDestroy()
         {
+            leak?.Dispose();
             if(body) Destroy(body);
             set?.Release();
         }
