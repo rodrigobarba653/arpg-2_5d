@@ -7,15 +7,15 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Spell casting: 4 face-button slots (West/North/South/East).
-/// Gamepad: hold R2 (Spell Aim) + □/△/✕/○. Keyboard: U / I / O / P (no hold).
-/// While R2 is held, Attack / Jump / Roll face buttons are suppressed.
+/// Gamepad: hold R2 (Spell Aim) + □/△/✕/○. Keyboard: U / I / O / P (no hold needed);
+/// holding R is the same as holding R2. While Spell Aim is held, Attack / Jump / Roll face buttons are suppressed.
 /// HUD still shows a compact wheel of equipped spells.
 /// </summary>
 public class MagicCastInput : MonoBehaviour
 {
     public static MagicCastInput Instance { get; private set; }
 
-    /// <summary>True while gamepad R2 / Spell Aim is held (blocks face-button combat).</summary>
+    /// <summary>True while Spell Aim (R2 / keyboard R) is held (blocks face-button combat).</summary>
     public static bool BlocksFaceButtons =>
         Instance != null && Instance.IsSpellAimHeld;
 
@@ -360,6 +360,7 @@ public class MagicCastInput : MonoBehaviour
     {
         spellAimAction = new InputAction("SpellAim", InputActionType.Button);
         spellAimAction.AddBinding("<Gamepad>/rightTrigger");
+        spellAimAction.AddBinding("<Keyboard>/r");
 
         spellWestAction = new InputAction("SpellWest", InputActionType.Button);
         spellWestAction.AddBinding("<Keyboard>/u");
