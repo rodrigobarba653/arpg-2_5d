@@ -26,6 +26,9 @@ public sealed class CameraShotMarker : MonoBehaviour
     [Min(1f)]
     public float fieldOfView = 45f;
 
+    [Tooltip("Keeps the whole shot sharp. The level's depth of field focuses at the gameplay camera distance, so closer or farther subjects blur.")]
+    public bool disableDepthOfField;
+
     [Tooltip("Follow mode. When off, the gameplay follow offset is used.")]
     public bool overrideFollowOffset;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -16,6 +17,9 @@ public class CameraMoveAction : EventAction
     }
 
     public CameraShotMarker destination;
+
+    [Tooltip("Optional. Markers the camera passes through, in order, without stopping. Fixed shots only.")]
+    public List<CameraShotMarker> through = new List<CameraShotMarker>();
 
     [Min(0f)]
     public float duration = 2f;
@@ -42,7 +46,7 @@ public class CameraMoveAction : EventAction
                 yield break;
             }
 
-            if (!director.TryBeginMove(ctx.Runner, destination, out string reason))
+            if (!director.TryBeginMove(ctx.Runner, destination, through, out string reason))
             {
                 ctx.RequestStop(reason);
                 yield break;

@@ -311,6 +311,8 @@ public class EnemyAI : MonoBehaviour
     /// motor gravity still runs so they can fall into the scene.
     /// </summary>
     bool combatHeldByEvent;
+    float eventAlertUntil = -1f;
+    bool skipNextAlert;
 
     // Detection
     bool chasing;
@@ -542,6 +544,23 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
+    /// <summary>Shows the "!" for a while during an event hold. Only the icon: it does not notice the player.</summary>
+    public void ShowEventAlert(float seconds)
+    {
+        eventAlertUntil = Time.time + Mathf.Max(0f, seconds);
+    }
+
+    /// <summary>
+    /// From now on this enemy knows where the player is at any distance. It attacks as soon as
+    /// nothing holds it, without the spotting pause.
+    /// </summary>
+    public void EngagePlayer()
+    {
+        patrolOnly = false;
+        alwaysDetectPlayer = true;
+        skipNextAlert = true;
+    }
+
     /// <summary>Forget the fight: no chase, strafe, rush, ally call, trails or surround slot.</summary>
     void ResetEngagement()
     {
@@ -578,7 +597,7 @@ public class EnemyAI : MonoBehaviour
         if (isAlerting)
             EndAlert();
         else
-            ApplyAlertIconVisibility(forceHide: true);
+            SetAlertIcon(Time.time < eventAlertUntil);
 
         if (motor != null)
             motor.Stop();
@@ -730,11 +749,12 @@ public class EnemyAI : MonoBehaviour
 
     void ApplyAlertIconVisibility(bool forceHide)
     {
-        if (alertIcon == null)
-            return;
+        SetAlertIcon(!forceHide && useAlert && isAlerting);
+    }
 
-        bool show = !forceHide && useAlert && isAlerting;
-        if (alertIcon.activeSelf != show)
+    void SetAlertIcon(bool show)
+    {
+        if (alertIcon != null && alertIcon.activeSelf != show)
             alertIcon.SetActive(show);
     }
 
@@ -840,7 +860,12 @@ public class EnemyAI : MonoBehaviour
             BroadcastDetectionToAllies();
         }
 
-        if (useAlert && justSpotted && !isAlerting && EnemyClock.time >= nextAlertAllowedTime)
+        if (justSpotted && skipNextAlert)
+        {
+            skipNextAlert = false;
+            ApplyAlertIconVisibility(forceHide: true);
+        }
+        else if (useAlert && justSpotted && !isAlerting && EnemyClock.time >= nextAlertAllowedTime)
         {
             float scale = openingRushing ? openingRushAlertScale : 1f;
             StartAlert(alertDuration * scale);
@@ -1875,7 +1900,9 @@ public class EnemyAI : MonoBehaviour
         RecordSighting(spottedPlayer.position);
         RecordSighting(source.transform.position);
 
-        if (useAlert && EnemyClock.time >= nextAlertAllowedTime)
+        if (skipNextAlert)
+            skipNextAlert = false;
+        else if (useAlert && EnemyClock.time >= nextAlertAllowedTime)
             StartAlert(alertDuration * allyCallAlertScale);
 
         // Push openers may still claim the single rush if nobody has it yet.

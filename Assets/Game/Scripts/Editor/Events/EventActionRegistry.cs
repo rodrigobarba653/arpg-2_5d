@@ -84,6 +84,11 @@ public static class EventActionRegistry
         new Entry(typeof(SetGameObjectActiveAction), "World", "Set GameObject Active", false, false),
         new Entry(typeof(RevealObjectAction), "World", "Reveal Object", false, false),
         new Entry(typeof(HideObjectAction), "World", "Hide Object", false, false),
+        new Entry(typeof(DropPickupAction), "World", "Drop Pickup", false, false),
+
+        // Enemies
+        new Entry(typeof(EnemyAlertAction), "Enemies", "Enemy Alert (!)", true, false),
+        new Entry(typeof(EngageEnemiesAction), "Enemies", "Engage Enemies", false, false),
 
         // Rewards / inventory
         new Entry(typeof(GrantRewardsAction), "Rewards", "Grant Rewards", false, false),

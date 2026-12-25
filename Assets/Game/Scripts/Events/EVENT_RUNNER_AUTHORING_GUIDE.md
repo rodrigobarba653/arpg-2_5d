@@ -65,6 +65,7 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | Acción                        | Uso típico                                                                                                |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------- |
 | **Camera Shot**               | Corte o blend a un `CameraShotMarker` (Transition Cut / Blend)                                            |
+| **Camera Move** | Lleva la cámara dirigida hasta un marker. **Through**: markers por los que pasa sin detenerse (solo planos Fixed). Requiere un Camera Shot antes. |
 | **Camera Focus**              | Sin offset: follow gameplay al Target. Con offset: truck desde la **cámara** (X/Y/Z mundo), luego **sigue al Target** manteniendo ese encuadre. |
 | **Gameplay Follow Offset**    | Cambia el FollowOffset de gameplay (Apply / Restore). No usa lease. En Toggle OFF también sirve Camera Restore (ahora restaura follow). |
 | **Start Mode → Toggle Cross** | Plano fino + cooldown: 1er cruce = Actions (ON), 2º = Toggle OFF Actions. Preferí espesor ≤ 1.            |
@@ -80,6 +81,9 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Set / Clear Flag**          | WorldState                                                                                                |
 | **Open / Close Door**         | Puertas                                                                                                   |
 | **Move Object**               | Mueve un `MovableObject` (escalera, roca, puente…) Rest↔Active. Wait opcional. Persistencia en el componente. |
+| **Enemy Alert** | Muestra el "!" de un enemigo durante el evento. Usalo con **Stops Enemies** activo. |
+| **Engage Enemies** | Esos enemigos atacan al jugador a cualquier distancia, sin pausa de "!". Con **Stops Enemies**, arrancan al terminar el evento. |
+| **Drop Pickup** | Suelta un pickup de la escena (inactivo, con `PickupDropMotion`) donde murió el último enemigo de un `EncounterKillGate`. Con `PickupAbsorb`, el jugador lo absorbe al entrar en el radio de su trigger. |
 
 ---
 
@@ -129,6 +133,7 @@ No hace falta crear a mano un “DelayedStart”: el Delay del Inspector lo arma
 ## 6. Asignar referencias
 
 - **Markers de cámara:** creá un GO + `CameraShotMarker` (posición/rotación/FOV del plano).
+  El desenfoque del nivel enfoca a la distancia de la cámara de gameplay. Si el plano está más cerca o más lejos, marcá **Disable Depth Of Field** en el marker.
 - **Destinos de walk:** un Transform vacío en el mundo.
 - **NPC scripted:** GO con `CharacterController` + `ScriptedNpcMotor` (+ Animator si querés Walk/Idle).
 - **Explicit character:** en Move/Face/Play, Source = Explicit y arrastrá el Transform del NPC.

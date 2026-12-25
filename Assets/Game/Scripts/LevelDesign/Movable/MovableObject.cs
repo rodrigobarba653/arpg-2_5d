@@ -184,7 +184,7 @@ public class MovableObject : MonoBehaviour
         if (!persistState || string.IsNullOrEmpty(flagId))
             return;
 
-        bool active = WorldState.HasFlag(flagId) && WorldState.GetFlag(flagId);
+        bool active = WorldState.HasFlag(flagId) ? WorldState.GetFlag(flagId) : startAtActive;
         SetStateImmediate(active, writePersist: false);
     }
 
