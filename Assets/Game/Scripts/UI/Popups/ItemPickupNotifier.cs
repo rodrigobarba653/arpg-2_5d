@@ -58,6 +58,11 @@ public class ItemPickupNotifier : MonoBehaviour
 
     public static void Show(string itemDisplayName, Sprite icon)
     {
+        // The authored notifier lives in the title scene. When a level is played directly, the
+        // kit toast needs nothing from it, so create one on demand.
+        if (Instance == null && UiKitRuntime.HasKit)
+            new GameObject(nameof(ItemPickupNotifier)).AddComponent<ItemPickupNotifier>();
+
         var inst = Instance;
         if (inst == null) return;
 

@@ -63,29 +63,9 @@ public class EnemyHealth : MonoBehaviour
     const float BlockFlashDuration = 0.05f;
     static readonly Color BlockFlashColor = Color.gray * 2f;
 
-    [Header("Varium Reward")]
-    [Tooltip("Minimum varium awarded to the player on death.")]
-    [SerializeField] private int variumMin = 5;
-
-    [Tooltip("Maximum varium awarded (inclusive). Set equal to min for a fixed amount.")]
-    [SerializeField] private int variumMax = 15;
-
-    [Header("Item Drops")]
-    [Tooltip("Items the enemy may drop on death. Each entry is rolled independently.")]
-    [SerializeField] private System.Collections.Generic.List<ItemDropEntry> itemDrops = new System.Collections.Generic.List<ItemDropEntry>();
-
-    [System.Serializable]
-    public class ItemDropEntry
-    {
-        public ItemDefinition item;
-
-        [Range(0f, 1f)]
-        [Tooltip("0 = never, 1 = always. Rolled per entry.")]
-        public float chance = 0.1f;
-
-        [Min(1)]
-        public int quantity = 1;
-    }
+    [Header("Loot")]
+    [Tooltip("What it leaves on the floor when it dies. Empty = nothing.")]
+    [SerializeField] private EnemyLootTable loot;
 
     [Header("Hurt SFX")]
     [SerializeField] private AudioClip[] hurtSounds;
@@ -296,8 +276,8 @@ public class EnemyHealth : MonoBehaviour
 
         StopAllMovementImmediately();
 
-        AwardVarium();
-        AwardItemDrops();
+        if (loot != null)
+            loot.Drop(motor != null ? motor.FeetPosition : transform.position);
 
         PlayDeathSfx();
 
@@ -472,61 +452,6 @@ public class EnemyHealth : MonoBehaviour
 
         if (src != null && hurtPitchVariation > 0f)
             src.pitch = 1f + Random.Range(-hurtPitchVariation, hurtPitchVariation);
-    }
-
-    void AwardVarium()
-    {
-        if (variumMin <= 0 && variumMax <= 0) return;
-
-        int amount = Random.Range(variumMin, variumMax + 1);
-        if (amount <= 0) return;
-
-        if (PlayerWallet.Instance != null)
-            PlayerWallet.Instance.AddVarium(amount);
-        else
-            Debug.LogWarning("[EnemyHealth] No PlayerWallet in scene; varium reward lost. " +
-                             "Add a PlayerWallet component to the Player GameObject.", this);
-    }
-
-    void AwardItemDrops()
-    {
-        if (itemDrops == null || itemDrops.Count == 0) return;
-
-        var inv = ResolvePlayerInventory();
-        if (inv == null)
-        {
-            Debug.LogWarning("[EnemyHealth] No PlayerInventory in scene; item drops lost.", this);
-            return;
-        }
-
-        for (int i = 0; i < itemDrops.Count; i++)
-        {
-            var drop = itemDrops[i];
-            if (drop == null || drop.item == null) continue;
-            if (drop.chance <= 0f) continue;
-
-            if (Random.value <= drop.chance)
-            {
-                inv.Add(drop.item, drop.quantity);
-                ItemPickupNotifier.Show(
-                    string.IsNullOrEmpty(drop.item.displayName) ? drop.item.name : drop.item.displayName,
-                    NotificationIconResolver.ForItem(drop.item));
-            }
-        }
-    }
-
-    static PlayerInventory ResolvePlayerInventory()
-    {
-        var players = PlayerHealth.All;
-        for (int i = 0; i < players.Count; i++)
-        {
-            if (players[i] == null) continue;
-            var inv = players[i].GetComponent<PlayerInventory>();
-            if (inv != null) return inv;
-        }
-
-        var pgo = GameObject.FindWithTag("Player");
-        return pgo != null ? pgo.GetComponent<PlayerInventory>() : null;
     }
 
     void StartFlash(Color color, float duration)

@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// to their inventory and the pickup destroys itself.
 /// </summary>
 [RequireComponent(typeof(Collider))]
-public class ItemPickup : MonoBehaviour
+public class ItemPickup : WorldPickup
 {
     [Header("Identity")]
     [Tooltip("Unique id for THIS specific pickup in the world. Saved per slot " +
@@ -32,6 +32,9 @@ public class ItemPickup : MonoBehaviour
 
     [Tooltip("Destroy this GameObject after pickup.")]
     public bool destroyOnPickup = true;
+
+    [Tooltip("Show the item name and icon on screen when it is collected.")]
+    public bool showNotice = false;
 
     [Header("Prompt")]
     [Tooltip("Icon (child GameObject) shown while the player is in range. Only used when Require Interact = ON.")]
@@ -85,7 +88,7 @@ public class ItemPickup : MonoBehaviour
         if (playerInRange == null) return;
 
         if (InteractInput.WasPressedThisFrame(interactAction))
-            DoPickup(playerInRange);
+            Collect(playerInRange);
     }
 
     void OnTriggerEnter(Collider other)
@@ -103,8 +106,12 @@ public class ItemPickup : MonoBehaviour
             return;
         }
 
+        // PickupAbsorb collects it once it reaches the player.
+        if (TryGetComponent<PickupAbsorb>(out _))
+            return;
+
         // Automatic pickup — grab immediately without locking anything.
-        DoPickup(inv);
+        Collect(inv);
     }
 
     void OnTriggerExit(Collider other)
@@ -123,7 +130,7 @@ public class ItemPickup : MonoBehaviour
         ReleaseJumpLock();
     }
 
-    void DoPickup(PlayerInventory inv)
+    public override void Collect(PlayerInventory inv)
     {
         if (item == null)
         {
@@ -132,6 +139,11 @@ public class ItemPickup : MonoBehaviour
         }
 
         inv.Add(item, quantity);
+
+        if (showNotice)
+            ItemPickupNotifier.Show(
+                string.IsNullOrEmpty(item.displayName) ? item.name : item.displayName,
+                NotificationIconResolver.ForItem(item));
 
         // Persistent pickups remember they were consumed so they don't respawn
         // after Load. Empty id = not persistent.
