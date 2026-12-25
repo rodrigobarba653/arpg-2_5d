@@ -18,6 +18,8 @@ public class PlayerHudBinder : MonoBehaviour
     [Header("Meters")]
     public PipMeterWidget hpMeter;
     public PipMeterWidget mpMeter;
+    [Tooltip("Optional. The life container with the moving liquid.")]
+    public HealthOrbWidget healthOrb;
 
     [Header("Hit Shake")]
     [Tooltip("How far (in UI pixels) the whole frame jitters when HP drops.")]
@@ -90,6 +92,8 @@ public class PlayerHudBinder : MonoBehaviour
         {
             hpMeter?.Clear();
             mpMeter?.Clear();
+            if (healthOrb != null)
+                healthOrb.Clear();
             lastHp = int.MinValue;
             return;
         }
@@ -125,6 +129,8 @@ public class PlayerHudBinder : MonoBehaviour
         lastHp = hp;
 
         hpMeter?.SetValues(hp, boundHealth.maxHealth);
+        if (healthOrb != null)
+            healthOrb.SetValues(hp, boundHealth.maxHealth);
         mpMeter?.SetValues(boundHealth.currentMana, boundHealth.maxMana);
     }
 

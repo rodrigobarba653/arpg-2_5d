@@ -38,6 +38,9 @@ public class PlayerInteractionPrompt : MonoBehaviour
     InteractPromptState currentState = InteractPromptState.None;
     InteractPromptState visualState = InteractPromptState.None;
 
+    /// <summary>What it shows now: nothing, ? or !.</summary>
+    public InteractPromptState CurrentState => currentState;
+
     void Awake()
     {
         if (animator == null)
