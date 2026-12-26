@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
@@ -7,12 +8,13 @@ using UnityEngine.Rendering.Universal;
 /// <summary>
 /// Keeps a small blurred copy of the finished game image for UI that uses the
 /// "Game/UI/BlurPanel" shader. Works while it is enabled; needs no renderer feature.
+/// Several can be enabled at once (HUD and menu): only the last one does the work.
 /// </summary>
 [DisallowMultipleComponent]
 public class UiBackgroundBlur : MonoBehaviour
 {
     static readonly int BlurTexture = Shader.PropertyToID("_UIBackgroundBlur");
-    static readonly int BlurScreen = Shader.PropertyToID("_UIBackgroundBlurScreen");
+    static readonly int BlurReady = Shader.PropertyToID("_UIBackgroundBlurReady");
 
     [Tooltip("Material with the Hidden/Game/UI/BackgroundBlur shader.")]
     public Material blurMaterial;
@@ -22,24 +24,22 @@ public class UiBackgroundBlur : MonoBehaviour
 
     [Range(1, 4)] public int iterations = 2;
 
-    RectTransform canvasRect;
-    BlurPass pass;
+    static readonly List<UiBackgroundBlur> Enabled = new List<UiBackgroundBlur>();
 
-    void Awake()
-    {
-        canvasRect = GetComponentInParent<Canvas>().rootCanvas.transform as RectTransform;
-    }
+    BlurPass pass;
 
     void OnEnable()
     {
         pass = new BlurPass { renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing };
+        Enabled.Add(this);
         RenderPipelineManager.beginCameraRendering += OnBeginCamera;
     }
 
     void OnDisable()
     {
         RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
-        Shader.SetGlobalVector(BlurScreen, Vector4.zero);
+        Enabled.Remove(this);
+        Shader.SetGlobalFloat(BlurReady, 0f);
         Shader.SetGlobalTexture(BlurTexture, Texture2D.blackTexture);
         pass.Dispose();
         pass = null;
@@ -50,12 +50,10 @@ public class UiBackgroundBlur : MonoBehaviour
         if (blurMaterial == null || view.cameraType != CameraType.Game || view != Camera.main)
             return;
 
-        // The shader turns canvas positions into screen coordinates with this.
-        // Zero = there is no blurred image yet.
-        Vector2 size = canvasRect.rect.size;
-        Shader.SetGlobalVector(BlurScreen, pass.HasImage && size.x > 0f && size.y > 0f
-            ? new Vector4(1f / size.x, 1f / size.y, 1f, 0f)
-            : Vector4.zero);
+        if (Enabled[Enabled.Count - 1] != this)
+            return;
+
+        Shader.SetGlobalFloat(BlurReady, pass.HasImage ? 1f : 0f);
 
         pass.Setup(blurMaterial, downsample, iterations);
         view.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);

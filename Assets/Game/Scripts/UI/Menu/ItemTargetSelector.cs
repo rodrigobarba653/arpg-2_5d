@@ -67,18 +67,8 @@ public class ItemTargetSelector : MonoBehaviour
     {
         if (!IsOpen) return;
 
-        if (UnityEngine.InputSystem.Keyboard.current != null &&
-            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
+        if (MenuInput.CancelPressed)
             HandleCancelPressed();
-            return;
-        }
-
-        if (UnityEngine.InputSystem.Gamepad.current != null &&
-            UnityEngine.InputSystem.Gamepad.current.bButton.wasPressedThisFrame)
-        {
-            HandleCancelPressed();
-        }
     }
 
     /// <summary>

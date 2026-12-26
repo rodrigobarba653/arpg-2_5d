@@ -28,10 +28,7 @@ public class PartSelectorPanel : MonoBehaviour
 
     readonly List<PartListItemWidget> spawned = new List<PartListItemWidget>();
 
-    void Awake()
-    {
-        gameObject.SetActive(false);
-    }
+    // Keep the panel inactive in the prefab. Hiding it in Awake would run inside the first Open().
 
     public void Open(PlayerEquipment equipment, WeaponPartKind kind, Selectable focusOnClose)
     {
@@ -90,17 +87,8 @@ public class PartSelectorPanel : MonoBehaviour
         if (!gameObject.activeInHierarchy) return;
         if (closing) return;
 
-        if (UnityEngine.InputSystem.Keyboard.current != null &&
-            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
+        if (MenuInput.CancelPressed)
             Close();
-            return;
-        }
-        if (UnityEngine.InputSystem.Gamepad.current != null &&
-            UnityEngine.InputSystem.Gamepad.current.bButton.wasPressedThisFrame)
-        {
-            Close();
-        }
     }
 
     void Rebuild()

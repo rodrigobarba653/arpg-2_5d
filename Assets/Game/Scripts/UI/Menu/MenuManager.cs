@@ -112,7 +112,8 @@ public class MenuManager : MonoBehaviour
     public event Action<int> OnPanelChanged;
 
     InputAction defaultToggle;
-    InputAction backAction;
+    MenuCrtPowerOn screenEffect;
+    bool closing;
 
     void Awake()
     {
@@ -137,6 +138,8 @@ public class MenuManager : MonoBehaviour
 
         if (menuRoot != null)
         {
+            screenEffect = menuRoot.GetComponent<MenuCrtPowerOn>();
+
             if (menuRoot == gameObject)
             {
                 Debug.LogError("[MenuManager] 'Menu Root' is the same GameObject as the " +
@@ -169,8 +172,12 @@ public class MenuManager : MonoBehaviour
     {
         IsBlockedInCurrentScene = blockedScenes != null && blockedScenes.Contains(sceneName);
 
+        // No effect here: the scene behind the menu has already changed.
         if (IsBlockedInCurrentScene && IsOpen)
-            Close();
+        {
+            closing = true;
+            FinishClose();
+        }
     }
 
     void OnEnable()
@@ -185,27 +192,21 @@ public class MenuManager : MonoBehaviour
             defaultToggle.AddBinding("<Gamepad>/start");
             defaultToggle.Enable();
         }
-
-        // Separate "back" action — only does contextual back when the menu is
-        // open. Never opens the menu (Circle outside the menu would conflict
-        // with gameplay Cancel input).
-        if (backAction == null)
-        {
-            backAction = new InputAction("MenuBack", InputActionType.Button);
-            backAction.AddBinding("<Gamepad>/buttonEast");
-            backAction.Enable();
-        }
     }
 
     void OnDisable()
     {
         defaultToggle?.Disable();
-        backAction?.Disable();
     }
 
     void Update()
     {
+        if (closing) return;
+
         UpdateNavSound();
+
+        if (IsOpen && MenuInput.AcceptKeyPressed)
+            SubmitSelected();
 
         // Self-heal: several nested panels/modals (WeaponSlotsPanel,
         // PartSelectorPanel, MagicSpellSelectorPanel, SettingsPanel's sub-tabs)
@@ -234,7 +235,9 @@ public class MenuManager : MonoBehaviour
             (toggleAction != null && toggleAction.action != null && toggleAction.action.WasPressedThisFrame())
             || (defaultToggle != null && defaultToggle.WasPressedThisFrame());
 
-        bool backPressed = backAction != null && backAction.WasPressedThisFrame();
+        // Only does contextual back when the menu is open. Never opens the menu:
+        // those buttons are gameplay actions outside of it.
+        bool backPressed = MenuInput.CancelPressed;
 
         if (!togglePressed && !backPressed) return;
 
@@ -252,7 +255,7 @@ public class MenuManager : MonoBehaviour
             return;
         }
 
-        // Back key (Circle/B): never opens the menu — only acts when open.
+        // Back key (East / L): never opens the menu — only acts when open.
         if (backPressed && !IsOpen) return;
 
         // Already open → contextual back. Two ways to detect "we're in a panel":
@@ -278,6 +281,15 @@ public class MenuManager : MonoBehaviour
         {
             Close();
         }
+    }
+
+    static void SubmitSelected()
+    {
+        var events = EventSystem.current;
+        if (events == null || events.currentSelectedGameObject == null) return;
+
+        ExecuteEvents.Execute(events.currentSelectedGameObject, new BaseEventData(events),
+            ExecuteEvents.submitHandler);
     }
 
     /// <summary>
@@ -401,9 +413,31 @@ public class MenuManager : MonoBehaviour
         OnOpened?.Invoke();
     }
 
+    /// <summary>
+    /// Turns the menu off like an old television. The game stays paused and IsOpen stays
+    /// true until the picture is gone, so the closing press never reaches the player.
+    /// </summary>
     public void Close()
     {
-        if (!IsOpen) return;
+        if (!IsOpen || closing) return;
+
+        closing = true;
+        AudioManager.Play2DOrFallback(closeSound);
+
+        // Clear EventSystem selection so the game doesn't keep focus on a hidden button.
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
+
+        if (screenEffect != null && screenEffect.isActiveAndEnabled)
+            screenEffect.PlayOff(FinishClose);
+        else
+            FinishClose();
+    }
+
+    void FinishClose()
+    {
+        if (!closing) return;
+        closing = false;
         IsOpen = false;
 
         for (int i = 0; i < panels.Length; i++)
@@ -413,12 +447,6 @@ public class MenuManager : MonoBehaviour
 
         if (pauseGameWhileOpen)
             GamePause.SetPaused(false);
-
-        AudioManager.Play2DOrFallback(closeSound);
-
-        // Clear EventSystem selection so the game doesn't keep focus on a hidden button.
-        if (EventSystem.current != null)
-            EventSystem.current.SetSelectedGameObject(null);
 
         // Defensive: any modal that was open is implicitly closed now too.
         IsModalOpen = false;

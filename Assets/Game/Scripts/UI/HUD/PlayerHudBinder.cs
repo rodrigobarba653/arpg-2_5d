@@ -35,6 +35,7 @@ public class PlayerHudBinder : MonoBehaviour
     public Color hitFlashColor = new Color(0.890196f, 0.180392f, 0.164706f, 1f);
 
     PlayerHealth boundHealth;
+    Canvas hudCanvas;
     RectTransform rt;
     float shakeTimeLeft;
     Vector2 shakeBasePosition;
@@ -51,6 +52,7 @@ public class PlayerHudBinder : MonoBehaviour
     void Awake()
     {
         rt = transform as RectTransform;
+        hudCanvas = GetComponentInParent<Canvas>().rootCanvas;
     }
 
     void OnEnable()
@@ -77,6 +79,9 @@ public class PlayerHudBinder : MonoBehaviour
 
         TickShake();
         TickHitFlash();
+
+        // The menu shows these values itself, and the HUD would cover its corners.
+        hudCanvas.enabled = MenuManager.Instance == null || !MenuManager.Instance.IsOpen;
     }
 
     void HandleActiveChanged(PlayerHealth _) => RebindToActive();

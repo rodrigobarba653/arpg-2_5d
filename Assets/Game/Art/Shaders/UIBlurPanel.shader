@@ -1,4 +1,4 @@
-// UI plate over the blurred game image made by UiBackgroundBlur (directly in a screen space overlay root canvas).
+// UI plate over the blurred game image made by UiBackgroundBlur (screen space overlay canvases).
 // Image color = plate color; its alpha = how much that color covers the blur.
 Shader "Game/UI/BlurPanel"
 {
@@ -82,7 +82,8 @@ Shader "Game/UI/BlurPanel"
             float4 _ClipRect;
             float4 _MainTex_ST;
             sampler2D _UIBackgroundBlur;
-            float4 _UIBackgroundBlurScreen; // xy = 1 / root canvas size, z = there is an image
+            int _UIVertexColorAlwaysGammaSpace;
+            float _UIBackgroundBlurReady; // 1 = there is a blurred image
 
             v2f vert(appdata_t v)
             {
@@ -91,9 +92,13 @@ Shader "Game/UI/BlurPanel"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.worldPosition = v.vertex;
                 o.vertex = UnityObjectToClipPos(v.vertex);
-                // Overlay UI vertices are in root canvas space, with zero at the screen center.
-                o.screenUV = v.vertex.xy * _UIBackgroundBlurScreen.xy + 0.5;
+                // Screen position, upright even when the platform draws the UI upside down.
+                // It does not depend on the canvas, so canvases with different scalers can share it.
+                o.screenUV = o.vertex.xy / o.vertex.w * float2(1, sign(UNITY_MATRIX_VP._m11)) * 0.5 + 0.5;
                 o.texcoord = TRANSFORM_TEX(v.texcoord, _MainTex);
+                // Canvases can send their colors in gamma space; convert like UI/Default does.
+                if (_UIVertexColorAlwaysGammaSpace && !IsGammaSpace())
+                    v.color.rgb = UIGammaToLinear(v.color.rgb);
                 o.color = v.color * _Color;
                 return o;
             }
@@ -102,7 +107,7 @@ Shader "Game/UI/BlurPanel"
             {
                 fixed4 tex = tex2D(_MainTex, i.texcoord) + _TextureSampleAdd;
                 fixed3 scene = tex2D(_UIBackgroundBlur, i.screenUV).rgb;
-                float cover = lerp(1, i.color.a, _UIBackgroundBlurScreen.z);
+                float cover = lerp(1, i.color.a, _UIBackgroundBlurReady);
                 fixed4 col = fixed4(lerp(scene, i.color.rgb, cover) * tex.rgb, tex.a);
 
                 #ifdef UNITY_UI_CLIP_RECT
