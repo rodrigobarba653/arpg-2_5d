@@ -74,6 +74,11 @@ public class NpcDialogueHost : MonoBehaviour, IInteractable
     public InteractPromptMode promptMode = InteractPromptMode.InteractionOnly;
     public float discoveryRadius = 4.5f;
     public float interactionRadius = 2.5f;
+    public InteractionShape shape = InteractionShape.Cylinder;
+
+    [Tooltip("Cylinder only. Total height, half above and half below the interaction point.")]
+    [Min(0.1f)] public float interactionHeight = InteractionVolume.DefaultHeight;
+
     public Transform interactionPoint;
     public Transform speechAnchor;
 
@@ -89,9 +94,11 @@ public class NpcDialogueHost : MonoBehaviour, IInteractable
     public InteractPromptMode PromptMode => promptMode;
     public float DiscoveryRadius => discoveryRadius;
     public float InteractionRadius => interactionRadius;
+    public InteractionShape Shape => shape;
+    public float InteractionHeight => interactionHeight;
 
     /// <summary>
-    /// Horizontal center of the NPC (ignores speech-anchor height). Always 360° planar.
+    /// Horizontal center of the NPC at its feet (ignores speech-anchor height). Always 360°.
     /// </summary>
     public Vector3 InteractionPosition
     {
@@ -377,9 +384,6 @@ public class NpcDialogueHost : MonoBehaviour, IInteractable
 #if UNITY_EDITOR
     void OnDrawGizmosSelected()
     {
-        Vector3 p = InteractionPosition;
-        p.y = transform.position.y;
-
         if (mode != NpcDialogueMode.InteractiveOnly)
         {
             Gizmos.color = new Color(0.4f, 0.8f, 1f, 0.25f);
@@ -389,7 +393,7 @@ public class NpcDialogueHost : MonoBehaviour, IInteractable
         if (mode != NpcDialogueMode.AmbientOnly)
         {
             Gizmos.color = new Color(0.2f, 1f, 0.4f, 0.5f);
-            Gizmos.DrawWireSphere(p, interactionRadius);
+            InteractionVolume.DrawGizmo(this, interactionRadius);
         }
     }
 #endif

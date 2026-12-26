@@ -106,9 +106,7 @@ public class InteractionDetector : MonoBehaviour
             if (it is Object uo && uo == null)
                 continue;
 
-            // Planar (XZ) distance — ignore height so tall NPCs / speech anchors
-            // don't push the player outside a tight interaction radius.
-            float dist = PlanarDistance(origin, it.InteractionPosition);
+            float dist = InteractionVolume.Distance(it, origin);
             float maxR = Mathf.Max(it.DiscoveryRadius, it.InteractionRadius) + scanPadding;
             if (dist > maxR)
                 continue;
@@ -175,13 +173,6 @@ public class InteractionDetector : MonoBehaviour
             promptFocus = bestPromptQ;
             promptState = InteractPromptState.Discovery;
         }
-    }
-
-    static float PlanarDistance(Vector3 a, Vector3 b)
-    {
-        float dx = a.x - b.x;
-        float dz = a.z - b.z;
-        return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
     static bool IsPreferable(IInteractable candidate, IInteractable current)

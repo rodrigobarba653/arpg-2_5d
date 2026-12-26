@@ -380,12 +380,23 @@ public class EventRunnerEditor : Editor
             runner.interactionPoint,
             typeof(Transform),
             true);
+        var shape = (InteractionShape)EditorGUILayout.EnumPopup(
+            new GUIContent("Shape", "Cylinder = radius on the ground plus a limited height. " +
+                                    "Sphere = radius in every direction, height included."),
+            runner.interactShape);
+        float height = runner.interactHeight;
+        if (shape == InteractionShape.Cylinder)
+            height = EditorGUILayout.FloatField(
+                new GUIContent("Height", "Total height, half above and half below the interaction point."),
+                height);
         float discovery = EditorGUILayout.FloatField("Discovery Radius", runner.interactDiscoveryRadius);
         float interaction = EditorGUILayout.FloatField("Interaction Radius", runner.interactInteractionRadius);
         if (EditorGUI.EndChangeCheck())
         {
             Undo.RecordObject(runner, "Edit EventRunner Interact");
             runner.interactionPoint = point;
+            runner.interactShape = shape;
+            runner.interactHeight = Mathf.Max(0.1f, height);
             runner.interactDiscoveryRadius = Mathf.Max(0.1f, discovery);
             runner.interactInteractionRadius = Mathf.Max(0.05f, interaction);
             if (runner.interactDiscoveryRadius < runner.interactInteractionRadius)

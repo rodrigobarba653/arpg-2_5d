@@ -31,7 +31,7 @@ No es una ventana aparte. Es el **Inspector** del componente `EventRunner`.
    - **Trigger On Enter** — al caminar dentro del volumen (usa el Collider del mismo GO; Is Trigger).
    - **Trigger On Exit** — al salir del volumen.
    - **Toggle Cross** — cada cruce del plano dispara ON / OFF (collider fino + cooldown). Suele ir con **Repeat**.
-   - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios).
+   - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios). **Shape**: `Cylinder` (predeterminado; radio + **Height** total, mitad arriba y mitad abajo del punto) o `Sphere` (el radio también cuenta la altura). El gizmo dibuja la zona real.
    - **Interact Silent** — igual que Interact (punto + radios + tecla Interact) pero **sin** prompt.
 5. Completá:
    - **Event Id** — id estable (ej. `intro_pontiff`). Obligatorio si usás Persist Once.

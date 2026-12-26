@@ -62,6 +62,12 @@ public class EventRunner : MonoBehaviour
     [Min(0.05f)]
     public float interactInteractionRadius = 1.6f;
 
+    public InteractionShape interactShape = InteractionShape.Cylinder;
+
+    [Tooltip("Cylinder only. Total height, half above and half below the interaction point.")]
+    [Min(0.1f)]
+    public float interactHeight = InteractionVolume.DefaultHeight;
+
     [Tooltip("Trigger modes only. Layers that can fire the volume.")]
     public LayerMask triggerPlayerLayers = ~0;
 
@@ -138,7 +144,7 @@ public class EventRunner : MonoBehaviour
         mode == EventStartMode.Interact || mode == EventStartMode.InteractSilent;
 
     /// <summary>
-    /// Ensures WorldInteractable exists (optional) and mirrors Interaction Point / radii when
+    /// Ensures WorldInteractable exists (optional) and mirrors Interaction Point / shape / radii when
     /// Start Mode is Interact or Interact Silent.
     /// </summary>
     public void SyncInteractableFromStartMode(bool createIfMissing = true)
@@ -162,6 +168,8 @@ public class EventRunner : MonoBehaviour
         interactable.interactionPoint = interactionPoint;
         interactable.discoveryRadius = Mathf.Max(0.1f, interactDiscoveryRadius);
         interactable.interactionRadius = Mathf.Max(0.05f, interactInteractionRadius);
+        interactable.shape = interactShape;
+        interactable.interactionHeight = Mathf.Max(0.1f, interactHeight);
         if (!interactable.enabled)
             interactable.enabled = true;
     }
