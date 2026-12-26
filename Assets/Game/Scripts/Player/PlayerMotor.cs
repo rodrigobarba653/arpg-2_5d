@@ -135,6 +135,7 @@ public class PlayerMotor : MonoBehaviour
     private Vector3 verticalVelocity;
     private Vector2 rawInput;
     public bool movementLocked = false;
+    bool bodyHeld;
 
     // FACING LOCK
     private bool facingLocked = false;
@@ -159,6 +160,7 @@ public class PlayerMotor : MonoBehaviour
         // Reset transient state so a party-swap doesn't inherit stale locks.
         rollActive = false;
         movementLocked = false;
+        bodyHeld = false;
         facingLocked = false;
         verticalVelocity = Vector3.zero;
         ForceEndScriptedMove();
@@ -204,7 +206,19 @@ public class PlayerMotor : MonoBehaviour
             return;
 
         UpdateInput();
-        Move();
+        if (!bodyHeld)
+            Move();
+    }
+
+    /// <summary>
+    /// While held the motor reads input but never moves the body: gravity, contacts and
+    /// slopes stop acting. For whoever places the body directly, such as ladders.
+    /// </summary>
+    public void HoldBody(bool held)
+    {
+        bodyHeld = held;
+        verticalVelocity = Vector3.zero;
+        airMoveDirection = Vector3.zero;
     }
 
     void Move()

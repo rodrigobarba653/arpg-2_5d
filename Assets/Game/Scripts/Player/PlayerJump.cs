@@ -145,10 +145,8 @@ public class PlayerJump : MonoBehaviour
 
     void CheckGround()
     {
-        // While on the rungs climbing owns vertical motion — contacts are not ground.
-        // Bottom step-off is Idle on the floor, so it must still count as grounded.
-        bool onRungs = climbing != null && climbing.IsOnLadderRungs();
-        isGrounded = !onRungs && motor != null && motor.IsSupported();
+        // On a ladder the body is held: never falling, so no fall pose and no landing.
+        isGrounded = (climbing != null && climbing.IsClimbing()) || (motor != null && motor.IsSupported());
     }
 
     public void OnJump(InputAction.CallbackContext ctx)
