@@ -53,7 +53,7 @@ MonoBehaviour:
         nodeId: line_1
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: Hello there pink hair girl! You don't look like a Valcyr soldier...
         textVariants:
         - characterId: jyn
@@ -62,7 +62,7 @@ MonoBehaviour:
           text: 
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: c8a3cd0cccf0d954f913d2620b08f8e8, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: choice_1
         chatboxAim: 0
@@ -110,12 +110,12 @@ MonoBehaviour:
         nodeId: line_2
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: I know a lie when I hear one. But that's ok, I'm hitching a ride too.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_5
         chatboxAim: 0
@@ -132,12 +132,12 @@ MonoBehaviour:
         nodeId: line_3
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: Hey!  A fellow drifter. I'm hitching a ride too.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_5
         chatboxAim: 0
@@ -176,13 +176,13 @@ MonoBehaviour:
         nodeId: line_5
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: I've been doing this for some time now. Getting into Valcyr aircrafts
           to get a free ride.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_6
         chatboxAim: 0
@@ -199,12 +199,12 @@ MonoBehaviour:
         nodeId: line_6
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: I'm just a leaf in the wind. You catch my drift, pink hair girl?
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_4
         chatboxAim: 0
@@ -265,13 +265,13 @@ MonoBehaviour:
         nodeId: line_9
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: Sure thing! There's a ventilation door over there that takes you to
           the wiring of the aircraft.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_10
         chatboxAim: 0
@@ -288,12 +288,12 @@ MonoBehaviour:
         nodeId: line_10
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: But you won't be able to go through it just like that
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_11
         chatboxAim: 0
@@ -310,13 +310,13 @@ MonoBehaviour:
         nodeId: line_11
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: I can enhace you mechanical so you can punch your way through it. There
           should be some parts around this place.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_12
         chatboxAim: 0
@@ -333,12 +333,12 @@ MonoBehaviour:
         nodeId: line_12
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: Look for them and bring them to me so I can do my thing.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: end
         chatboxAim: 0

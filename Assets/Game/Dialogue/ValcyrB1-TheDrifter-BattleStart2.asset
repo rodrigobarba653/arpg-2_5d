@@ -43,7 +43,7 @@ MonoBehaviour:
         nodeId: line_1
         speakerKind: 1
         speakerId: thedrifter_7d02bc74
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: Here' you go! You are officially the electric pink hair girl.
         textVariants:
         - characterId: jyn
@@ -52,7 +52,7 @@ MonoBehaviour:
           text: 
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: line_2
         chatboxAim: 0
@@ -95,12 +95,12 @@ MonoBehaviour:
         nodeId: line_3
         speakerKind: 1
         speakerId: thedrifter_7d02bc74
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: No problemo, dude.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: end
         chatboxAim: 0

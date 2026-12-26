@@ -41,13 +41,13 @@ MonoBehaviour:
         nodeId: repeat_1
         speakerKind: 1
         speakerId: thedrifter_652ef993
-        speakerDisplayName: TheDrifter
+        speakerDisplayName: The Drifter
         text: Still hanging around? Find that gear so I can help you upgrade your
           weapon and make your way through the mantainance tunnels.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: 4abd0867055db08408b70080afbaff39, type: 3}
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
         portraitVariants: []
         nextNodeId: end
         chatboxAim: 0

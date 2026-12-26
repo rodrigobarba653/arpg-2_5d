@@ -6,7 +6,7 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// Rebuilds TheDrifter 8-dir Idle clips, blend tree, and controller via AnimationUtility
+/// Rebuilds TheDrifter 8-dir Idle clips, the "Fix" clip, blend tree, and controller via AnimationUtility
 /// so sprite PPtr curves are authored the same way as the rest of the project.
 /// </summary>
 public static class TheDrifterIdleBuilder
@@ -16,6 +16,13 @@ public static class TheDrifterIdleBuilder
     const string BlendFolder = "Assets/Game/Animations/TheDrifter/BlendTree";
     const string ControllerPath = "Assets/Game/Animations/TheDrifter/TheDrifter.controller";
     const string BuiltMarker = "Assets/Game/Animations/TheDrifter/.idle_rebuilt";
+    const string FixSheetPath = "Assets/Game/Art/Sprites/TheDrifter/TheDrifter_Fix.png";
+    const string FixClipPath = "Assets/Game/Animations/TheDrifter/TheDrifter-Fix.anim";
+    /// <summary>Animator state played by events (PlayCharacterAnimationAction) while he fixes gear.</summary>
+    const string FixStateName = "Fix";
+    const float FixFrameSeconds = 0.15f;
+    // 3-frame sheet: 0 = crouched, 1 = right elbow up, 2 = left elbow up. Played once.
+    static readonly int[] FixSequence = { 0, 1, 0, 2, 0, 1, 0, 1, 0, 2, 0, 2, 1, 0 };
     const int FramesPerDir = 6;
     const int SampleRate = 12;
     const int GridColumns = 7;
@@ -86,7 +93,7 @@ public static class TheDrifterIdleBuilder
         EnsureFolder(AnimFolder);
         EnsureFolder(BlendFolder);
 
-        Sprite[] sprites = LoadSheetSprites();
+        Sprite[] sprites = LoadSheetSprites(SheetPath);
         if (sprites == null || sprites.Length < DirNames.Length * FramesPerDir)
         {
             Debug.LogError($"[TheDrifterIdle] Expected at least {DirNames.Length * FramesPerDir} sprites in {SheetPath}, got {(sprites == null ? 0 : sprites.Length)}.");
@@ -101,6 +108,7 @@ public static class TheDrifterIdleBuilder
 
         string blendPath = BuildBlendTree(clipPaths);
         BuildController(blendPath);
+        BuildFix();
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
@@ -113,9 +121,9 @@ public static class TheDrifterIdleBuilder
         Build();
     }
 
-    static Sprite[] LoadSheetSprites()
+    static Sprite[] LoadSheetSprites(string sheetPath)
     {
-        Object[] assets = AssetDatabase.LoadAllAssetsAtPath(SheetPath);
+        Object[] assets = AssetDatabase.LoadAllAssetsAtPath(sheetPath);
         var list = new List<Sprite>();
         for (int i = 0; i < assets.Length; i++)
         {
@@ -256,6 +264,52 @@ public static class TheDrifterIdleBuilder
         sm.defaultState = idle;
 
         EditorUtility.SetDirty(controller);
+    }
+
+    /// <summary>Adds (or refreshes) only the "Fix" clip and state, leaving Idle untouched.</summary>
+    [MenuItem("Tools/TOM/TheDrifter/Build Fix State")]
+    public static void BuildFix()
+    {
+        Sprite[] sprites = LoadSheetSprites(FixSheetPath);
+        var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+        if (sprites.Length < 3 || controller == null)
+        {
+            Debug.LogError($"[TheDrifterIdle] Cannot build Fix: sprites={sprites.Length}, controller={controller != null}.");
+            return;
+        }
+
+        var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(FixClipPath);
+        if (clip == null)
+        {
+            clip = new AnimationClip();
+            AssetDatabase.CreateAsset(clip, FixClipPath);
+        }
+
+        clip.frameRate = 20f;
+        var keys = new ObjectReferenceKeyframe[FixSequence.Length];
+        for (int i = 0; i < keys.Length; i++)
+            keys[i] = new ObjectReferenceKeyframe { time = i * FixFrameSeconds, value = sprites[FixSequence[i]] };
+        AnimationUtility.SetObjectReferenceCurve(clip, new EditorCurveBinding
+        {
+            path = "",
+            type = typeof(SpriteRenderer),
+            propertyName = "m_Sprite"
+        }, keys);
+        EditorUtility.SetDirty(clip);
+
+        AnimatorStateMachine sm = controller.layers[0].stateMachine;
+        AnimatorState fix = null;
+        foreach (ChildAnimatorState child in sm.states)
+        {
+            if (child.state.name == FixStateName)
+                fix = child.state;
+        }
+
+        if (fix == null)
+            fix = sm.AddState(FixStateName, new Vector3(300f, 200f, 0f));
+        fix.motion = clip;
+        EditorUtility.SetDirty(controller);
+        AssetDatabase.SaveAssets();
     }
 
     static void EnsureFolder(string path)
