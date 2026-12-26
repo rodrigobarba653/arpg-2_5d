@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyLootTable
   maxKinds: 2
   entries:
-  - pickup: {fileID: 8945193606195612006, guid: cb301240c440d461b8857555e5f3228c, type: 3}
-    chance: 0.1
+  - pickup: {fileID: 8945193606195612006, guid: 42d53e5a3d3f949b29491ad082f21079, type: 3}
+    chance: 0.02
     min: 1
     max: 1
   - pickup: {fileID: 7674767853430478307, guid: 27bef0683c5c24253884279ee45b4790, type: 3}
@@ -23,9 +23,9 @@ MonoBehaviour:
     min: 2
     max: 2
   - pickup: {fileID: 2025150395558248395, guid: 4ec9b1764b1474ee68b91413a241913f, type: 3}
-    chance: 0.6
-    min: 3
-    max: 6
+    chance: 0.85
+    min: 2
+    max: 9
   - pickup: {fileID: 5802723005436211366, guid: c8a03e188dcc546c4957a4498aebea4c, type: 3}
     chance: 0.8
     min: 4

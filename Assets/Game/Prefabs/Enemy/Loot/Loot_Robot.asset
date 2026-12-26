@@ -15,9 +15,13 @@ MonoBehaviour:
   maxKinds: 2
   entries:
   - pickup: {fileID: 8945193606195612006, guid: cb301240c440d461b8857555e5f3228c, type: 3}
-    chance: 0.1
+    chance: 0.02
     min: 1
     max: 1
+  - pickup: {fileID: 2025150395558248395, guid: 4ec9b1764b1474ee68b91413a241913f, type: 3}
+    chance: 0.1
+    min: 1
+    max: 2
   - pickup: {fileID: 7674767853430478307, guid: 27bef0683c5c24253884279ee45b4790, type: 3}
     chance: 0.4
     min: 1
@@ -27,5 +31,5 @@ MonoBehaviour:
     min: 2
     max: 5
   woundedHealth: 0.3
-  woundedChanceBonus: 0.35
-  woundedExtraPieces: 2
+  woundedChanceBonus: 0.1
+  woundedExtraPieces: 0
