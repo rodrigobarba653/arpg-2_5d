@@ -96,6 +96,9 @@ public static class EventActionRegistry
         new Entry(typeof(GrantSpellAction), "Rewards", "Grant Spell", false, false),
         new Entry(typeof(EquipItemAction), "Rewards", "Equip Item", false, false),
         new Entry(typeof(RemoveItemAction), "Rewards", "Remove Item", false, false),
+
+        // Tutorials (own the pause menu, so never next to another action)
+        new Entry(typeof(MenuTutorialAction), "Tutorial", "Menu Tutorial", true, true),
     };
 
     public static IEnumerable<Entry> ForContext(AuthorContext context)

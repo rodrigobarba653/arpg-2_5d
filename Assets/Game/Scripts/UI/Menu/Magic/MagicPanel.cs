@@ -144,6 +144,16 @@ public class MagicPanel : MenuPanel
         return null;
     }
 
+    /// <summary>The visible slot button of a party member, or null.</summary>
+    public Selectable FindSlotButton(PlayerHealth player, int slotIdx)
+    {
+        if (widgets == null || player == null) return null;
+        for (int i = 0; i < widgets.Length; i++)
+            if (widgets[i] != null && widgets[i].gameObject.activeInHierarchy && widgets[i].Player == player)
+                return widgets[i].GetSlotButton(slotIdx);
+        return null;
+    }
+
     void OnSlotClicked(PlayerHealth player, int slotIdx)
     {
         if (spellSelectorPanel == null || player == null) return;

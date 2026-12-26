@@ -118,6 +118,15 @@ public class PartSelectorPanel : MonoBehaviour
         SetupNavigation();
     }
 
+    /// <summary>The row of a part in the list on screen, or null.</summary>
+    public Selectable FindRow(WeaponPart part)
+    {
+        for (int i = 0; i < spawned.Count; i++)
+            if (spawned[i] != null && spawned[i].Part == part)
+                return spawned[i].GetComponent<Selectable>();
+        return null;
+    }
+
     void SetupNavigation()
     {
         for (int i = 0; i < spawned.Count; i++)

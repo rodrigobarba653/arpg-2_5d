@@ -127,6 +127,15 @@ public class MagicSpellSelectorPanel : MonoBehaviour
         SetupNavigation();
     }
 
+    /// <summary>The row of a spell in the list on screen, or null.</summary>
+    public Selectable FindRow(SpellItem spell)
+    {
+        for (int i = 0; i < spawned.Count; i++)
+            if (spawned[i] != null && spawned[i].Spell == spell)
+                return spawned[i].GetComponent<Selectable>();
+        return null;
+    }
+
     void SetupNavigation()
     {
         for (int i = 0; i < spawned.Count; i++)

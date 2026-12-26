@@ -11,6 +11,10 @@ public static class MenuInput
     {
         get
         {
+            // A guided menu decides by itself when to go back.
+            if (MenuGuide.IsActive)
+                return false;
+
             var keyboard = Keyboard.current;
             if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.lKey.wasPressedThisFrame))
                 return true;

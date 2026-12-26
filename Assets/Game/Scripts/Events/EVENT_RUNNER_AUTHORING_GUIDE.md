@@ -84,6 +84,7 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Enemy Alert** | Muestra el "!" de un enemigo durante el evento. Usalo con **Stops Enemies** activo. |
 | **Engage Enemies** | Esos enemigos atacan al jugador a cualquier distancia, sin pausa de "!". Con **Stops Enemies**, arrancan al terminar el evento. |
 | **Drop Pickup** | Suelta un pickup de la escena (inactivo, con `PickupDropMotion`) donde murió el último enemigo de un `EncounterKillGate`. Con `PickupAbsorb`, el jugador lo absorbe al entrar en el radio de su trigger. |
+| **Menu Tutorial** | Enseña a equipar desde el menú, con cajas de diálogo y todo lo demás bloqueado. Un paso por pieza de arma o hechizo: el sistema busca solo cada botón (sección → personaje → slot → ítem). Textos con `{item}` y `{character}`; vacío = texto por defecto. El ítem ya debe estar en el inventario: antes usa **Grant Rewards** o **Grant Spell** con **Auto Equip** apagado. Al final cierra el menú y muestra el aviso (`Notice Text`). No va dentro de **Parallel**. |
 
 ---
 

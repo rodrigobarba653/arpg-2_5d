@@ -28,6 +28,7 @@ public class MagicSpellListItemWidget : MonoBehaviour
 
     Button button;
     SpellItem bound;
+    public SpellItem Spell => bound;
     Action<SpellItem> onClicked;
 
     void Awake()

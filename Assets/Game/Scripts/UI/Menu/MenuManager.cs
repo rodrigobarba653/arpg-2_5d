@@ -115,6 +115,11 @@ public class MenuManager : MonoBehaviour
     MenuCrtPowerOn screenEffect;
     bool closing;
 
+    /// <summary>True on the frame the menu button (Esc / Tab / Start) is pressed.</summary>
+    public bool TogglePressed =>
+        (toggleAction != null && toggleAction.action != null && toggleAction.action.WasPressedThisFrame())
+        || (defaultToggle != null && defaultToggle.WasPressedThisFrame());
+
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -226,14 +231,16 @@ public class MenuManager : MonoBehaviour
         // fights a normal close), and the EventSystem selection is null, pick
         // something sane to reselect.
         if (IsOpen && !IsModalOpen && EventSystem.current != null
-            && EventSystem.current.currentSelectedGameObject == null)
+            && EventSystem.current.currentSelectedGameObject == null
+            && !MenuGuide.IsActive)
         {
             RecoverLostFocus();
         }
 
-        bool togglePressed =
-            (toggleAction != null && toggleAction.action != null && toggleAction.action.WasPressedThisFrame())
-            || (defaultToggle != null && defaultToggle.WasPressedThisFrame());
+        // A tutorial owns the focus and decides when the menu opens and closes.
+        if (MenuGuide.IsActive) return;
+
+        bool togglePressed = TogglePressed;
 
         // Only does contextual back when the menu is open. Never opens the menu:
         // those buttons are gameplay actions outside of it.
@@ -393,9 +400,17 @@ public class MenuManager : MonoBehaviour
     // ============================================================
     public void Open()
     {
+        if (GameplayLock.IsLocked(GameplayLockChannels.Menu)) return;
+        OpenForEvent();
+    }
+
+    /// <summary>
+    /// Opens the menu even while an event locks it for the player. For the event that holds the lock.
+    /// </summary>
+    public void OpenForEvent()
+    {
         if (IsOpen) return;
         if (IsBlockedInCurrentScene) return;
-        if (GameplayLock.IsLocked(GameplayLockChannels.Menu)) return;
 
         EnsureEventSystem();
 
@@ -619,6 +634,17 @@ public class MenuManager : MonoBehaviour
 
         EventSystem.current.SetSelectedGameObject(null);
         EventSystem.current.SetSelectedGameObject(first.gameObject);
+    }
+
+    /// <summary>First panel of a type, and its index in <see cref="panels"/> and <see cref="sidebarButtons"/>.</summary>
+    public T FindPanel<T>(out int index) where T : MenuPanel
+    {
+        for (index = 0; index < panels.Length; index++)
+            if (panels[index] is T found)
+                return found;
+
+        index = -1;
+        return null;
     }
 
     void ApplySidebarHighlight()

@@ -84,6 +84,19 @@ public class WeaponSlotsPanel : MonoBehaviour
         partSelectorPanel.Open(currentEq, kind, sourceButton);
     }
 
+    /// <summary>The button of the slot that takes a kind of part, or null.</summary>
+    public Button GetSlotButton(WeaponPartKind kind)
+    {
+        if (currentEq == null || currentEq.CurrentWeapon == null) return null;
+        switch (currentEq.CurrentWeapon.FindSlotIndexForKind(kind))
+        {
+            case 0: return slot1Button;
+            case 1: return slot2Button;
+            case 2: return slot3Button;
+            default: return null;
+        }
+    }
+
     public void Open(PlayerHealth player, Selectable focusOnClose)
     {
         currentPlayer = player;

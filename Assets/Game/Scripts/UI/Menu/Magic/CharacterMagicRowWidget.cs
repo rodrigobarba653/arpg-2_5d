@@ -52,6 +52,7 @@ public class CharacterMagicRowWidget : MonoBehaviour
     public string dmgFormat = "DMG {0}";
 
     PlayerHealth bound;
+    public PlayerHealth Player => bound;
     PlayerMagic boundMagic;
     Action<PlayerHealth, int> onSlotClicked;
 

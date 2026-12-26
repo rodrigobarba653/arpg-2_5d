@@ -22,6 +22,7 @@ public class PartListItemWidget : MonoBehaviour
 
     Button button;
     WeaponPart bound;
+    public WeaponPart Part => bound;
     Action<WeaponPart> onClicked;
 
     void Awake()
