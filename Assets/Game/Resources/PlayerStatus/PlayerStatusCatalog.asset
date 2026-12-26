@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   jynPose: {fileID: 11400000, guid: 63187c6980af4227ba65ef836fcf0f09, type: 2}
   axPose: {fileID: 11400000, guid: 2668898a87784ff2b94f79cc95561bbb, type: 2}
-  electrocuteVfx: {fileID: 9027514048236820045, guid: effb650189dc5714e9e9801b1cfb3991, type: 3}
+  electrocuteVfx: {fileID: 4533430231241305210, guid: a326361c7e0f54b868dce09c7b452c3c, type: 3}
   steamBurnVfx: {fileID: 8656522925564163052, guid: e509867be4f82f246a95eca1ee5a2d61, type: 3}

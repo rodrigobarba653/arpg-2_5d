@@ -10,7 +10,7 @@ public static class PlayerStatusEffectsSetup
 {
     const string JynPrefab = "Assets/Game/Prefabs/Player/Jyn (PlayerPrefab).prefab";
     const string AxPrefab = "Assets/Game/Prefabs/Player/Ax (PlayerPrefab).prefab";
-    const string ElectroVfx = "Assets/Third Party/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Electric/CFXR Electrified_STATUS.prefab";
+    const string ElectroVfx = "Assets/Game/VFX/ElectricSphere/VFX_ElectricSphere.prefab";
     const string ElectroVfxFallback = "Assets/CFXR Electrified 3.prefab";
     const string BurnVfx = "Assets/Third Party/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Fire/CFXR Fire.prefab";
 

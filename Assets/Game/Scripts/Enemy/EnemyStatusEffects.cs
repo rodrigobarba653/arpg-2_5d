@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Enemy Electrocute / SteamBurn style status. Electrocute holds the Hurt pose,
-/// plays CFXR Electrified_STATUS (same defaults as Jyn), and locks movement.
+/// plays the electric sphere VFX (same defaults as Jyn), and locks movement.
 /// </summary>
 [DisallowMultipleComponent]
 public class EnemyStatusEffects : MonoBehaviour
