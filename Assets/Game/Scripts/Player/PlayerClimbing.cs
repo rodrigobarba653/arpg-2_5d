@@ -129,9 +129,6 @@ public class PlayerClimbing : MonoBehaviour
 
     void OnEnable()
     {
-        if (jumpOffAction != null && jumpOffAction.action != null)
-            jumpOffAction.action.Enable();
-
         if (climbDownAction == null)
         {
             // Keyboard I, PlayStation Triangle (buttonNorth). Xbox Y uses the same button.
@@ -863,7 +860,13 @@ public class PlayerClimbing : MonoBehaviour
     bool WasJumpOffPressed()
     {
         if (jumpOffAction != null && jumpOffAction.action != null)
-            return jumpOffAction.action.WasPressedThisFrame();
+        {
+            // Read this character's own copy: the shared asset is switched off while the
+            // party member that uses it is dormant.
+            var input = GetComponent<PlayerInput>();
+            InputAction own = input != null ? input.actions.FindAction(jumpOffAction.action.id) : null;
+            return (own ?? jumpOffAction.action).WasPressedThisFrame();
+        }
 
         // Fallback: reuse the generic Interact action (Enter / K / North).
         return InteractInput.WasPressedThisFrame(null);

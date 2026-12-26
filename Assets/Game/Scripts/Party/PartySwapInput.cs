@@ -79,9 +79,22 @@ public class PartySwapInput : MonoBehaviour
     [Header("Debug")]
     public bool debugLog = true;
 
+    // Own copy of swapAction. The first party member's PlayerInput uses the same asset and
+    // switches off every action in it when that member goes dormant, which would leave the
+    // swap dead after the first change of character.
+    InputAction swap;
+
     void Awake()
     {
         Party.SwapCooldown = cooldownSeconds;
+
+        if (swapAction != null && swapAction.action != null)
+            swap = swapAction.action.Clone();
+    }
+
+    void OnDestroy()
+    {
+        swap?.Dispose();
     }
 
     float groundedSince = -1f;
@@ -115,10 +128,10 @@ public class PartySwapInput : MonoBehaviour
 
     void OnEnable()
     {
-        if (swapAction != null && swapAction.action != null)
+        if (swap != null)
         {
-            swapAction.action.performed += OnSwapPerformed;
-            swapAction.action.Enable();
+            swap.performed += OnSwapPerformed;
+            swap.Enable();
         }
         else
         {
@@ -129,10 +142,10 @@ public class PartySwapInput : MonoBehaviour
 
     void OnDisable()
     {
-        if (swapAction != null && swapAction.action != null)
+        if (swap != null)
         {
-            swapAction.action.performed -= OnSwapPerformed;
-            swapAction.action.Disable();
+            swap.performed -= OnSwapPerformed;
+            swap.Disable();
         }
     }
 
