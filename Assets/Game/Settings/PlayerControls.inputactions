@@ -292,7 +292,7 @@
                 {
                     "name": "",
                     "id": "64d04d05-ccae-44b6-baa8-a5d3a352af67",
-                    "path": "<Gamepad>/leftTrigger",
+                    "path": "<Gamepad>/leftShoulder",
                     "interactions": "",
                     "processors": "",
                     "groups": "",

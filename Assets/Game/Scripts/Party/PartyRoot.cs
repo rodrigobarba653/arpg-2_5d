@@ -42,21 +42,8 @@ public class PartyRoot : MonoBehaviour
     [Header("Members")]
     public MemberSlot[] members;
 
-    [Header("Swap VFX (optional)")]
-    public GameObject swapVfxPrefab;
+    [Header("Swap (optional)")]
     public AudioClip swapSound;
-
-    [Header("Swap Pause")]
-    [Tooltip("If true, freezes the world (Time.timeScale = 0) for swapPauseDuration " +
-             "seconds during the swap — like a hit-stop. The swap VFX prefab should " +
-             "use 'Unscaled Time' in its ParticleSystem's Main module so it animates " +
-             "during the pause.")]
-    public bool pauseWorldDuringSwap = true;
-
-    [Tooltip("How long to freeze the world during the swap, in unscaled seconds. " +
-             "Use 0 to disable.")]
-    [Range(0f, 1f)]
-    public float swapPauseDuration = 0.3f;
 
     [Header("Behaviour")]
     public bool debugLog = true;
@@ -260,15 +247,7 @@ public class PartyRoot : MonoBehaviour
             Physics.SyncTransforms();
         }
 
-        // VFX/SFX at the (now final) ground position.
         Vector3 finalPos = newActive.transform.position;
-        if (swapVfxPrefab != null)
-        {
-            var vfx = Instantiate(swapVfxPrefab, finalPos, Quaternion.identity);
-            // Force every ParticleSystem inside to ignore Time.timeScale so the
-            // VFX still animates while the world is paused during the swap.
-            ForceUnscaledTimeOnParticleSystems(vfx);
-        }
         if (swapSound != null)
             AudioManager.PlaySfxOrFallback(swapSound, finalPos, 1f);
 
@@ -305,11 +284,6 @@ public class PartyRoot : MonoBehaviour
         }
 
         currentControlled = newActive;
-
-        // Freeze the world for a brief moment so the swap VFX + sprite swap
-        // read clearly. Uses GamePause (Time.timeScale = 0).
-        if (pauseWorldDuringSwap && swapPauseDuration > 0f)
-            StartCoroutine(RunSwapPause());
 
         if (debugLog)
         {
@@ -391,36 +365,6 @@ public class PartyRoot : MonoBehaviour
         newActive.transform.position = desired;
         cc.enabled = true;
         Physics.SyncTransforms();
-    }
-
-    /// <summary>
-    /// Sets every ParticleSystem (including children) inside the instantiated
-    /// VFX to use unscaled time, so they animate even with Time.timeScale = 0
-    /// during the swap pause.
-    /// </summary>
-    static void ForceUnscaledTimeOnParticleSystems(GameObject vfx)
-    {
-        if (vfx == null) return;
-        var systems = vfx.GetComponentsInChildren<ParticleSystem>(includeInactive: true);
-        for (int i = 0; i < systems.Length; i++)
-        {
-            var main = systems[i].main;
-            main.useUnscaledTime = true;
-        }
-    }
-
-    System.Collections.IEnumerator RunSwapPause()
-    {
-        GamePause.SetPaused(true, freezeTime: true);
-
-        float t = 0f;
-        while (t < swapPauseDuration)
-        {
-            t += Time.unscaledDeltaTime;
-            yield return null;
-        }
-
-        GamePause.SetPaused(false, freezeTime: true);
     }
 
     /// <summary>

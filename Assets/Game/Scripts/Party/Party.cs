@@ -123,63 +123,6 @@ public static class Party
     }
 
     // ============================================================
-    // SWAP COOLDOWN
-    // ============================================================
-
-    /// <summary>Seconds between swaps. Set by PartySwapInput from its Inspector.</summary>
-    public static float SwapCooldown = 1f;
-
-    static float nextSwapTime;
-
-    /// <summary>True if we are not on cooldown AND there are at least 2 members.</summary>
-    public static bool CanSwap
-        => Time.unscaledTime >= nextSwapTime && PlayerHealth.All.Count > 1;
-
-    /// <summary>Seconds remaining on the cooldown (0 if ready).</summary>
-    public static float SwapCooldownRemaining
-        => Mathf.Max(0f, nextSwapTime - Time.unscaledTime);
-
-    /// <summary>0–1: how full the cooldown bar is (1 = ready, 0 = just swapped).</summary>
-    public static float SwapCooldownProgress01
-    {
-        get
-        {
-            if (SwapCooldown <= 0f) return 1f;
-            return 1f - Mathf.Clamp01(SwapCooldownRemaining / SwapCooldown);
-        }
-    }
-
-    /// <summary>
-    /// Toggle to the next party member (round-robin). No-op if there is fewer
-    /// than 2 members, or if the cooldown hasn't elapsed. Returns true on a
-    /// successful swap.
-    /// </summary>
-    public static bool SwapNext()
-    {
-        if (!CanSwap) return false;
-
-        var all = PlayerHealth.All;
-        if (all.Count < 2) return false;
-
-        int currentIdx = IndexOf(Active);
-        if (currentIdx < 0) currentIdx = 0;
-
-        int nextIdx = (currentIdx + 1) % all.Count;
-        var next = all[nextIdx];
-        if (next == null || next == Active) return false;
-
-        SetActive(next);
-        nextSwapTime = Time.unscaledTime + SwapCooldown;
-        return true;
-    }
-
-    /// <summary>Force the cooldown to be ready immediately (useful for testing).</summary>
-    public static void ResetSwapCooldown()
-    {
-        nextSwapTime = 0f;
-    }
-
-    // ============================================================
     // DAMAGE-BASED SWAP LOCKOUT
     // ============================================================
 
