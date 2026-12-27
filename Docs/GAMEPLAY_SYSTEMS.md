@@ -25,7 +25,7 @@
 
 ## Presentación 2.5D
 
-- `BillboardToCamera`: mantiene el sprite vertical y compensa la deformación por perspectiva. Va en el hijo visual, nunca en la raíz física.
+- `BillboardToCamera`: mantiene el sprite vertical y compensa la deformación por perspectiva. Va en el hijo visual, nunca en la raíz física. Con la cámara casi horizontal (menos de 30° hacia abajo, completo desde 20°) sube el sprite para que el piso no tape los pies (`keepFeetAboveFloor`); funciona con cualquier cámara y no cambia la vista normal.
 - `FeetBodyBootstrap` / `FeetBodyMirror`: segundo sprite para los pies.
 - `SpriteLightingController`: iluminación de sprites.
 - `CameraObstructionFade`: transparencia de objetos que tapan al jugador.
