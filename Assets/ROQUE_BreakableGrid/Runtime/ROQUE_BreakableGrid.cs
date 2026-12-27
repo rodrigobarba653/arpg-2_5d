@@ -28,6 +28,12 @@ namespace Roque.Earthborn
         [Range(0,1)] public float audioVolume=.83f;
         [Tooltip("Peak displacement in world units. Zero leaves the camera untouched.")]
         [Range(0,.18f)] public float cameraShakeIntensity=0;
+        [Header("Crack")]
+        [Tooltip("Light through the crack: shows the player that the vent can be broken. The crack grows with each hit.")]
+        [Range(0,3)] public float glowIntensity=1;
+        [ColorUsage(false,true)] public Color glowColor=new Color(.43f,.84f,.90f,1);
+        [Range(0,.6f)] public float glowPulse=.3f;
+        [Tooltip("Pulses per second.")] [Range(0,2)] public float glowPulseSpeed=.35f;
         [HideInInspector] public Transform Frame;
         [HideInInspector] public TextAsset louvers;
         [HideInInspector] public MeshFilter intact;
@@ -35,6 +41,7 @@ namespace Roque.Earthborn
         [HideInInspector] public BoxCollider[] remains;
         [HideInInspector] public GameObject fragmentPrefab;
         [HideInInspector] public Material[] steel;
+        [HideInInspector] public Material crackMaterial;
         [HideInInspector] public Material[] fxMaterials;
         [HideInInspector] public AudioClip[] sounds;
 
@@ -44,6 +51,7 @@ namespace Roque.Earthborn
         GridLouvers set;
         GridDebris debris;
         GridEffects effects;
+        GridCrack crack;
         MeshFilter skin;
         Mesh body;
         Vector3[] vertices;
@@ -69,6 +77,7 @@ namespace Roque.Earthborn
             effects=new GridEffects(this);
             effects.SetChip(set.loose[6].mesh);
             debris=new GridDebris(this);
+            if(crackMaterial) crack=new GridCrack(this,skin);
             voices=new AudioSource[12];
             for(int i=0;i<voices.Length;i++)
             {
@@ -99,6 +108,7 @@ namespace Roque.Earthborn
                 vertices=new Vector3[set.uv.Length];
             }
             GridLouvers.Initialize(body,set.poses[0],set.uv,set.faces[0]);
+            body.uv2=set.surface;
             body.bounds=new Bounds(new Vector3(0,.15f,0),new Vector3(3.8f,3.2f,3.9f));
             topology=0;
         }
@@ -129,6 +139,7 @@ namespace Roque.Earthborn
             Pose(0);
             Sound(Stage-1,contact,.68f+Stage*.095f,false);
             effects.Punch(contact,force,Stage);
+            crack?.Flash();
             if(cameraShakeIntensity>0)
             {
                 Unhook();
@@ -198,6 +209,7 @@ namespace Roque.Earthborn
             skin.gameObject.SetActive(true);
             debris.Clear();
             effects.Clear();
+            crack?.Restart();
             foreach(var a in voices) a.Stop();
             Unhook();
         }
@@ -221,6 +233,7 @@ namespace Roque.Earthborn
                 if(t>=1) animating=false;
             }
             debris.Tick(Time.deltaTime);
+            crack?.Tick(Time.deltaTime);
             if(shakeEnd>0 && Time.time>=shakeEnd) Unhook();
         }
         void BeforeCamera(ScriptableRenderContext context,Camera cam)

@@ -43,7 +43,7 @@
 
 - Puertas (`SimpleDoor`, `DoorSwitch`, `PressurePlateDoor`), objetos móviles, cofres y `SceneTeleporter`.
 - Trampas: `ElectricHazardCycle`, `SteamHazardCycle`, `PlayerDamageVolume`.
-- Rompibles: `Assets/ROQUE_BreakableWall`, `Assets/ROQUE_BreakableGrid`. Jyn necesita `IndustrialWrist`; dañan los golpes 1 y 3.
+- Rompibles: `Assets/ROQUE_BreakableWall`, `Assets/ROQUE_BreakableGrid`. Jyn necesita `IndustrialWrist`; dañan los golpes 1 y 3. La reja se ve como vent por los dos lados y lleva una grieta con luz que indica que se rompe y crece con cada golpe (`Crack` en `ROQUE_BreakableGrid`); la grieta solo se ve en Play Mode.
 - `NavMeshDynamicBlocker`: cierra el paso en el NavMesh mientras una puerta o pared bloquea.
 - `PlayerProximityActivation`: activa contenido pesado solo cerca del jugador.
 

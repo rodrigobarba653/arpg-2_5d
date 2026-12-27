@@ -16,7 +16,7 @@ namespace Roque.Earthborn
             public bool resting;
             public int contacts;
         }
-        readonly Flight[] pool=new Flight[76];
+        readonly Flight[] pool=new Flight[112];
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly ROQUE_BreakableGrid grid;
         readonly Transform root;
@@ -58,7 +58,7 @@ namespace Roque.Earthborn
                 int id=i%5==0 ? Random.Range(0,4):Random.Range(4,stage==1 ? 14:17);
                 Launch(set.loose[id],stage,point+Random.insideUnitSphere*(.085f*grid.Scale*stage),dir,false);
             }
-            target=stage==1 ? 28:stage==2 ? 60:count;
+            target=stage==1 ? 40:stage==2 ? 96:count;
         }
         void Launch(GridLouvers.Piece p,int stage,Vector3 at,Vector3 dir,bool attached)
         {
