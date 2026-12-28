@@ -121,6 +121,19 @@ public class SimpleDoor : MonoBehaviour
     PlayerJump playerJump;
     bool jumpLockApplied;
 
+    /// <summary>
+    /// While true the player cannot open this door in any way. Events can still move it.
+    /// Not saved: whoever locks it is responsible for unlocking it.
+    /// </summary>
+    public bool IsEventLocked { get; private set; }
+
+    public void SetEventLocked(bool locked)
+    {
+        IsEventLocked = locked;
+        if (locked)
+            ShowPrompt(false);
+    }
+
     void OnValidate()
     {
         int activeModes = 0;
@@ -211,7 +224,7 @@ public class SimpleDoor : MonoBehaviour
 
     void Update()
     {
-        if (openMode == OpenMode.Key && playerInRange != null && !isOpen)
+        if (openMode == OpenMode.Key && playerInRange != null && !isOpen && !IsEventLocked)
         {
             if (InteractInput.WasPressedThisFrame(interactAction))
                 TryOpenWithKey(playerInRange);
@@ -232,7 +245,7 @@ public class SimpleDoor : MonoBehaviour
 
         if (openMode == OpenMode.Auto)
         {
-            if (other.CompareTag("Player") || inv != null)
+            if (!IsEventLocked && (other.CompareTag("Player") || inv != null))
                 OpenDoor();
             return;
         }
@@ -240,7 +253,7 @@ public class SimpleDoor : MonoBehaviour
         if (openMode == OpenMode.Key && inv != null)
         {
             playerInRange = inv;
-            if (!isOpen) ShowPrompt(true);
+            if (!isOpen && !IsEventLocked) ShowPrompt(true);
         }
     }
 

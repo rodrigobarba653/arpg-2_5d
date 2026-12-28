@@ -40,6 +40,7 @@ public static class EventActionRegistry
         new Entry(typeof(DebugLogAction), "Flow", "Debug Log", false, false),
         new Entry(typeof(UnityEventAction), "Flow", "Unity Event", false, false),
         new Entry(typeof(PlayAudioAction), "Audio", "Play Audio", false, false),
+        new Entry(typeof(PlayVfxAction), "World", "Play VFX", false, false),
         new Entry(typeof(ParallelActions), "Flow", "Parallel", true, true),
         // DelayedStart is created by Parallel delay UX — not listed in Add menus.
 
@@ -55,12 +56,16 @@ public static class EventActionRegistry
         // Screen
         new Entry(typeof(FadeToBlackAction), "Screen", "Fade To Black", true, false),
         new Entry(typeof(FadeFromBlackAction), "Screen", "Fade From Black", true, false),
+        new Entry(typeof(HideHudAction), "Screen", "Hide HUD", true, false),
 
         // Characters
         new Entry(typeof(MoveCharacterAction), "Characters", "Move Character", false, false),
         new Entry(typeof(TeleportAction), "Characters", "Teleport", false, false),
         new Entry(typeof(FaceCharacterAction), "Characters", "Face Character", false, false),
         new Entry(typeof(PlayCharacterAnimationAction), "Characters", "Play Animation", false, false),
+        new Entry(typeof(TintCharacterAction), "Characters", "Tint Character", true, false),
+        new Entry(typeof(DissolveCharacterAction), "Characters", "Dissolve Character", true, false),
+        new Entry(typeof(SetActiveCharacterAction), "Characters", "Set Active Character", false, false),
 
         // Dialogue
         new Entry(typeof(StartDialogueAction), "Dialogue", "Start Dialogue", true, false),
@@ -77,6 +82,7 @@ public static class EventActionRegistry
         new Entry(typeof(CloseDoorAction), "World", "Close Door", false, false),
         new Entry(typeof(SetDoorStateAction), "World", "Set Door State", false, false),
         new Entry(typeof(UnlockDoorAction), "World", "Unlock Door", false, false),
+        new Entry(typeof(LockDoorAction), "World", "Lock Door (event)", false, false),
         new Entry(typeof(OpenCyberChestAction), "World", "Open Cyber Chest", false, false),
         new Entry(typeof(CloseCyberChestAction), "World", "Close Cyber Chest", false, false),
         new Entry(typeof(SetCyberChestStateAction), "World", "Set Cyber Chest State", false, false),
@@ -99,6 +105,7 @@ public static class EventActionRegistry
 
         // Tutorials (own the pause menu, so never next to another action)
         new Entry(typeof(MenuTutorialAction), "Tutorial", "Menu Tutorial", true, true),
+        new Entry(typeof(TutorialImageAction), "Tutorial", "Tutorial Image", true, true),
     };
 
     public static IEnumerable<Entry> ForContext(AuthorContext context)

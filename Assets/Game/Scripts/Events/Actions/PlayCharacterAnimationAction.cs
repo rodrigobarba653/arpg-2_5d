@@ -32,6 +32,9 @@ public class PlayCharacterAnimationAction : EventAction
     [Min(0.25f)]
     public float playOnceTimeoutSeconds = 8f;
 
+    [Tooltip("Player only. Keep the weapon visible during this pose. Outside combat it is hidden by default.")]
+    public bool showWeapon;
+
     // Legacy fields kept so old scenes don't lose data; ignored at runtime.
     public bool waitUntilFinished = true;
     public float timeoutSeconds = 2f;
@@ -40,6 +43,7 @@ public class PlayCharacterAnimationAction : EventAction
 
     TopDownAnimDriver boundDriver;
     ScriptedNpcMotor boundNpc;
+    PlayerCombatController boundCombat;
     Animator boundAnimator;
     EventAnimPoseHold poseHold;
     bool owning;
@@ -51,6 +55,8 @@ public class PlayCharacterAnimationAction : EventAction
         new List<PlayCharacterAnimationAction>(8);
 
     static readonly int InCombatHash = Animator.StringToHash("InCombat");
+    static readonly int MoveXHash = Animator.StringToHash("MoveX");
+    static readonly int MoveYHash = Animator.StringToHash("MoveY");
 
     public override string DisplayName =>
         string.IsNullOrEmpty(stateName)
@@ -109,6 +115,15 @@ public class PlayCharacterAnimationAction : EventAction
 
             if (boundDriver != null)
                 boundDriver.enabled = false;
+            // In the air the driver keeps the take-off direction. The pose uses the current facing.
+            Vector2 facing = playerMotor.GetFacing2D();
+            boundAnimator.SetFloat(MoveXHash, facing.x);
+            boundAnimator.SetFloat(MoveYHash, facing.y);
+            if (showWeapon && combat != null)
+            {
+                boundCombat = combat;
+                boundCombat.EventShowsWeapon = true;
+            }
             owning = true;
         }
         else
@@ -253,9 +268,15 @@ public class PlayCharacterAnimationAction : EventAction
         if (poseHold != null)
         {
             if (setInCombat && boundAnimator != null)
-                boundAnimator.SetBool(InCombatHash, false);
+            {
+                // The player may have entered combat for real while the pose was held.
+                var combat = boundAnimator.GetComponentInParent<PlayerCombatController>();
+                boundAnimator.SetBool(InCombatHash, combat != null && combat.IsInCombat());
+            }
 
-            Object.Destroy(poseHold);
+            // Kept for the next pose: Destroy waits for the end of the frame and would
+            // also remove the hold of a pose that starts right after this one.
+            poseHold.enabled = false;
             poseHold = null;
         }
 
@@ -264,6 +285,9 @@ public class PlayCharacterAnimationAction : EventAction
 
         if (boundDriver != null)
             boundDriver.enabled = true;
+
+        if (boundCombat != null)
+            boundCombat.EventShowsWeapon = false;
 
         if (boundNpc != null)
         {
@@ -290,6 +314,7 @@ public class PlayCharacterAnimationAction : EventAction
     {
         npcReturnState = 0;
         boundDriver = null;
+        boundCombat = null;
         boundNpc = null;
         boundAnimator = null;
         owning = false;

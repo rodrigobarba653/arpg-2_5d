@@ -10,10 +10,21 @@ public class EngageEnemiesAction : EventAction
 {
     public EnemyAI[] enemies;
 
+    [Tooltip("Seconds the active player stays in combat stance, weapon drawn, from this moment. 0 = leave the player as is.")]
+    [Min(0f)]
+    public float playerCombatSeconds;
+
     public override string DisplayName => $"Engage Enemies (×{(enemies != null ? enemies.Length : 0)})";
 
     public override IEnumerator Execute(EventContext ctx)
     {
+        if (playerCombatSeconds > 0f && Party.Active != null)
+        {
+            var combat = Party.Active.GetComponent<PlayerCombatController>();
+            if (combat != null)
+                combat.RefreshCombatTimer(playerCombatSeconds);
+        }
+
         if (enemies == null)
             yield break;
 

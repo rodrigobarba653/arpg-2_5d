@@ -70,6 +70,10 @@ public class MoveCharacterAction : EventAction
     [Min(0.05f)]
     public float jumpHeight = 1.25f;
 
+    [Tooltip("Gravity multiplier once the jump starts to come down. 1 = falls as it rises. 4 = falls twice as fast, for a heavy landing. Above 1 the move also waits for the landing.")]
+    [Min(1f)]
+    public float jumpFallGravity = 1f;
+
     [Tooltip("How many times to jump before/while finishing the move. Waits for ground between jumps.")]
     [Min(1)]
     public int jumpCount = 1;
@@ -77,6 +81,9 @@ public class MoveCharacterAction : EventAction
     [Tooltip("Minimum grounded time between jumps.")]
     [Min(0.05f)]
     public float jumpGroundCooldown = 0.2f;
+
+    float jumpLastHeight;
+    bool jumpFalling;
 
     PlayerMotor boundPlayer;
     ScriptedNpcMotor boundNpc;
@@ -164,6 +171,7 @@ public class MoveCharacterAction : EventAction
                         boundNpc,
                         ref savedPlayerGravity,
                         ref savedNpcGravity);
+                    ApplyFallGravity(body, playerJump, boundNpc, savedPlayerGravity, savedNpcGravity);
                     RestoreJumpGravityIfLanded(
                         playerJump,
                         boundNpc,
@@ -259,6 +267,18 @@ public class MoveCharacterAction : EventAction
                             airWait += Time.deltaTime;
                             yield return null;
                         }
+                    }
+
+                    // A heavy landing is part of the move: do not hand over in mid-air.
+                    float landWait = 0f;
+                    while (jumpFallGravity > 1f && jumpsNeeded > 0 && landWait < timeoutSeconds &&
+                           !IsJumpBodyGrounded(playerJump, boundNpc))
+                    {
+                        if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                            yield break;
+                        ApplyFallGravity(body, playerJump, boundNpc, savedPlayerGravity, savedNpcGravity);
+                        landWait += Time.deltaTime;
+                        yield return null;
                     }
 
                     arrivedFinal = true;
@@ -557,7 +577,34 @@ public class MoveCharacterAction : EventAction
 
         jumpsDone++;
         sinceJump = 0f;
+        jumpFalling = false;
+        jumpLastHeight = float.NegativeInfinity;
         return true;
+    }
+
+    /// <summary>Raises gravity once per jump, on the first frame the body comes down.</summary>
+    void ApplyFallGravity(
+        Transform body,
+        PlayerJump playerJump,
+        ScriptedNpcMotor npcMotor,
+        float? savedPlayerGravity,
+        float? savedNpcGravity)
+    {
+        // Saved gravity means that a scripted jump is in progress.
+        if (jumpFallGravity <= 1f || jumpFalling || (!savedPlayerGravity.HasValue && !savedNpcGravity.HasValue))
+            return;
+
+        float height = body.position.y;
+        bool descending = height < jumpLastHeight - 0.0001f;
+        jumpLastHeight = height;
+        if (!descending)
+            return;
+
+        jumpFalling = true;
+        if (savedPlayerGravity.HasValue && playerJump != null && playerJump.motor != null)
+            playerJump.motor.gravity *= jumpFallGravity;
+        else if (savedNpcGravity.HasValue && npcMotor != null)
+            npcMotor.gravity *= jumpFallGravity;
     }
 
     /// <summary>

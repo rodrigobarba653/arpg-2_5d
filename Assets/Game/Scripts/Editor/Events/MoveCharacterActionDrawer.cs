@@ -53,6 +53,7 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
         if (jumpDuring != null && jumpDuring.boolValue)
         {
             h += line; // jumpSpeed
+            h += line; // jumpFallGravity
             h += line; // jumpHeight
             h += line; // jumpCount
             h += line; // jumpGroundCooldown
@@ -97,6 +98,7 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
         SerializedProperty jumpDuringMove = property.FindPropertyRelative("jumpDuringMove");
         SerializedProperty jumpSpeed = property.FindPropertyRelative("jumpSpeed");
         SerializedProperty jumpHeight = property.FindPropertyRelative("jumpHeight");
+        SerializedProperty jumpFallGravity = property.FindPropertyRelative("jumpFallGravity");
         SerializedProperty jumpCount = property.FindPropertyRelative("jumpCount");
         SerializedProperty jumpGroundCooldown = property.FindPropertyRelative("jumpGroundCooldown");
 
@@ -192,6 +194,14 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
                 jumpSpeed,
                 "Jump Speed",
                 "How fast the jump rises and falls (m/s). Does not change height.");
+            y = DrawField(
+                position.x,
+                y,
+                full,
+                line,
+                jumpFallGravity,
+                "Jump Fall Gravity",
+                "1 = falls as it rises. 4 = falls twice as fast, for a heavy landing.");
             y = DrawField(position.x, y, full, line, jumpCount, "Jump Count");
             y = DrawField(
                 position.x,

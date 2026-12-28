@@ -81,7 +81,8 @@ public class PlayerHudBinder : MonoBehaviour
         TickHitFlash();
 
         // The menu shows these values itself, and the HUD would cover its corners.
-        hudCanvas.enabled = MenuManager.Instance == null || !MenuManager.Instance.IsOpen;
+        bool menuOpen = MenuManager.Instance != null && MenuManager.Instance.IsOpen;
+        hudCanvas.enabled = !menuOpen && !HideHudAction.IsActive;
     }
 
     void HandleActiveChanged(PlayerHealth _) => RebindToActive();

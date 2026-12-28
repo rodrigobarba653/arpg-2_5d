@@ -48,7 +48,8 @@ public class EventRunner : MonoBehaviour
     [Tooltip("Manual = code / Kill Gate / Inspector Try Start only (NOT player proximity).\n" +
              "Interact = player press Interact + ?/! prompt.\n" +
              "Interact Silent = same radii / Interaction Point, but NO prompt.\n" +
-             "Trigger / Toggle Cross = Collider volume on this object.")]
+             "Trigger / Toggle Cross = Collider volume on this object.\n" +
+             "On Scene Start = runs by itself when the level has loaded.")]
     public EventStartMode startMode = EventStartMode.ManualOnly;
 
     [Header("Interact / Interact Silent")]
@@ -99,6 +100,8 @@ public class EventRunner : MonoBehaviour
     [SerializeReference]
     public List<EventAction> toggleOffActions = new List<EventAction>();
 
+    const int SceneStartReadyFrames = 5;
+
     CancellationTokenSource cts;
     Coroutine running;
     EventAction currentAction;
@@ -122,6 +125,29 @@ public class EventRunner : MonoBehaviour
     void Awake()
     {
         SyncInteractableFromStartMode(createIfMissing: true);
+    }
+
+    IEnumerator Start()
+    {
+        if (startMode != EventStartMode.OnSceneStart)
+            yield break;
+
+        var overlay = ScreenFadeOverlay.Ensure();
+        overlay.SetColor(Color.black);
+        overlay.BeginFade(1f, 0f, this);
+
+        // The party, the save data and the spawn position are applied during the first frames.
+        int readyFrames = 0;
+        while (readyFrames < SceneStartReadyFrames)
+        {
+            yield return null;
+            var active = Party.Active;
+            bool ready = active != null && active.isActiveAndEnabled && !LoadingScreen.IsVisible;
+            readyFrames = ready ? readyFrames + 1 : 0;
+        }
+
+        if (!TryStart())
+            ScreenFadeOverlay.ReleaseForRunner(this);
     }
 
     void OnValidate()
@@ -751,6 +777,7 @@ public class EventRunner : MonoBehaviour
             MoveCharacterAction.ReleaseHeldForRunner(this);
             RevealObjectAction.ReleaseHeldForRunner(this);
             ScreenFadeOverlay.ReleaseForRunner(this);
+            HideHudAction.ReleaseForRunner(this);
 
             if (holdsGameplayLock)
             {

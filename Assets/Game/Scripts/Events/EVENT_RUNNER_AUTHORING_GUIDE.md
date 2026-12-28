@@ -33,6 +33,7 @@ No es una ventana aparte. Es el **Inspector** del componente `EventRunner`.
    - **Toggle Cross** — cada cruce del plano dispara ON / OFF (collider fino + cooldown). Suele ir con **Repeat**.
    - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios). **Shape**: `Cylinder` (predeterminado; radio + **Height** total, mitad arriba y mitad abajo del punto) o `Sphere` (el radio también cuenta la altura). El gizmo dibuja la zona real.
    - **Interact Silent** — igual que Interact (punto + radios + tecla Interact) pero **sin** prompt.
+   - **On Scene Start** — arranca solo cuando el nivel ya cargó y la party está lista. La pantalla está en negro hasta entonces: pon la primera toma y luego **Fade From Black**. Para saltarlo al probar, apaga el GameObject.
 5. Completá:
    - **Event Id** — id estable (ej. `intro_pontiff`). Obligatorio si usás Persist Once.
    - **Seizes Player Control** — casi siempre ON en cutscenes. Detiene solo al jugador.
@@ -70,9 +71,9 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Gameplay Follow Offset**    | Cambia el FollowOffset de gameplay (Apply / Restore). No usa lease. En Toggle OFF también sirve Camera Restore (ahora restaura follow). |
 | **Start Mode → Toggle Cross** | Plano fino + cooldown: 1er cruce = Actions (ON), 2º = Toggle OFF Actions. Preferí espesor ≤ 1.            |
 | **Camera Restore**            | Vuelve a gameplay: suelta lease (Shot/Focus) **y** restaura Gameplay Follow Offset si se aplicó. Blend 0 = cut. |
-| **Move Character**            | Jugador o NPC. Destino: **World Position**, **Marker**, o **Relative Offset** (ej. X=2 desde donde está). Hold Until Event Ends (NPC) deja el patrol pausado hasta fin del event. |
+| **Move Character**            | Jugador o NPC. Destino: **World Position**, **Marker**, o **Relative Offset** (ej. X=2 desde donde está). Hold Until Event Ends (NPC) deja el patrol pausado hasta fin del event. Con **Jump During Move**, **Jump Fall Gravity** mayor a 1 hace que caiga más rápido de lo que sube (golpes pesados) y el paso espera a que toque el piso. |
 | **Face Character**            | Mira un punto sin caminar (mismo seize en NPCs ambient)                                                   |
-| **Play Animation**            | Pose 2D. **Hold Until Event Ends** = se queda en la pose. **Play Once** = una vez y sigue. Sin crossfade. |
+| **Play Animation**            | Pose 2D. **Hold Until Event Ends** = se queda en la pose. **Play Once** = una vez y sigue. Sin crossfade. **Show Weapon** = deja visible el arma del jugador fuera de combate. |
 | **Start Dialogue**            | Diálogo interactivo. **Lock World**: Use Asset / Stop World / Keep Moving. Espera a que termine por defecto. |
 | **Wait**                      | Pausa en segundos                                                                                         |
 | **Play Audio**                | SFX 2D / SFX 3D (en el runner) / **Voice** (canal stoppable). `Wait Until Finished` opcional. Voces de diálogo por línea van en el Dialogue Editor, no aquí. |
@@ -82,9 +83,17 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Open / Close Door**         | Puertas                                                                                                   |
 | **Move Object**               | Mueve un `MovableObject` (escalera, roca, puente…) Rest↔Active. Wait opcional. Persistencia en el componente. |
 | **Enemy Alert** | Muestra el "!" de un enemigo durante el evento. Usalo con **Stops Enemies** activo. |
-| **Engage Enemies** | Esos enemigos atacan al jugador a cualquier distancia, sin pausa de "!". Con **Stops Enemies**, arrancan al terminar el evento. |
+| **Engage Enemies** | Esos enemigos atacan al jugador a cualquier distancia, sin pausa de "!". Con **Stops Enemies**, arrancan al terminar el evento. **Player Combat Seconds** deja al jugador en guardia ese tiempo (0 = no lo cambia). |
 | **Drop Pickup** | Suelta un pickup de la escena (inactivo, con `PickupDropMotion`) donde murió el último enemigo de un `EncounterKillGate`. Con `PickupAbsorb`, el jugador lo absorbe al entrar en el radio de su trigger. |
 | **Menu Tutorial** | Enseña a equipar desde el menú, con cajas de diálogo y todo lo demás bloqueado. Un paso por pieza de arma o hechizo: el sistema busca solo cada botón (sección → personaje → slot → ítem). Textos con `{item}` y `{character}`; vacío = texto por defecto. El ítem ya debe estar en el inventario: antes usa **Grant Rewards** o **Grant Spell** con **Auto Equip** apagado. Al final cierra el menú y muestra el aviso (`Notice Text`). No va dentro de **Parallel**. |
+| **Tutorial Image** | Tarjeta con una columna por movimiento (sprites en loop, nombre, tecla y botón). Pausa el mundo hasta Confirm. No va dentro de **Parallel**. |
+| **Hide HUD** | Oculta el HUD del jugador hasta que el event termina. Los diálogos siguen visibles. |
+| **Set Active Character** | Pone a Ax o Jyn en control. Úsalo al inicio de events escritos para un solo personaje. |
+| **Tint Character** | Multiplica el sprite por un color: negro = silueta en las sombras, blanco = normal. Con `Seconds` hace la transición. Si el event se cancela en ese paso, vuelve a normal. |
+| **Dissolve Character** | Disuelve al personaje como cuando muere un enemigo (tinte blanco y dither) y al final lo desactiva. Para actores que mueren dentro del event; los enemigos reales ya lo hacen solos al morir. Suele ir después de una caída con Play Animation en `Hold`. |
+| **Play VFX** | Crea un efecto (impacto, polvo, chispas) en un punto o en un personaje, con offset, dirección, escala y duración. No espera a que termine. |
+| **Lock Door (event)** | Cierra puertas y el jugador no puede abrirlas de ninguna forma (peleas cerradas). **Open Door** de un event sí las mueve. No se guarda: suéltalas con `Locked` apagado. |
+| **Move Object → Instant** | Coloca el objeto sin animarlo, para preparar el escenario antes de una toma. |
 
 ---
 
@@ -126,6 +135,9 @@ Parallel
 ```
 
 No hace falta crear a mano un “DelayedStart”: el Delay del Inspector lo arma solo.
+
+**Cut** (casilla junto a Delay): la acción arranca en el fotograma exacto en que corta el **Camera Shot** del mismo grupo. Úsala para teletransportar, girar o cambiar de pose a alguien sin que se vea en la toma anterior.
+Los NPC con `ScriptedNpcMotor` no la necesitan para girar: al cortar, su sprite se corrige solo según la cámara nueva.
 
 **Reglas:** no dos Camera Shot/Move del mismo personaje en el mismo Parallel. El Inspector avisa con warnings.
 

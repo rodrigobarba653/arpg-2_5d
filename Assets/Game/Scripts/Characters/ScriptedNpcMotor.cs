@@ -1,3 +1,4 @@
+using Unity.Cinemachine;
 using UnityEngine;
 
 /// <summary>
@@ -43,6 +44,13 @@ public class ScriptedNpcMotor : MonoBehaviour
     Vector3 verticalVelocity;
     bool animOwnedByEvent;
     object animOwner;
+
+    /// <summary>A camera turn this large in one frame is a cut, not a pan.</summary>
+    const float CameraCutDegrees = 15f;
+    Vector3 worldFacing;
+    bool hasWorldFacing;
+    float lastCameraYaw;
+    bool hasLastCameraYaw;
 
     static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
     static readonly int MoveXHash = Animator.StringToHash("MoveX");
@@ -114,8 +122,43 @@ public class ScriptedNpcMotor : MonoBehaviour
         return fallback;
     }
 
+    void OnEnable()
+    {
+        hasLastCameraYaw = false;
+        CinemachineCore.CameraUpdatedEvent.AddListener(HandleCameraUpdated);
+    }
+
+    /// <summary>
+    /// The sprite direction is camera-relative. On a cut it is recomputed after the camera
+    /// has moved and before the frame renders, so the NPC never turns on screen.
+    /// </summary>
+    void HandleCameraUpdated(CinemachineBrain brain)
+    {
+        Camera cam = Camera.main;
+        if (cam == null || brain == null || brain.OutputCamera != cam)
+            return;
+
+        float yaw = cam.transform.eulerAngles.y;
+        bool cut = hasLastCameraYaw &&
+                   Mathf.Abs(Mathf.DeltaAngle(lastCameraYaw, yaw)) > CameraCutDegrees;
+        lastCameraYaw = yaw;
+        hasLastCameraYaw = true;
+        if (!cut || !hasWorldFacing)
+            return;
+
+        Vector2 before = facing2D;
+        SetFacingFromWorld(worldFacing);
+        if (before == facing2D || animator == null || animator.runtimeAnimatorController == null)
+            return;
+        animator.SetFloat(MoveXHash, facing2D.x);
+        animator.SetFloat(MoveYHash, facing2D.y);
+        if (animator.isActiveAndEnabled)
+            animator.Update(0f);
+    }
+
     void OnDisable()
     {
+        CinemachineCore.CameraUpdatedEvent.RemoveListener(HandleCameraUpdated);
         ForceEndScriptedMove();
         ClearAmbientDrive();
         ForceReleaseSeize();
@@ -314,6 +357,7 @@ public class ScriptedNpcMotor : MonoBehaviour
         if (snapTo8Directions)
             face = SnapTo8(face);
         facing2D = face;
+        hasWorldFacing = false;
         WriteLocomotionAnim(false);
     }
 
@@ -344,6 +388,8 @@ public class ScriptedNpcMotor : MonoBehaviour
 
     void SetFacingFromWorld(Vector3 worldDir)
     {
+        worldFacing = worldDir;
+        hasWorldFacing = true;
         Camera cam = Camera.main;
         Vector2 face;
         if (cam == null)

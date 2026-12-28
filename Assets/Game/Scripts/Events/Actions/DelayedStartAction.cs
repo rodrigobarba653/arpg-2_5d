@@ -14,6 +14,12 @@ public class DelayedStartAction : EventAction
     [Min(0f)]
     public float startDelay;
 
+    [Tooltip("Start on the exact frame the camera shot of this group cuts, whatever the frame rate. Start Delay is ignored.")]
+    public bool onCameraCut;
+
+    /// <summary>Without a camera shot in the group, start anyway after this time.</summary>
+    const float MaxCutWaitSeconds = 1f;
+
     [SerializeReference]
     public EventAction action;
 
@@ -24,6 +30,8 @@ public class DelayedStartAction : EventAction
         get
         {
             string child = action != null ? action.DisplayName : "(empty)";
+            if (onCameraCut)
+                return $"On camera cut → {child}";
             if (startDelay <= 0.0001f)
                 return $"Delay → {child}";
             return $"Delay {startDelay:0.##}s → {child}";
@@ -52,7 +60,23 @@ public class DelayedStartAction : EventAction
             yield break;
         }
 
-        float remaining = Mathf.Max(0f, startDelay);
+        if (onCameraCut)
+        {
+            int groupFrame = Time.frameCount;
+            float waited = 0f;
+            while (waited < MaxCutWaitSeconds &&
+                   (CameraDirector.LastPromoteFrame < groupFrame ||
+                    Time.frameCount <= CameraDirector.LastPromoteFrame))
+            {
+                if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                    yield break;
+
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+        }
+
+        float remaining = onCameraCut ? 0f : Mathf.Max(0f, startDelay);
         ctx?.Log($"Delayed start {remaining:0.##}s → {action.DisplayName}.");
 
         while (remaining > 0f)

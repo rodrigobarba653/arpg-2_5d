@@ -258,6 +258,13 @@ public class EventRunnerEditor : Editor
                     "Want Interact without the ?/! bubble → use Start Mode = Interact Silent.",
                     MessageType.Info);
                 break;
+            case EventStartMode.OnSceneStart:
+                EditorGUILayout.HelpBox(
+                    "Runs by itself when the level has loaded and the party is ready.\n" +
+                    "The screen is black until then: set up the first shot and use Fade From Black.\n" +
+                    "To skip it while testing, turn this GameObject off.",
+                    MessageType.Info);
+                break;
             case EventStartMode.TriggerOnEnter:
             case EventStartMode.TriggerOnExit:
                 DrawTriggerExtras(runner);
@@ -469,6 +476,7 @@ public class EventRunnerEditor : Editor
         switch (mode)
         {
             case EventStartMode.ManualOnly:
+            case EventStartMode.OnSceneStart:
                 RemoveComponent<WorldInteractable>(runner.gameObject);
                 break;
 
@@ -920,10 +928,11 @@ public class ParallelActionsDrawer : PropertyDrawer
         var delayLabel = new Rect(rect.x, rect.y, 70f, line);
         var delayField = new Rect(delayLabel.xMax + Gap, rect.y, DelayWidth, line);
         var pingRect = new Rect(rect.xMax - PingWidth, rect.y, PingWidth, line);
+        var cutRect = new Rect(delayField.xMax + Gap, rect.y, 46f, line);
         var foldRect = new Rect(
-            delayField.xMax + Gap,
+            cutRect.xMax + Gap,
             rect.y,
-            pingRect.x - (delayField.xMax + Gap) - Gap,
+            pingRect.x - (cutRect.xMax + Gap) - Gap,
             line);
 
         float delay = EventActionEditorUtility.GetStartDelay(element.managedReferenceValue as EventAction);
@@ -932,6 +941,15 @@ public class ParallelActionsDrawer : PropertyDrawer
         float newDelay = EditorGUI.FloatField(delayField, delay);
         if (EditorGUI.EndChangeCheck())
             ApplyDelay(element, Mathf.Max(0f, newDelay));
+
+        bool onCut = element.managedReferenceValue is DelayedStartAction wrapped && wrapped.onCameraCut;
+        EditorGUI.BeginChangeCheck();
+        bool newOnCut = EditorGUI.ToggleLeft(
+            cutRect,
+            new GUIContent("Cut", "Start on the exact frame the camera shot of this group cuts. Delay is ignored."),
+            onCut);
+        if (EditorGUI.EndChangeCheck())
+            ApplyOnCut(element, newOnCut);
 
         string summary = "Null";
         if (element.managedReferenceValue is EventAction action)
@@ -979,7 +997,8 @@ public class ParallelActionsDrawer : PropertyDrawer
 
         if (element.managedReferenceValue is DelayedStartAction)
         {
-            if (delay <= 0.0001f)
+            bool onCut = element.FindPropertyRelative("onCameraCut").boolValue;
+            if (delay <= 0.0001f && !onCut)
             {
                 var actionProp = element.FindPropertyRelative("action");
                 object child = actionProp != null ? actionProp.managedReferenceValue : null;
@@ -1000,6 +1019,27 @@ public class ParallelActionsDrawer : PropertyDrawer
                 startDelay = delay,
                 action = child,
             };
+        }
+
+        so.ApplyModifiedProperties();
+    }
+
+    static void ApplyOnCut(SerializedProperty element, bool onCut)
+    {
+        var so = element.serializedObject;
+        so.Update();
+
+        if (element.managedReferenceValue is DelayedStartAction delayed)
+        {
+            if (!onCut && delayed.startDelay <= 0.0001f)
+                element.managedReferenceValue = delayed.action;
+            else
+                element.FindPropertyRelative("onCameraCut").boolValue = onCut;
+        }
+        else if (onCut)
+        {
+            var child = element.managedReferenceValue as EventAction;
+            element.managedReferenceValue = new DelayedStartAction { onCameraCut = true, action = child };
         }
 
         so.ApplyModifiedProperties();

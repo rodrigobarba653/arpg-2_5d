@@ -48,6 +48,9 @@ public class LoadingScreen : MonoBehaviour
     bool active;
     bool waitingForSceneLoad;
 
+    /// <summary>True while a loading screen covers the game.</summary>
+    public static bool IsVisible => Instance != null && Instance.active;
+
     public static LoadingScreen Ensure()
     {
         if (Instance != null) return Instance;

@@ -226,6 +226,11 @@ public class PlayerCombatController : MonoBehaviour
     private Vector2 finisherGroundFacing;
     private bool inCombat = false;
 
+    /// <summary>Set by an event pose that needs the weapon drawn while out of combat.</summary>
+    public bool EventShowsWeapon { get; set; }
+
+    public SpriteRenderer WeaponSprite => weaponBody;
+
     private bool isRolling = false;
     private float rollEndTime = 0f;
     private float rollCooldownUntil = 0f;
@@ -323,7 +328,7 @@ public class PlayerCombatController : MonoBehaviour
     {
         // Shared Run/CombatRun clips always write weapon sprites; hide them outside combat
         // without restarting the locomotion state.
-        if (weaponBody == null || inCombat)
+        if (weaponBody == null || inCombat || EventShowsWeapon)
             return;
 
         // Play store VFX even if Idle already blanked WeaponBody — snapshot was taken in ExitCombat.

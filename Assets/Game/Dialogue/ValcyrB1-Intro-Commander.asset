@@ -1,0 +1,155 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 16e688529d7c646ddbe5cc9fac36f184, type: 3}
+  m_Name: ValcyrB1-Intro-Commander
+  m_EditorClassIdentifier: Assembly-CSharp::DialogueAsset
+  dialogueId: valcyrb1_intro_commander
+  entryNodeId: line_1
+  defaultTypewriterCharsPerSecond: 48
+  lockGameplay: 1
+  originKind: 0
+  originSpeakerId: 
+  overrideChoicePresentation: 0
+  choicePresentation:
+    placement: 1
+    marginRef: 24
+    offsetRef: {x: 0, y: 0}
+    maxWidthRef: 720
+    maxHeightRef: 420
+    gapFromBubbleRef: 24
+  pinBubblesOnShow: 1
+  bubbleLifetime: 1
+  keepRecentCount: 2
+  nodes:
+  - rid: 1924404251507294986
+  - rid: 1924404251507294987
+  - rid: 1924404251507294988
+  - rid: 1924404251507294989
+  - rid: 1924404251507294990
+  - rid: 1924404251507294991
+  references:
+    version: 2
+    RefIds:
+    - rid: 1924404251507294986
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_1
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: Commander, they found me.
+        textVariants: []
+        portraitMode: 0
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_2
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251507294987
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_2
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: Then we have no time to lose. You have to find the target.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_3
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251507294988
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_3
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: Yes, uncle.
+        textVariants: []
+        portraitMode: 0
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_4
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251507294989
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_4
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: You can't call me that. This is an official mission of the Rebellion.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_5
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251507294990
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_5
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: Find a way to infiltrate the next floor.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: end
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251507294991
+      type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: end

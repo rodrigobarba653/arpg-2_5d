@@ -82,6 +82,12 @@ public sealed class CameraDirector : MonoBehaviour
 
     public static CameraDirector Existing => instance;
 
+    /// <summary>
+    /// Frame of the last promoted shot. Cinemachine reads the new priority in its next
+    /// Update, so a cut is on screen from the frame after this one.
+    /// </summary>
+    public static int LastPromoteFrame { get; private set; } = -1;
+
     public static CameraDirector Ensure()
     {
         var auto = Object.FindFirstObjectByType<CameraAutoTarget>();
@@ -448,11 +454,18 @@ public sealed class CameraDirector : MonoBehaviour
             ? 0f
             : movePathLengths[movePath.Count - 1] +
               Mathf.Max(0.001f, Vector3.Distance(movePath[movePath.Count - 1].position, position));
+        // Same hemisphere as the previous point, so the turn takes the short way.
+        if (movePath.Count > 0 && Quaternion.Dot(movePath[movePath.Count - 1].rotation, rotation) < 0f)
+            rotation = new Quaternion(-rotation.x, -rotation.y, -rotation.z, -rotation.w);
         movePath.Add(new Pose(position, rotation));
         movePathLengths.Add(length);
     }
 
-    /// <summary>Smooth curve through every point of the path, at an even pace along it.</summary>
+    /// <summary>
+    /// Smooth curve through every point of the path, at an even pace along it. Position and
+    /// rotation both keep their speed at the points, and neither overshoots them, so the
+    /// camera never rises past a point only to come back down.
+    /// </summary>
     Pose EvaluateMovePath(float t)
     {
         int last = movePath.Count - 1;
@@ -461,23 +474,55 @@ public sealed class CameraDirector : MonoBehaviour
         while (i < last - 1 && distance > movePathLengths[i + 1])
             i++;
 
-        float span = movePathLengths[i + 1] - movePathLengths[i];
-        float u = Mathf.Clamp01((distance - movePathLengths[i]) / span);
-        float u2 = u * u;
-        float u3 = u2 * u;
-        Vector3 position =
-            (2f * u3 - 3f * u2 + 1f) * movePath[i].position +
-            (u3 - 2f * u2 + u) * span * MovePathTangent(i) +
-            (3f * u2 - 2f * u3) * movePath[i + 1].position +
-            (u3 - u2) * span * MovePathTangent(i + 1);
-        return new Pose(position, Quaternion.Slerp(movePath[i].rotation, movePath[i + 1].rotation, u));
+        float u = Mathf.Clamp01((distance - movePathLengths[i]) / (movePathLengths[i + 1] - movePathLengths[i]));
+        Vector3 position = default;
+        for (int axis = 0; axis < 3; axis++)
+            position[axis] = EvaluateMovePathChannel(i, u, axis);
+
+        Quaternion rotation = default;
+        for (int axis = 0; axis < 4; axis++)
+            rotation[axis] = EvaluateMovePathChannel(i, u, 3 + axis);
+
+        return new Pose(position, rotation.normalized);
     }
 
-    Vector3 MovePathTangent(int i)
+    /// <summary>Channels 0-2 are the position, 3-6 the rotation.</summary>
+    float MovePathValue(int point, int channel) =>
+        channel < 3 ? movePath[point].position[channel] : movePath[point].rotation[channel - 3];
+
+    float EvaluateMovePathChannel(int i, float u, int channel)
     {
-        int a = Mathf.Max(0, i - 1);
-        int b = Mathf.Min(movePath.Count - 1, i + 1);
-        return (movePath[b].position - movePath[a].position) / (movePathLengths[b] - movePathLengths[a]);
+        float span = movePathLengths[i + 1] - movePathLengths[i];
+        float u2 = u * u;
+        float u3 = u2 * u;
+        return (2f * u3 - 3f * u2 + 1f) * MovePathValue(i, channel) +
+               (u3 - 2f * u2 + u) * span * MovePathTangent(i, channel) +
+               (3f * u2 - 2f * u3) * MovePathValue(i + 1, channel) +
+               (u3 - u2) * span * MovePathTangent(i + 1, channel);
+    }
+
+    float MovePathSlope(int i, int channel) =>
+        (MovePathValue(i + 1, channel) - MovePathValue(i, channel)) / (movePathLengths[i + 1] - movePathLengths[i]);
+
+    /// <summary>Monotone cubic tangent: zero where the value turns around, never steeper than its sides.</summary>
+    float MovePathTangent(int i, int channel)
+    {
+        int last = movePath.Count - 1;
+        if (i == 0)
+            return MovePathSlope(0, channel);
+        if (i == last)
+            return MovePathSlope(last - 1, channel);
+
+        float before = MovePathSlope(i - 1, channel);
+        float after = MovePathSlope(i, channel);
+        if (before * after <= 0f)
+            return 0f;
+
+        float lengthBefore = movePathLengths[i] - movePathLengths[i - 1];
+        float lengthAfter = movePathLengths[i + 1] - movePathLengths[i];
+        float weightBefore = 2f * lengthAfter + lengthBefore;
+        float weightAfter = lengthAfter + 2f * lengthBefore;
+        return (weightBefore + weightAfter) / (weightBefore / before + weightAfter / after);
     }
 
     public void InvalidateMove()
@@ -732,6 +777,7 @@ public sealed class CameraDirector : MonoBehaviour
         if (incoming == null)
             return;
 
+        LastPromoteFrame = Time.frameCount;
         incoming.Priority = LivePriority;
         incoming.StandbyUpdate = CinemachineVirtualCameraBase.StandbyUpdateMode.Always;
         incoming.gameObject.SetActive(true);

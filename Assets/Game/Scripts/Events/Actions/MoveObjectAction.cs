@@ -19,6 +19,9 @@ public class MoveObjectAction : EventAction
 
     public TargetState state = TargetState.ToActive;
 
+    [Tooltip("Snap to the pose without animating. Use it to prepare the set before a shot.")]
+    public bool instant;
+
     [Tooltip("If true, wait until the object finishes moving before the next action.")]
     public bool waitForCompletion = true;
 
@@ -42,6 +45,13 @@ public class MoveObjectAction : EventAction
         if (target == null)
         {
             Debug.LogWarning("[MoveObjectAction] Target MovableObject is missing.", ctx != null ? ctx.Runner : null);
+            yield break;
+        }
+
+        if (instant)
+        {
+            bool active = state == TargetState.Toggle ? !target.IsAtActive : state == TargetState.ToActive;
+            target.SetStateImmediate(active);
             yield break;
         }
 
