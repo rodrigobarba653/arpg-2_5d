@@ -19,6 +19,12 @@ public class EnemyTopDownAnimDriver : MonoBehaviour
     /// <summary>Flat facing the blend tree is showing. Same vector as MoveX / MoveY.</summary>
     public Vector3 SpriteFacing { get; private set; } = Vector3.forward;
 
+    /// <summary>
+    /// Direction the sprite keeps while a weapon owns the body (wind-up, leap, hop back),
+    /// however the body moves. Zero = decide from the movement.
+    /// </summary>
+    public Vector3 FacingOverride { get; set; }
+
     static readonly int IsMovingHash   = Animator.StringToHash("IsMoving");
     static readonly int IsInCombatHash = Animator.StringToHash("IsInCombat");
     static readonly int MoveXHash      = Animator.StringToHash("MoveX");
@@ -110,12 +116,17 @@ public class EnemyTopDownAnimDriver : MonoBehaviour
         {
             finalDir = dir.sqrMagnitude > 0.0001f ? dir : lastMoveDir;
         }
+        else if (FacingOverride.sqrMagnitude > 0.0001f)
+        {
+            finalDir = FacingOverride;
+            lastMoveDir = finalDir;
+        }
         else if (motor.AnimFacesAim)
         {
             finalDir = motor.AnimAimDirection;
             lastMoveDir = finalDir;
         }
-        else if (isMoving)
+        else if (isMoving && dir.sqrMagnitude > 0.0001f)
         {
             finalDir = dir;
         }

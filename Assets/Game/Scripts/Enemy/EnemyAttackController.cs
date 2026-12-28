@@ -181,6 +181,11 @@ public abstract class EnemyAttackController : MonoBehaviour
         nextAttackTime = Mathf.Max(nextAttackTime, EnemyClock.time + attackDelayAfterHit);
     }
 
+    protected SpriteRenderer BodySprite()
+    {
+        return animator != null ? animator.GetComponent<SpriteRenderer>() : null;
+    }
+
     /// <summary>Size of a wind-up effect that grows from a third of its size to full over the wind-up.</summary>
     protected static float ChargeVfxScale(float elapsed, float windup, float fullScale)
     {

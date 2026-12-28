@@ -136,7 +136,9 @@ public class EnemyCombatController : EnemyAttackController
     float hopMoved;
     Vector3 hopDir;
     GameObject dashVfxInstance;
+    EnemyTopDownAnimDriver animDriver;
     GameObject dashChargeInstance;
+    PixelChargeVfx dashPixelCharge;
     Transform dashSpriteBody;
     float dashSpriteBaseLocalY;
     bool dashSpriteLifted;
@@ -166,6 +168,7 @@ public class EnemyCombatController : EnemyAttackController
     protected override void Awake()
     {
         base.Awake();
+        animDriver = GetComponentInChildren<EnemyTopDownAnimDriver>();
         DisableHitbox();
     }
 
@@ -442,6 +445,9 @@ public class EnemyCombatController : EnemyAttackController
             {
                 ReleaseWindupFacing();
                 AimDash();
+                // A flat dash commits its aim too: leftover strafe must not turn the sprite.
+                if (useDashAttack)
+                    LockWindupFacing(attackStepDirection);
             }
         }
 
@@ -632,7 +638,9 @@ public class EnemyCombatController : EnemyAttackController
         dashLeapActive = false;
         if (motor != null)
             motor.suppressLocomotion = false;
-        ReleaseWindupFacing();
+        // A hop back still running releases it when it lands.
+        if (!hoppingBack)
+            ReleaseWindupFacing();
         ResetDashSpriteHeight();
 
         if (animator != null)
@@ -647,6 +655,7 @@ public class EnemyCombatController : EnemyAttackController
     {
         base.CancelAttack();
         hoppingBack = false;
+        ReleaseWindupFacing();
 
         if (animator != null)
             animator.ResetTrigger(AttackTrigger);
@@ -698,6 +707,8 @@ public class EnemyCombatController : EnemyAttackController
         dashLeapActive = false;
         hopMoved = 0f;
         hopDir = -attackStepDirection;
+        // It moves backwards but keeps looking at the player.
+        LockWindupFacing(attackStepDirection);
         EndDashVfx();
         ResetDashSpriteHeight();
 
@@ -732,6 +743,8 @@ public class EnemyCombatController : EnemyAttackController
         if (hopBackDuration <= 0f || hopBackDistance <= 0f || hopMoved >= hopBackDistance)
         {
             hoppingBack = false;
+            if (!isAttacking)
+                ReleaseWindupFacing();
             return;
         }
 
@@ -787,21 +800,10 @@ public class EnemyCombatController : EnemyAttackController
             animator.SetFloat(MoveYHash, dir.z);
         }
 
+        if (animDriver != null)
+            animDriver.FacingOverride = dir;
+
         windupFacingLocked = true;
-    }
-
-    void LateUpdate()
-    {
-        if (HitStopperManager.Frozen)
-            return;
-
-        if (!windupFacingLocked || animator == null)
-            return;
-
-        // After EnemyTopDownAnimDriver so the Attack blend stays on the
-        // wind-up facing instead of restarting when the player strafes.
-        animator.SetFloat(MoveXHash, attackStepDirection.x);
-        animator.SetFloat(MoveYHash, attackStepDirection.z);
     }
 
     void ReleaseWindupFacing()
@@ -810,6 +812,8 @@ public class EnemyCombatController : EnemyAttackController
             return;
 
         windupFacingLocked = false;
+        if (animDriver != null)
+            animDriver.FacingOverride = Vector3.zero;
         if (motor != null)
             motor.lockFacing = windupSavedLockFacing;
     }
@@ -825,6 +829,12 @@ public class EnemyCombatController : EnemyAttackController
             return;
 
         dashChargeInstance = Instantiate(dashChargeVfxPrefab, DashChargePosition(), Quaternion.identity);
+        if (dashChargeInstance.TryGetComponent(out dashPixelCharge))
+        {
+            dashPixelCharge.BeginOnBody(BodySprite(), dashChargeVfxScale);
+            return;
+        }
+
         dashChargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(0f, DashWindup(), dashChargeVfxScale);
         HitStopVfx.Arm(dashChargeInstance, DashWindup() + 0.2f);
     }
@@ -838,6 +848,12 @@ public class EnemyCombatController : EnemyAttackController
         if (elapsed >= DashWindup())
         {
             EndDashCharge();
+            return;
+        }
+
+        if (dashPixelCharge != null)
+        {
+            dashPixelCharge.SetProgress(elapsed / DashWindup());
             return;
         }
 
@@ -891,13 +907,6 @@ public class EnemyCombatController : EnemyAttackController
         chargeBlock.SetColor(FlashColorId, chargeFlashBefore);
         sprite.SetPropertyBlock(chargeBlock);
         chargeTinted = false;
-    }
-
-    SpriteRenderer BodySprite()
-    {
-        if (animator == null)
-            return null;
-        return animator.GetComponent<SpriteRenderer>();
     }
 
     void BeginDashVfx()
