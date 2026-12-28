@@ -74,17 +74,19 @@ public class PipMeterWidget : MonoBehaviour
 
     /// <summary>Push new current/max. The filled portion stays on the left and
     /// shortens from the right as the value drops.</summary>
-    public void SetValues(int current, int max)
+    public void SetValues(int current, int max) => SetValues((float)current, (float)max);
+
+    public void SetValues(float current, float max)
     {
         EnsureBar();
         if (fill == null)
             return;
 
-        float amount = max <= 0 ? 0f : Mathf.Clamp01(current / (float)max);
+        float amount = max <= 0f ? 0f : Mathf.Clamp01(current / max);
         NoteFillTarget(amount);
         ApplyColors();
         SetFillAmount(fillDisplayed);
-        UpdateDividers(max);
+        UpdateDividers(Mathf.Max(1, Mathf.RoundToInt(max)));
         NoteTrailTarget(amount);
     }
 

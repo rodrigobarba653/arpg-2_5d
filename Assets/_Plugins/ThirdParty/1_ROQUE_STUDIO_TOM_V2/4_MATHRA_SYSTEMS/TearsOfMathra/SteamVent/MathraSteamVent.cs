@@ -62,7 +62,10 @@ namespace TearsOfMathra
         [Min(0)] public float startDelay;
         public bool repeat = true;
         [Min(0)] public float cooldown = 3f;
+        [Tooltip("If false, SteamHazardCycle (or SetPowered) owns on/off. Built-in warn/spray/cooldown is skipped.")]
+        public bool useBuiltInCycle = true;
         [Header("Player damage")]
+        [Tooltip("0 = no built-in damage (use PlayerDamageVolume + SteamBurn instead).")]
         [Min(0)] public int damage = 10;
         public string playerTag = "Player";
         public string damageMethod = "TakeDamage";
@@ -76,6 +79,7 @@ namespace TearsOfMathra
         Collider[] candidates = new Collider[16];
         float clock, vaporBudget, coreBudget, waterBudget, driftBudget;
         bool secondWarning, started, released, finished, firstWarning;
+        bool externallyPowered;
 
         void Awake()
         {
@@ -134,14 +138,38 @@ namespace TearsOfMathra
             secondWarning = started = released = finished = firstWarning = false;
             vaporBudget = coreBudget = waterBudget = driftBudget = 0;
             hit.Clear();
-            foreach (var ps in new[]{mist,core,drops,drift}) ps.Play(false);
+            foreach (var ps in new[]{mist,core,drops,drift}) if (ps) ps.Play(false);
+            if (!useBuiltInCycle)
+                SetPowered(externallyPowered);
         }
 
         void OnDisable()
         {
-            sound.Stop();
+            if (sound) sound.Stop();
             foreach (var ps in new[]{mist,core,drops,drift})
-                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                if (ps) ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        /// <summary>Used by SteamHazardCycle when <see cref="useBuiltInCycle"/> is false.</summary>
+        public void SetPowered(bool on)
+        {
+            externallyPowered = on;
+            if (useBuiltInCycle || mist == null)
+                return;
+
+            hit.Clear();
+            vaporBudget = coreBudget = waterBudget = driftBudget = 0;
+            if (!on)
+            {
+                if (sound) sound.Stop();
+                Spray(drift, Mathf.RoundToInt(shutdownWisps.amount * particleDensity), shutdownWisps);
+                Spray(drops, Mathf.RoundToInt(shutdownDroplets.amount * particleDensity), shutdownDroplets);
+                return;
+            }
+
+            Warn(warningOne, .46f);
+            Warn(warningTwo, .55f);
+            if (pressureRoar) sound.PlayOneShot(pressureRoar, .85f);
         }
 
         void Spray(ParticleSystem ps, int count, Plume plume, float offset = 0)
@@ -180,6 +208,19 @@ namespace TearsOfMathra
         }
         void Update()
         {
+            if (!useBuiltInCycle)
+            {
+                if (!externallyPowered || mist == null) return;
+                float dt = Time.deltaTime;
+                float pulse = 1 + .16f * Mathf.Sin(Time.time * 29f);
+                Spray(core, Count(ref coreBudget, pressureCore.amount * pulse, dt), pressureCore);
+                Spray(mist, Count(ref vaporBudget, rollingVapor.amount * pulse, dt), rollingVapor);
+                Spray(drops, Count(ref waterBudget, waterSpray.amount, dt), waterSpray);
+                Spray(drift, Count(ref driftBudget, floatingSteam.amount, dt), floatingSteam,
+                    Random.Range(.2f, .85f) * reach);
+                return;
+            }
+
             if (finished) return;
             float prev = clock;
             clock += Time.deltaTime;
@@ -191,14 +232,14 @@ namespace TearsOfMathra
                 started = true;
                 if(pressureRoar) sound.PlayOneShot(pressureRoar,.85f);
             }
-            float dt = Mathf.Clamp(clock,2,5)-Mathf.Clamp(prev,2,5);
-            if(dt>0)
+            float dtBuilt = Mathf.Clamp(clock,2,5)-Mathf.Clamp(prev,2,5);
+            if(dtBuilt>0)
             {
                 float pulse = 1+.16f*Mathf.Sin(clock*29);
-                Spray(core, Count(ref coreBudget, pressureCore.amount * pulse, dt), pressureCore);
-                Spray(mist, Count(ref vaporBudget, rollingVapor.amount * pulse, dt), rollingVapor);
-                Spray(drops, Count(ref waterBudget, waterSpray.amount, dt), waterSpray);
-                Spray(drift, Count(ref driftBudget, floatingSteam.amount, dt), floatingSteam,
+                Spray(core, Count(ref coreBudget, pressureCore.amount * pulse, dtBuilt), pressureCore);
+                Spray(mist, Count(ref vaporBudget, rollingVapor.amount * pulse, dtBuilt), rollingVapor);
+                Spray(drops, Count(ref waterBudget, waterSpray.amount, dtBuilt), waterSpray);
+                Spray(drift, Count(ref driftBudget, floatingSteam.amount, dtBuilt), floatingSteam,
                     Random.Range(.2f, .85f) * reach);
             }
             if (!released && clock >= 5)
@@ -218,6 +259,7 @@ namespace TearsOfMathra
 
         void FixedUpdate()
         {
+            if (!useBuiltInCycle || damage <= 0) return;
             if(clock < 2 || clock >= 5 || finished) return;
             float length = reach*Mathf.Clamp01((clock-2)/.25f);
             if(length <= 0) return;

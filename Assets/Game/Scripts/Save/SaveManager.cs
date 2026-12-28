@@ -249,9 +249,7 @@ public class SaveManager : MonoBehaviour
             });
         }
 
-        // Magic — one entry per party member (which spell is bound to each of
-        // their 3 cast-wheel slots). The party-wide pool of KNOWN spells is
-        // already covered above via `items` (SpellItems in the shared inventory).
+        // Magic — one entry per party member (West/North/South/East face slots).
         data.partyMagic.Clear();
         for (int i = 0; i < players.Count; i++)
         {
@@ -266,6 +264,7 @@ public class SaveManager : MonoBehaviour
             var s1 = magic.GetEquipped(0);
             var s2 = magic.GetEquipped(1);
             var s3 = magic.GetEquipped(2);
+            var s4 = magic.GetEquipped(3);
 
             data.partyMagic.Add(new SavedCharacterMagic
             {
@@ -273,6 +272,7 @@ public class SaveManager : MonoBehaviour
                 slot1SpellId = s1 != null ? s1.id : "",
                 slot2SpellId = s2 != null ? s2.id : "",
                 slot3SpellId = s3 != null ? s3.id : "",
+                slot4SpellId = s4 != null ? s4.id : "",
             });
         }
 
@@ -813,6 +813,7 @@ public class SaveManager : MonoBehaviour
         ApplySpellSlot(magic, db, 0, entry.slot1SpellId);
         ApplySpellSlot(magic, db, 1, entry.slot2SpellId);
         ApplySpellSlot(magic, db, 2, entry.slot3SpellId);
+        ApplySpellSlot(magic, db, 3, entry.slot4SpellId);
     }
 
     static void ApplySpellSlot(PlayerMagic magic, ItemDatabase db, int slotIndex, string spellId)

@@ -14,6 +14,9 @@ public enum GameplayLockChannels
     Magic = 1 << 3,
     PartySwap = 1 << 4,
 
+    /// <summary>Every enemy stands still and does not notice or attack. Not part of PlayerControl.</summary>
+    Enemies = 1 << 5,
+
     /// <summary>
     /// Convenience mask for a player-controlling event sequence.
     /// </summary>

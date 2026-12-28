@@ -3,6 +3,10 @@ using UnityEngine;
 public class EnemyProjectile : MonoBehaviour
 {
     public int damage = 5;
+    [Tooltip("Normal Hit, or Electrocute/SteamBurn status on the player.")]
+    public DamageType damageType = DamageType.Normal;
+    [Tooltip("Heavy hits interrupt Thunder Punch armor.")]
+    public bool isHeavy;
     public float lifeTime = 5f;
     public float speed = 6f;
 
@@ -27,6 +31,9 @@ public class EnemyProjectile : MonoBehaviour
 
     void Update()
     {
+        if (EnemyShotDissolve.TryDissolve(this))
+            return;
+
         if (HitStopperManager.Frozen)
         {
             if (rb != null && !held)
@@ -52,12 +59,15 @@ public class EnemyProjectile : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
+        if (EnemyShotDissolve.TryDissolve(this))
+            return;
+
         if (!other.CompareTag("Player"))
             return;
 
         PlayerHealth health = other.GetComponentInParent<PlayerHealth>();
         if (health != null)
-            health.TakeDamage(damage, transform.forward);
+            health.TakeDamage(damage, transform.forward, damageType, isHeavy);
 
         Destroy(gameObject);
     }

@@ -73,8 +73,7 @@ public class WeaponSlotsPanel : MonoBehaviour
         if (slot1Button != null) slot1Button.onClick.AddListener(() => OpenSelectorForSlot(0, slot1Button));
         if (slot2Button != null) slot2Button.onClick.AddListener(() => OpenSelectorForSlot(1, slot2Button));
         if (slot3Button != null) slot3Button.onClick.AddListener(() => OpenSelectorForSlot(2, slot3Button));
-
-        gameObject.SetActive(false);
+        // Keep the panel inactive in the prefab. Hiding it here would run inside the first Open().
     }
 
     void OpenSelectorForSlot(int slotIdx, Button sourceButton)
@@ -83,6 +82,19 @@ public class WeaponSlotsPanel : MonoBehaviour
         MenuManager.PlaySelectSound();
         WeaponPartKind kind = currentEq.CurrentWeapon.GetSlotKind(slotIdx);
         partSelectorPanel.Open(currentEq, kind, sourceButton);
+    }
+
+    /// <summary>The button of the slot that takes a kind of part, or null.</summary>
+    public Button GetSlotButton(WeaponPartKind kind)
+    {
+        if (currentEq == null || currentEq.CurrentWeapon == null) return null;
+        switch (currentEq.CurrentWeapon.FindSlotIndexForKind(kind))
+        {
+            case 0: return slot1Button;
+            case 1: return slot2Button;
+            case 2: return slot3Button;
+            default: return null;
+        }
     }
 
     public void Open(PlayerHealth player, Selectable focusOnClose)
@@ -183,17 +195,8 @@ public class WeaponSlotsPanel : MonoBehaviour
         // Only close OURSELVES if no sub-modal (PartSelector) is open on top.
         if (partSelectorPanel != null && partSelectorPanel.gameObject.activeSelf) return;
 
-        if (UnityEngine.InputSystem.Keyboard.current != null &&
-            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
+        if (MenuInput.CancelPressed)
             Close();
-            return;
-        }
-        if (UnityEngine.InputSystem.Gamepad.current != null &&
-            UnityEngine.InputSystem.Gamepad.current.bButton.wasPressedThisFrame)
-        {
-            Close();
-        }
     }
 
     void HandleWeaponChanged(WeaponItem _) => Refresh();

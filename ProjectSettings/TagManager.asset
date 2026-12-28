@@ -8,11 +8,12 @@ TagManager:
   - Hole
   - Water
   - Door
+  - FxTemporaire
   layers:
   - Default
   - TransparentFX
   - Ignore Raycast
-  - 
+  - Walkable
   - Water
   - UI
   - Player
@@ -20,7 +21,7 @@ TagManager:
   - CameraTransparent
   - Prompt
   - Player2
-  - 
+  - Ceiling
   - 
   - 
   - 

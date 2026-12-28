@@ -144,6 +144,9 @@ public class ProjectileSpellEffect : SpellEffect
 
     void Update()
     {
+        if (firedByEnemy && EnemyShotDissolve.TryDissolve(this))
+            return;
+
         transform.position += direction * speed * Time.deltaTime;
     }
 
@@ -153,6 +156,7 @@ public class ProjectileSpellEffect : SpellEffect
     void HandleCollision(Collider other)
     {
         if (other == null) return;
+        if (firedByEnemy && EnemyShotDissolve.TryDissolve(this)) return;
 
         if (firedByEnemy)
         {

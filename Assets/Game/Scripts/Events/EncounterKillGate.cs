@@ -53,6 +53,9 @@ public class EncounterKillGate : MonoBehaviour
     public int RegisteredCount => members.Count;
     public int KillCount => killed.Count;
 
+    /// <summary>Floor point where the last counted enemy died. Used to drop rewards there.</summary>
+    public Vector3 LastKillPosition { get; private set; }
+
     public int RequiredCount
     {
         get
@@ -148,6 +151,9 @@ public class EncounterKillGate : MonoBehaviour
 
         if (!killed.Add(enemy))
             return;
+
+        var motor = enemy.GetComponent<EnemyMotor>();
+        LastKillPosition = motor != null ? motor.FeetPosition : enemy.transform.position;
 
         if (debugLog)
         {

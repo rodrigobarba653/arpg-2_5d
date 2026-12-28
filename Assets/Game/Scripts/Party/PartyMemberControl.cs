@@ -102,8 +102,30 @@ public class PartyMemberControl : MonoBehaviour
 
     void LateUpdate()
     {
-        if (!isControlled)
-            ForceHitboxesOff();
+        if (isControlled)
+            return;
+
+        ForceHitboxesOff();
+
+        // FeetBodyMirror / other LateUpdates can re-enable child renderers on the
+        // dormant puppet (looks like the active character wearing the wrong feet).
+        if (renderers != null)
+        {
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                    renderers[i].enabled = false;
+            }
+        }
+
+        if (animators != null)
+        {
+            for (int i = 0; i < animators.Length; i++)
+            {
+                if (animators[i] != null && animators[i].enabled)
+                    animators[i].enabled = false;
+            }
+        }
     }
 
     void ForceHitboxesOff()

@@ -24,6 +24,8 @@ public class EnemyMotorEditor : Editor
         DrawDefaultInspector();
 
         EnemyMotor motor = (EnemyMotor)target;
+        if (motor.GetComponent<EnemyAI>() != null)
+            EditorGUILayout.HelpBox("Enemy AI > Speeds In Use shows which speed each movement takes, and when Move Speed is one of them.", MessageType.None);
         int current = IndexFromYaw(motor.transform.eulerAngles.y);
 
         EditorGUILayout.Space();

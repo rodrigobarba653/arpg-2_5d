@@ -76,14 +76,6 @@ public static class EnemySurroundGroup
             openingRushOwner.Remove(player);
     }
 
-    public static bool IsOpeningRusher(Transform player, EnemyAI enemy)
-    {
-        return player != null
-            && enemy != null
-            && openingRushOwner.TryGetValue(player, out EnemyAI owner)
-            && owner == enemy;
-    }
-
     /// <summary>World-space offset from the player's position that this enemy
     /// should path toward, so it approaches from its own slot on the circle
     /// instead of the player's exact position. Zero if not registered.</summary>

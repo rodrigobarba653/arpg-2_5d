@@ -59,6 +59,25 @@ public class MoveCharacterAction : EventAction
              "ends or another Move Character targets this NPC. Off = resume patrol immediately.")]
     public bool holdPositionUntilEventEnds = true;
 
+    [Tooltip("When on, the character jumps while walking to the destination.")]
+    public bool jumpDuringMove = false;
+
+    [Tooltip("How fast the jump rises and falls (average rise speed, m/s). Does not change peak height.")]
+    [Min(0.1f)]
+    public float jumpSpeed = 7f;
+
+    [Tooltip("Peak jump height in meters. Independent of Jump Speed.")]
+    [Min(0.05f)]
+    public float jumpHeight = 1.25f;
+
+    [Tooltip("How many times to jump before/while finishing the move. Waits for ground between jumps.")]
+    [Min(1)]
+    public int jumpCount = 1;
+
+    [Tooltip("Minimum grounded time between jumps.")]
+    [Min(0.05f)]
+    public float jumpGroundCooldown = 0.2f;
+
     PlayerMotor boundPlayer;
     ScriptedNpcMotor boundNpc;
     bool channelHeld;
@@ -80,7 +99,8 @@ public class MoveCharacterAction : EventAction
                 _ => $"({worldPosition.x:0.#},{worldPosition.z:0.#})",
             };
             string hold = holdPositionUntilEventEnds ? " hold" : "";
-            return $"Move Character → {dest}{hold}";
+            string jump = jumpDuringMove ? $" jump×{Mathf.Max(1, jumpCount)}" : "";
+            return $"Move Character → {dest}{jump}{hold}";
         }
     }
 
@@ -102,6 +122,12 @@ public class MoveCharacterAction : EventAction
 
         bool startedChannel = false;
         bool arrivedFinal = false;
+        int jumpsDone = 0;
+        float sinceJump = jumpGroundCooldown;
+        int jumpsNeeded = jumpDuringMove ? Mathf.Max(1, jumpCount) : 0;
+        PlayerJump playerJump = null;
+        float? savedPlayerGravity = null;
+        float? savedNpcGravity = null;
 
         try
         {
@@ -113,6 +139,9 @@ public class MoveCharacterAction : EventAction
                 if (!StartLeg(dest, playerMotor, npcMotor, ctx, ref startedChannel))
                     yield break;
 
+                if (playerJump == null && boundPlayer != null)
+                    playerJump = boundPlayer.jump != null ? boundPlayer.jump : boundPlayer.GetComponent<PlayerJump>();
+
                 ctx?.Log(
                     path.Count > 1
                         ? $"Character move WP {i + 1}/{path.Count} → ({dest.x:0.0}, {dest.z:0.0})."
@@ -120,10 +149,26 @@ public class MoveCharacterAction : EventAction
 
                 bool arrived = false;
                 float elapsed = 0f;
+
                 while (true)
                 {
                     if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
                         yield break;
+
+                    sinceJump += Time.deltaTime;
+                    TryScriptedJump(
+                        ref jumpsDone,
+                        jumpsNeeded,
+                        ref sinceJump,
+                        playerJump,
+                        boundNpc,
+                        ref savedPlayerGravity,
+                        ref savedNpcGravity);
+                    RestoreJumpGravityIfLanded(
+                        playerJump,
+                        boundNpc,
+                        ref savedPlayerGravity,
+                        ref savedNpcGravity);
 
                     if (boundPlayer != null)
                     {
@@ -177,6 +222,45 @@ public class MoveCharacterAction : EventAction
                 bool last = i >= path.Count - 1;
                 if (last)
                 {
+                    // Finish remaining jumps after arrival (short move / already at dest).
+                    while (jumpsDone < jumpsNeeded)
+                    {
+                        if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                            yield break;
+
+                        sinceJump += Time.deltaTime;
+                        if (!TryScriptedJump(
+                                ref jumpsDone,
+                                jumpsNeeded,
+                                ref sinceJump,
+                                playerJump,
+                                boundNpc,
+                                ref savedPlayerGravity,
+                                ref savedNpcGravity))
+                        {
+                            yield return null;
+                            continue;
+                        }
+
+                        float airWait = 0f;
+                        while (airWait < timeoutSeconds)
+                        {
+                            if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                                yield break;
+                            if (IsJumpBodyGrounded(playerJump, boundNpc))
+                            {
+                                RestoreJumpGravityIfLanded(
+                                    playerJump,
+                                    boundNpc,
+                                    ref savedPlayerGravity,
+                                    ref savedNpcGravity);
+                                break;
+                            }
+                            airWait += Time.deltaTime;
+                            yield return null;
+                        }
+                    }
+
                     arrivedFinal = true;
                     ctx?.Log(
                         path.Count > 1
@@ -200,6 +284,8 @@ public class MoveCharacterAction : EventAction
         }
         finally
         {
+            RestoreJumpGravity(playerJump, boundNpc, ref savedPlayerGravity, ref savedNpcGravity);
+
             bool keepHold = arrivedFinal &&
                             boundNpc != null &&
                             holdPositionUntilEventEnds &&
@@ -422,6 +508,112 @@ public class MoveCharacterAction : EventAction
                 path.Add(worldPosition);
                 return true;
         }
+    }
+
+    bool TryScriptedJump(
+        ref int jumpsDone,
+        int jumpsNeeded,
+        ref float sinceJump,
+        PlayerJump playerJump,
+        ScriptedNpcMotor npcMotor,
+        ref float? savedPlayerGravity,
+        ref float? savedNpcGravity)
+    {
+        if (jumpsDone >= jumpsNeeded)
+            return false;
+        if (sinceJump < jumpGroundCooldown)
+            return false;
+        if (!IsJumpBodyGrounded(playerJump, npcMotor))
+            return false;
+
+        float baseGravity = playerJump != null && playerJump.motor != null
+            ? playerJump.motor.gravity
+            : npcMotor != null ? npcMotor.gravity : -20f;
+        // Height from jumpHeight; jumpSpeed only shortens/lengthens rise+fall.
+        float launch = ResolveJumpLaunch(baseGravity, out float gravityDuringJump);
+
+        bool ok = false;
+        if (playerJump != null && playerJump.motor != null)
+        {
+            if (!savedPlayerGravity.HasValue)
+                savedPlayerGravity = playerJump.motor.gravity;
+            playerJump.motor.gravity = -Mathf.Abs(gravityDuringJump);
+            ok = playerJump.ForceJump(launch);
+            if (!ok)
+                playerJump.motor.gravity = savedPlayerGravity.Value;
+        }
+        else if (npcMotor != null)
+        {
+            if (!savedNpcGravity.HasValue)
+                savedNpcGravity = npcMotor.gravity;
+            npcMotor.gravity = -Mathf.Abs(gravityDuringJump);
+            ok = npcMotor.ForceJump(launch);
+            if (!ok)
+                npcMotor.gravity = savedNpcGravity.Value;
+        }
+
+        if (!ok)
+            return false;
+
+        jumpsDone++;
+        sinceJump = 0f;
+        return true;
+    }
+
+    /// <summary>
+    /// Peak height from <see cref="jumpHeight"/>. <see cref="jumpSpeed"/> is average
+    /// rise speed (m/s): higher = snappier up/down, same apex.
+    /// </summary>
+    float ResolveJumpLaunch(float baseGravity, out float gravityDuringJump)
+    {
+        float height = Mathf.Max(0.05f, jumpHeight);
+        float riseSpeed = Mathf.Max(0.25f, jumpSpeed);
+        float tApex = height / riseSpeed;
+        float gAbs = Mathf.Abs(baseGravity);
+        if (gAbs < 0.01f)
+            gAbs = 20f;
+
+        // Same peak height; stronger |g| + higher launch = faster rise/fall.
+        gravityDuringJump = Mathf.Clamp(
+            2f * height / (tApex * tApex),
+            gAbs * 0.25f,
+            gAbs * 12f);
+        return Mathf.Sqrt(2f * gravityDuringJump * height);
+    }
+
+    void RestoreJumpGravityIfLanded(
+        PlayerJump playerJump,
+        ScriptedNpcMotor npcMotor,
+        ref float? savedPlayerGravity,
+        ref float? savedNpcGravity)
+    {
+        if (!IsJumpBodyGrounded(playerJump, npcMotor))
+            return;
+        RestoreJumpGravity(playerJump, npcMotor, ref savedPlayerGravity, ref savedNpcGravity);
+    }
+
+    static void RestoreJumpGravity(
+        PlayerJump playerJump,
+        ScriptedNpcMotor npcMotor,
+        ref float? savedPlayerGravity,
+        ref float? savedNpcGravity)
+    {
+        if (savedPlayerGravity.HasValue && playerJump != null && playerJump.motor != null)
+            playerJump.motor.gravity = savedPlayerGravity.Value;
+        savedPlayerGravity = null;
+
+        if (savedNpcGravity.HasValue && npcMotor != null)
+            npcMotor.gravity = savedNpcGravity.Value;
+        savedNpcGravity = null;
+    }
+
+    static bool IsJumpBodyGrounded(PlayerJump playerJump, ScriptedNpcMotor npcMotor)
+    {
+        if (playerJump != null)
+            return playerJump.IsGrounded;
+        if (npcMotor != null)
+            return npcMotor.IsGrounded;
+        return false;
     }
 
     string DescribeWaypointPath()

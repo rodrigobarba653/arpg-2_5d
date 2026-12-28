@@ -24,11 +24,23 @@ public class DialogueChatboxView : MonoBehaviour
     [Tooltip("Left inset for speaker/body when portrait is hidden / null.")]
     public float textLeftWithoutPortrait = 28f;
 
-    [Tooltip("Minimum bubble width (ref / sizeDelta units).")]
-    public float minWidth = 760f * DialogueBubbleKitBuilder.SizeScale;
+    /// <summary>Fixed body font — same for every line, regardless of text length / bubble height.</summary>
+    public static float BodyFontSize => DialogueBubbleKitBuilder.Scaled(34f);
 
-    [Tooltip("Maximum bubble width (ref / sizeDelta units).")]
-    public float maxWidth = 1100f * DialogueBubbleKitBuilder.SizeScale;
+    /// <summary>Fixed speaker name font.</summary>
+    public static float SpeakerFontSize => DialogueBubbleKitBuilder.Scaled(28f);
+
+    [Tooltip("Minimum bubble width (ref / sizeDelta units).")]
+    public float minWidth = 760f;
+
+    [Tooltip("Maximum bubble width for normal dialogue (ref / sizeDelta units).")]
+    public float maxWidth = 1200f;
+
+    [Tooltip("Maximum bubble width while showing embedded choices.")]
+    public float choiceMaxWidth = 1500f;
+
+    [Tooltip("Preferred / max bubble height for normal lines. Width grows first so height stays at or below this.")]
+    public float targetHeight = 374f;
 
     [Tooltip("Minimum body height counts as this many text lines (does not force wrapping).")]
     [Min(1f)]
@@ -49,6 +61,11 @@ public class DialogueChatboxView : MonoBehaviour
     string bodyFitText;
     bool bodyFitReady;
     bool portraitVisible;
+    bool choiceFitActive;
+    int choiceFitRows;
+    float choiceFitRowHeight;
+    float choiceFitPad;
+    float choiceFitColumnWidth = -1f;
 
     bool hasPinnedScreenPosition;
     Vector2 pinnedScreenPosition;
@@ -59,6 +76,15 @@ public class DialogueChatboxView : MonoBehaviour
     bool continueBasePosReady;
 
     public bool HasPinnedScreenPosition => hasPinnedScreenPosition;
+
+    /// <summary>True while embedded choices own the bubble size.</summary>
+    public bool IsChoiceFitActive => choiceFitActive;
+
+    /// <summary>Max width for the current mode (choices allow a wider bubble).</summary>
+    public float EffectiveMaxWidth =>
+        choiceFitActive && choiceMaxWidth > 8f
+            ? Mathf.Max(minWidth, choiceMaxWidth)
+            : Mathf.Max(minWidth, maxWidth);
 
     public void ConfigurePriority(DialoguePresentationPriority priority)
     {
@@ -97,8 +123,57 @@ public class DialogueChatboxView : MonoBehaviour
 
     public void SetBodyVisibleText(string text)
     {
+        if (bodyLabel == null)
+            return;
+        LockTypography();
+        // Full string replace — show everything (no typewriter mask).
+        bodyLabel.maxVisibleCharacters = int.MaxValue;
+        bodyLabel.text = text ?? "";
+    }
+
+    /// <summary>
+    /// Sets the full line text but reveals 0 characters. TMP wraps using the full
+    /// string, so the typewriter does not reflow mid-word as letters appear.
+    /// </summary>
+    public void BeginBodyTypewriter(string fullText)
+    {
+        if (bodyLabel == null)
+            return;
+        LockTypography();
+        bodyLabel.text = fullText ?? "";
+        bodyLabel.maxVisibleCharacters = 0;
+        bodyLabel.ForceMeshUpdate();
+    }
+
+    /// <summary>Keep body/speaker fonts fixed; never let TMP auto-size alter them.</summary>
+    public void LockTypography()
+    {
         if (bodyLabel != null)
-            bodyLabel.text = text ?? "";
+        {
+            bodyLabel.enableAutoSizing = false;
+            bodyLabel.fontSize = BodyFontSize;
+        }
+
+        if (speakerLabel != null)
+        {
+            speakerLabel.enableAutoSizing = false;
+            speakerLabel.fontSize = SpeakerFontSize;
+        }
+    }
+
+    /// <summary>Reveal the first <paramref name="visibleChars"/> of the prepared body text.</summary>
+    public void SetBodyVisibleCharacterCount(int visibleChars)
+    {
+        if (bodyLabel == null)
+            return;
+        bodyLabel.maxVisibleCharacters = Mathf.Max(0, visibleChars);
+    }
+
+    public void RevealBodyFully()
+    {
+        if (bodyLabel == null)
+            return;
+        bodyLabel.maxVisibleCharacters = int.MaxValue;
     }
 
     /// <summary>
@@ -132,42 +207,217 @@ public class DialogueChatboxView : MonoBehaviour
     }
 
     /// <summary>
-    /// Remember the full line and grow the bubble so that text fits the current width.
-    /// Typewriter still reveals a substring; the box is sized for the whole line.
+    /// Remember the full line and size the bubble: grow width first so height
+    /// stays at/under <see cref="targetHeight"/>, then set the final height.
     /// </summary>
     public void PrepareBodyFit(string fullText)
     {
         bodyFitText = fullText ?? "";
         bodyFitReady = true;
+        LockTypography();
+        FitWidthToBodyText();
         FitHeightToBody();
+    }
+
+    /// <summary>
+    /// Pick width in [minWidth, maxWidth] so the bubble does not exceed
+    /// <see cref="targetHeight"/>. Short copy stays near min; long copy widens.
+    /// </summary>
+    public void FitWidthToBodyText()
+    {
+        if (rectTransform == null || bodyLabel == null)
+            return;
+
+        LockTypography();
+        float minW = Mathf.Max(8f, minWidth);
+        float maxW = Mathf.Max(minW, maxWidth);
+        float capH = Mathf.Max(80f, targetHeight);
+
+        float hugW = Mathf.Clamp(MeasureContentHugWidth(), minW, maxW);
+
+        // If hugging already fits under the height cap, use that (short lines stay compact).
+        if (MeasureBubbleHeightAtWidth(hugW) <= capH + 0.5f)
+        {
+            rectTransform.sizeDelta = new Vector2(hugW, rectTransform.sizeDelta.y);
+            return;
+        }
+
+        // Too tall at hug width — widen until height fits, or hit maxWidth.
+        if (MeasureBubbleHeightAtWidth(maxW) > capH + 0.5f)
+        {
+            rectTransform.sizeDelta = new Vector2(maxW, rectTransform.sizeDelta.y);
+            return;
+        }
+
+        float lo = hugW;
+        float hi = maxW;
+        for (int i = 0; i < 14; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            if (MeasureBubbleHeightAtWidth(mid) <= capH + 0.5f)
+                hi = mid;
+            else
+                lo = mid;
+        }
+
+        rectTransform.sizeDelta = new Vector2(hi, rectTransform.sizeDelta.y);
     }
 
     public void FitHeightToBody()
     {
+        if (choiceFitActive)
+        {
+            ApplyChoiceFitHeight();
+            return;
+        }
+
         if (!bodyFitReady || rectTransform == null || bodyLabel == null)
             return;
 
-        float width = rectTransform.sizeDelta.x;
+        LockTypography();
+
         float minW = Mathf.Max(8f, minWidth);
         float maxW = Mathf.Max(minW, maxWidth);
-        width = Mathf.Clamp(width < 8f ? minW : width, minW, maxW);
+        // Re-assert width against the height cap every layout pass.
+        FitWidthToBodyText();
+        float width = Mathf.Clamp(rectTransform.sizeDelta.x, minW, maxW);
 
+        MeasureBodyMetrics(width, out float top, out float bodyH, out float bottom, out float minBodyH);
+        ApplyResolvedHeight(width, top, bodyH, bottom, minBodyH);
+    }
+
+    float MeasureContentHugWidth()
+    {
         float left = bodyLabel.rectTransform.offsetMin.x;
         float right = Mathf.Max(0f, -bodyLabel.rectTransform.offsetMax.x);
-        float bottom = Mathf.Max(0f, bodyLabel.rectTransform.offsetMin.y);
-        float top = Mathf.Max(0f, -bodyLabel.rectTransform.offsetMax.y);
+        // Flatten hard breaks so we measure the real run length (never use width=0 —
+        // TMP then often returns the current narrow rect).
+        string flat = FlattenForWidthMeasure(bodyFitText);
+        float textW = bodyLabel.GetPreferredValues(flat, 99999f, 0f).x;
+        return textW + left + right + 8f;
+    }
+
+    float MeasureBubbleHeightAtWidth(float width)
+    {
+        MeasureBodyMetrics(width, out float top, out float bodyH, out float bottom, out float minBodyH);
+        float slack = Mathf.Max(18f, bodyLabel.fontSize * 0.35f);
+        float height = top + bodyH + bottom + slack;
+        if (portraitVisible && portraitRoot != null && portraitRoot.activeSelf)
+        {
+            var portraitRect = portraitRoot.transform as RectTransform;
+            if (portraitRect != null)
+                height = Mathf.Max(height, portraitRect.sizeDelta.y + DialogueBubbleKitBuilder.Scaled(48f));
+        }
+
+        float minSliceHeight = DialogueBubbleKitBuilder.Scaled(260f);
+        float minHeight = Mathf.Max(minSliceHeight, top + minBodyH + bottom + slack);
+        return Mathf.Max(height, minHeight);
+    }
+
+    void MeasureBodyMetrics(
+        float width,
+        out float top,
+        out float bodyH,
+        out float bottom,
+        out float minBodyH)
+    {
+        float left = bodyLabel.rectTransform.offsetMin.x;
+        float right = Mathf.Max(0f, -bodyLabel.rectTransform.offsetMax.x);
+        bottom = Mathf.Max(0f, bodyLabel.rectTransform.offsetMin.y);
+        top = Mathf.Max(0f, -bodyLabel.rectTransform.offsetMax.y);
         float column = Mathf.Max(48f, width - left - right);
 
-        Vector2 preferred = bodyLabel.GetPreferredValues(bodyFitText, column, 0f);
-
-        // Measure real TMP line height (lineSpacing alone is often 0 and useless).
+        Vector2 preferred = bodyLabel.GetPreferredValues(bodyFitText ?? "", column, 0f);
         float lineH = bodyLabel.GetPreferredValues("Áy", column, 0f).y;
         if (lineH < 1f)
-            lineH = Mathf.Max(1f, bodyLabel.fontSize) * 1.25f;
-        float minBodyH = lineH * Mathf.Max(1f, minBodyLineCount);
-        float bodyH = Mathf.Max(preferred.y, minBodyH);
+            lineH = Mathf.Max(1f, BodyFontSize) * 1.25f;
+        minBodyH = lineH * Mathf.Max(1f, minBodyLineCount);
+        bodyH = Mathf.Max(preferred.y, minBodyH);
+    }
 
-        float slack = Mathf.Max(18f, bodyLabel.fontSize * 0.35f);
+    static string FlattenForWidthMeasure(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return "";
+        return text.Replace('\r', ' ').Replace('\n', ' ');
+    }
+
+    /// <summary>Resize the bubble so embedded choice rows fit in the body column.</summary>
+    public void FitHeightForChoiceRows(int rowCount, float rowHeight, float pad)
+    {
+        float body = Mathf.Max(1, rowCount) * Mathf.Max(1f, rowHeight) + Mathf.Max(0f, pad) * 2f;
+        FitHeightForChoiceBody(body);
+    }
+
+    /// <summary>Resize the bubble to a measured choice-body height.</summary>
+    public void FitHeightForChoiceBody(float bodyContentHeight)
+    {
+        FitSizeForChoiceBody(bodyContentHeight, -1f);
+    }
+
+    /// <summary>
+    /// Resize for embedded choices. <paramref name="neededBodyColumnWidth"/> &gt; 0 grows
+    /// the bubble so single-line options fit (clamped to maxWidth).
+    /// </summary>
+    public void FitSizeForChoiceBody(float bodyContentHeight, float neededBodyColumnWidth)
+    {
+        choiceFitActive = true;
+        choiceFitRows = 1;
+        choiceFitRowHeight = Mathf.Max(1f, bodyContentHeight);
+        choiceFitPad = 0f;
+        // Keep the first measured option-column width; -1 means height-only refresh.
+        if (neededBodyColumnWidth > 8f)
+            choiceFitColumnWidth = neededBodyColumnWidth;
+        ApplyChoiceFitHeight();
+    }
+
+    public void ClearChoiceFit()
+    {
+        choiceFitActive = false;
+        choiceFitColumnWidth = -1f;
+    }
+
+    void ApplyChoiceFitHeight()
+    {
+        if (rectTransform == null || bodyLabel == null)
+            return;
+
+        LockTypography();
+
+        float minW = Mathf.Max(8f, minWidth);
+        float maxW = Mathf.Max(minW, choiceMaxWidth > 8f ? choiceMaxWidth : 1500f);
+        float width = rectTransform.sizeDelta.x;
+        width = Mathf.Clamp(width < 8f ? minW : width, minW, maxW);
+
+        // Grow to fit the widest full option string (no ellipsis), up to choiceMaxWidth.
+        if (choiceFitColumnWidth > 8f)
+        {
+            float left = bodyLabel.rectTransform.offsetMin.x;
+            float right = Mathf.Max(0f, -bodyLabel.rectTransform.offsetMax.x);
+            float want = left + choiceFitColumnWidth + right;
+            width = Mathf.Clamp(want, minW, maxW);
+        }
+
+        float bottom = Mathf.Max(0f, bodyLabel.rectTransform.offsetMin.y);
+        float top = Mathf.Max(0f, -bodyLabel.rectTransform.offsetMax.y);
+
+        float lineH = Mathf.Max(1f, BodyFontSize) * 1.25f;
+        float minBodyH = lineH * Mathf.Max(1f, minBodyLineCount);
+        float bodyH = Mathf.Max(
+            minBodyH,
+            choiceFitRows * choiceFitRowHeight + choiceFitPad * 2f);
+        ApplyResolvedHeight(width, top, bodyH, bottom, minBodyH, choiceTall: true);
+    }
+
+    void ApplyResolvedHeight(
+        float width,
+        float top,
+        float bodyH,
+        float bottom,
+        float minBodyH,
+        bool choiceTall = false)
+    {
+        float slack = Mathf.Max(18f, bodyLabel != null ? bodyLabel.fontSize * 0.35f : 18f);
         float height = top + bodyH + bottom + slack;
 
         if (portraitVisible && portraitRoot != null && portraitRoot.activeSelf)
@@ -177,16 +427,16 @@ public class DialogueChatboxView : MonoBehaviour
                 height = Mathf.Max(height, portraitRect.sizeDelta.y + DialogueBubbleKitBuilder.Scaled(48f));
         }
 
-        // Room for 9-slice chrome + speaker + min body lines.
         float minSliceHeight = DialogueBubbleKitBuilder.Scaled(260f);
-        float maxHeight = DialogueBubbleKitBuilder.Scaled(780f);
+        // Choices may need more vertical room than a normal line bubble.
+        float maxHeight = DialogueBubbleKitBuilder.Scaled(choiceTall ? 1400f : 780f);
         float minHeight = Mathf.Max(minSliceHeight, top + minBodyH + bottom + slack);
         bool capped = height > maxHeight;
         height = Mathf.Clamp(height, minHeight, maxHeight);
-        bodyLabel.overflowMode = capped ? TextOverflowModes.Ellipsis : TextOverflowModes.Overflow;
+        if (bodyLabel != null)
+            bodyLabel.overflowMode = capped ? TextOverflowModes.Ellipsis : TextOverflowModes.Overflow;
         rectTransform.sizeDelta = new Vector2(width, height);
 
-        // Tail + 9-slice scale must re-apply after resize.
         var kit = GetComponent<DialogueChatboxKitView>();
         if (kit != null)
         {
@@ -283,7 +533,10 @@ public class DialogueChatboxView : MonoBehaviour
         SetLeftInset(bodyLabel != null ? bodyLabel.rectTransform : null, left);
 
         if (bodyFitReady)
+        {
+            FitWidthToBodyText();
             FitHeightToBody();
+        }
     }
 
     static void SetLeftInset(RectTransform rt, float left)

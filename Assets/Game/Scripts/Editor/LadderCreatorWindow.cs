@@ -3,9 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// Editor tool for level designers. Builds a complete climbable Ladder in one
-/// click: trigger collider sized to the ladder's height, TopPoint/BottomPoint
-/// anchors, climb-facing direction (which way the player animation faces
-/// while climbing), and an optional mesh prefab (or placeholder).
+/// click: the climb line (BottomPoint/TopPoint), the two places where the
+/// player ends up (TopStand/BottomStand), the climb sprite and an optional
+/// mesh prefab (or placeholder).
 ///
 /// Mirrors DoorCreatorWindow's structure/conventions.
 /// </summary>
@@ -22,12 +22,9 @@ public class LadderCreatorWindow : EditorWindow
     // Climb facing
     ClimberLook climberLook = ClimberLook.North;
 
-    // Bottom point
-    bool createBottomPoint = true;
-
-    // Top exit
-    float topExitLift = 0.35f;
-    float topExitForward = 0.5f;
+    // Stands, measured from the climb line
+    float topStandForward = 1.5f;
+    float bottomStandBack = 0.7f;
 
     Vector2 scroll;
 
@@ -43,8 +40,8 @@ public class LadderCreatorWindow : EditorWindow
         scroll = EditorGUILayout.BeginScrollView(scroll);
 
         EditorGUILayout.LabelField("Ladder Creator", EditorStyles.boldLabel);
-        EditorGUILayout.LabelField("Builds a complete climbable ladder — trigger, " +
-                                    "top/bottom points, and climb-facing direction.",
+        EditorGUILayout.LabelField("Builds a complete climbable ladder — climb line, " +
+                                    "top/bottom stands, and climb sprite.",
                                     EditorStyles.miniLabel);
         EditorGUILayout.Space(8);
 
@@ -58,7 +55,7 @@ public class LadderCreatorWindow : EditorWindow
         EditorGUILayout.LabelField("Size", EditorStyles.boldLabel);
         ladderHeight = EditorGUILayout.FloatField("Height", ladderHeight);
         ladderWidth  = EditorGUILayout.FloatField("Width",  ladderWidth);
-        ladderDepth  = EditorGUILayout.FloatField("Depth (trigger thickness)", ladderDepth);
+        ladderDepth  = EditorGUILayout.FloatField("Depth", ladderDepth);
         EditorGUILayout.Space();
 
         // --- Climb facing ---
@@ -68,19 +65,10 @@ public class LadderCreatorWindow : EditorWindow
                                     EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.Space();
 
-        // --- Bottom point ---
-        EditorGUILayout.LabelField("Bottom Exit", EditorStyles.boldLabel);
-        createBottomPoint = EditorGUILayout.Toggle("Create Bottom Point", createBottomPoint);
-        EditorGUILayout.LabelField("Player exits cleanly when descending past this " +
-                                    "point AND grounded. Leave off if the ladder bottom " +
-                                    "just continues onto walkable floor.",
-                                    EditorStyles.wordWrappedMiniLabel);
-        EditorGUILayout.Space();
-
-        // --- Top exit ---
-        EditorGUILayout.LabelField("Top Exit", EditorStyles.boldLabel);
-        topExitLift    = EditorGUILayout.FloatField("Exit Lift",    topExitLift);
-        topExitForward = EditorGUILayout.FloatField("Exit Forward", topExitForward);
+        // --- Stands ---
+        EditorGUILayout.LabelField("Where the player ends up", EditorStyles.boldLabel);
+        topStandForward = EditorGUILayout.FloatField("Top: distance onto the platform", topStandForward);
+        bottomStandBack = EditorGUILayout.FloatField("Bottom: distance from the ladder", bottomStandBack);
         EditorGUILayout.Space(16);
 
         // --- Validation + Create ---
@@ -117,12 +105,6 @@ public class LadderCreatorWindow : EditorWindow
         if (sceneCam != null && sceneCam.camera != null)
             root.transform.position = sceneCam.pivot;
 
-        // Trigger collider — spans the full height, centered.
-        var box = Undo.AddComponent<BoxCollider>(root);
-        box.isTrigger = true;
-        box.size = new Vector3(ladderWidth, ladderHeight, ladderDepth);
-        box.center = new Vector3(0f, ladderHeight * 0.5f, 0f);
-
         // Mesh (or placeholder)
         InstantiateMeshOrPlaceholder(root, ladderPrefab,
             new Vector3(ladderWidth, ladderHeight, ladderDepth * 0.5f),
@@ -131,35 +113,29 @@ public class LadderCreatorWindow : EditorWindow
         // Ladder component
         var ladder = Undo.AddComponent<Ladder>(root);
         ladder.climberLook = climberLook;
-        ladder.climberLookSet = true;
-        ladder.topExitLift = topExitLift;
-        ladder.topExitForward = topExitForward;
 
-        // Top point — always created.
-        var topGO = new GameObject("TopPoint");
-        Undo.RegisterCreatedObjectUndo(topGO, "Ladder TopPoint");
-        topGO.transform.SetParent(root.transform, worldPositionStays: false);
-        topGO.transform.localPosition = new Vector3(0f, ladderHeight, 0f);
-        ladder.topPoint = topGO.transform;
-
-        // Bottom point — optional.
-        if (createBottomPoint)
-        {
-            var bottomGO = new GameObject("BottomPoint");
-            Undo.RegisterCreatedObjectUndo(bottomGO, "Ladder BottomPoint");
-            bottomGO.transform.SetParent(root.transform, worldPositionStays: false);
-            bottomGO.transform.localPosition = Vector3.zero;
-            ladder.bottomPoint = bottomGO.transform;
-        }
-
-        // ladderTrigger defaults to this object's own Collider in Ladder.Awake(),
-        // no need to assign it explicitly.
+        // The climb line runs just in front of the rungs.
+        const float Gap = 0.3f;
+        float line = -ladderDepth * 0.25f - Gap;
+        ladder.bottomPoint = CreatePoint(root, "BottomPoint", new Vector3(0f, 0f, line));
+        ladder.topPoint    = CreatePoint(root, "TopPoint", new Vector3(0f, ladderHeight - 0.6f, line));
+        ladder.topStand    = CreatePoint(root, "TopStand", new Vector3(0f, ladderHeight, line + topStandForward));
+        ladder.bottomStand = CreatePoint(root, "BottomStand", new Vector3(0f, 0f, line - bottomStandBack));
 
         Selection.activeObject = root;
         EditorGUIUtility.PingObject(root);
 
         Debug.Log($"[LadderCreator] Created '{rootName}'. Position it against the wall, " +
                   "and drag your ladder mesh in if you used a placeholder.");
+    }
+
+    static Transform CreatePoint(GameObject root, string name, Vector3 localPosition)
+    {
+        var point = new GameObject(name);
+        Undo.RegisterCreatedObjectUndo(point, "Ladder " + name);
+        point.transform.SetParent(root.transform, worldPositionStays: false);
+        point.transform.localPosition = localPosition;
+        return point.transform;
     }
 
     GameObject InstantiateMeshOrPlaceholder(GameObject parent, GameObject prefab,
@@ -177,8 +153,6 @@ public class LadderCreatorWindow : EditorWindow
             go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "Mesh (placeholder)";
             Undo.RegisterCreatedObjectUndo(go, "Ladder placeholder");
-            // Placeholder mesh shouldn't add its own collider — the ladder's
-            // BoxCollider (on the root) is the one and only trigger.
             Object.DestroyImmediate(go.GetComponent<Collider>());
             go.transform.SetParent(parent.transform, worldPositionStays: false);
             go.transform.localScale = placeholderScale;

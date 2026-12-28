@@ -80,7 +80,7 @@ public class DialogueLayoutSolver
             : 40f);
         float belowGap = RefToScreen(settings != null && settings.conversationBelowGapRef > 0.01f
             ? settings.conversationBelowGapRef
-            : 160f);
+            : 240f);
         float sideSpaceMin = RefToScreen(settings != null && settings.conversationSideSpaceMinRef > 0.01f
             ? settings.conversationSideSpaceMinRef
             : 280f);
@@ -304,7 +304,7 @@ public class DialogueLayoutSolver
         Vector2 size = ResolveSize(view, sizeHint, ambient: false);
         // Use full interactive width band (not half-column pair clamp).
         ApplyInteractiveWidth(view, Mathf.Max(size.x, RefToScreen(
-            settings != null ? settings.interactiveMaxWidthRef : 1100f)));
+            settings != null ? settings.interactiveMaxWidthRef : 1200f)));
         UseFittedHeight(view, ref size);
         size = ResolveSize(view, size, ambient: false);
 
@@ -448,19 +448,50 @@ public class DialogueLayoutSolver
         float avoidMul = 1f;
         if (slot.isPlayer && settings != null)
         {
-            // Own player bubble: pull in toward the body (NPC boxes still use full offsets).
+            // Own player bubble: pull sideways toward the body, but keep full vertical
+            // clearance so Above/Below boxes do not cover the character.
             float pull = settings.playerChatboxOffsetScale > 0.01f
                 ? settings.playerChatboxOffsetScale
                 : 1f;
-            offset *= pull;
+            if (slot.side == ConversationSlotSide.Below ||
+                slot.side == ConversationSlotSide.Above)
+                offset.x *= pull;
+            else
+                offset *= pull;
             avoidMul = settings.playerSelfAvoidScale > 0.01f
                 ? settings.playerSelfAvoidScale
                 : 1f;
         }
 
+        // Vertical clearance by side: Above = tail bottom (raise), Below = tail top (lower).
+        if (slot.side == ConversationSlotSide.Below)
+        {
+            float clear = RefToScreen(settings != null && settings.conversationBelowClearanceRef > 0.01f
+                ? settings.conversationBelowClearanceRef
+                : 100f);
+            offset.y -= clear;
+        }
+        else if (slot.side == ConversationSlotSide.Above)
+        {
+            float clear = RefToScreen(settings != null && settings.conversationAboveClearanceRef > 0.01f
+                ? settings.conversationAboveClearanceRef
+                : 72f);
+            offset.y += clear;
+        }
+
         Vector2 raw = anchorScreen + offset + manual;
         Vector2 pos = ClampPivotPosition(raw, size, pivot, safe);
         Rect avoid = BuildSpeakerAvoidRect(anchorScreen, avoidMul);
+        if (slot.side == ConversationSlotSide.Below || slot.side == ConversationSlotSide.Above)
+        {
+            float padX = RefToScreen(24f);
+            float padY = RefToScreen(48f);
+            avoid = Rect.MinMaxRect(
+                avoid.xMin - padX,
+                avoid.yMin - padY,
+                avoid.xMax + padX,
+                avoid.yMax + padY);
+        }
         pos = NudgeClearOfRect(pos, size, pivot, avoid, slot.side, safe);
 
         view.rectTransform.pivot = pivot;
@@ -516,7 +547,8 @@ public class DialogueLayoutSolver
         if (!bounds.Overlaps(avoid))
             return ClampPivotPosition(pivotPos, size, pivot, safe);
 
-        float gap = RefToScreen(12f);
+        float gap = RefToScreen(
+            side == ConversationSlotSide.Below || side == ConversationSlotSide.Above ? 40f : 12f);
         switch (side)
         {
             case ConversationSlotSide.Left:
@@ -988,12 +1020,15 @@ public class DialogueLayoutSolver
         float widthLocal = widthScreen * inv;
 
         float minW = settings != null ? settings.interactiveMinWidthRef : 760f;
-        float maxW = settings != null ? settings.interactiveMaxWidthRef : 1100f;
+        float maxW = settings != null ? settings.interactiveMaxWidthRef : 1200f;
         if (view.minWidth > 8f)
             minW = view.minWidth;
-        if (view.maxWidth > 8f)
-            maxW = view.maxWidth;
-        maxW = Mathf.Max(minW, maxW);
+        // Choices may grow past normal dialogue max (up to choiceMaxWidth).
+        maxW = Mathf.Max(minW, view.EffectiveMaxWidth > 8f ? view.EffectiveMaxWidth : maxW);
+        // Keep the width the chatbox already fitted to its text (PrepareBodyFit), clamped.
+        float current = view.rectTransform.sizeDelta.x;
+        if (current > 8f)
+            widthLocal = current;
         widthLocal = Mathf.Clamp(widthLocal, minW, maxW);
 
         float heightLocal = settings != null ? settings.interactiveHeightRef : 200f;
@@ -1028,7 +1063,7 @@ public class DialogueLayoutSolver
         else
         {
             float minW = RefToScreen(settings != null ? settings.interactiveMinWidthRef : 760f);
-            float maxW = RefToScreen(settings != null ? settings.interactiveMaxWidthRef : 1100f);
+            float maxW = RefToScreen(settings != null ? settings.interactiveMaxWidthRef : 1200f);
             maxW = Mathf.Max(minW, maxW);
             if (size.x < 8f) size.x = minW;
             size.x = Mathf.Clamp(size.x, minW, maxW);

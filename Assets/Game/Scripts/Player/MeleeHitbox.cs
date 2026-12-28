@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using System.Collections.Generic;
+using Roque.Earthborn;
 
 [RequireComponent(typeof(BoxCollider))]
 public class MeleeHitbox : MonoBehaviour
@@ -10,6 +11,12 @@ public class MeleeHitbox : MonoBehaviour
     [Tooltip("If true and the owner has PlayerEquipment with a weapon equipped, " +
              "use that weapon's damage instead of baseDamage.")]
     [SerializeField] private bool useEquippedWeaponDamage = true;
+
+    [Tooltip("When this hitbox belongs to an enemy: Normal Hit, or Electrocute/SteamBurn status. Ignored for player→enemy hits.")]
+    [SerializeField] private DamageType damageType = DamageType.Normal;
+
+    [Tooltip("Enemy→player: heavy hits interrupt Thunder Punch armor. Leave off until an attack needs it.")]
+    [SerializeField] private bool isHeavyAttack;
 
     [Header("Hit Stop")]
     [SerializeField] private bool enableHitStop = true;
@@ -60,6 +67,27 @@ public class MeleeHitbox : MonoBehaviour
     [Header("Safety")]
     [SerializeField] private float autoDisableAfter = 0.20f;
 
+    [Header("Breakable environment (Jyn + Industrial Wrist)")]
+    [Tooltip("Item id that must be equipped as a weapon part (Wrist) before " +
+             "normal Jyn punches can damage ROQUE breakable walls/grids.")]
+    [SerializeField] private string breakableWristPartId = "IndustrialWrist";
+
+    [Tooltip("Only these combo steps damage breakables (1 = Attack1, 3 = Attack3).")]
+    [SerializeField] private int[] breakableComboSteps = { 1, 3 };
+
+    [Tooltip("Push away from the wall after a successful stage hit.")]
+    [SerializeField] private float breakableKnockbackSpeed = 11f;
+    [SerializeField] private float breakableKnockbackDuration = 0.28f;
+
+    [Tooltip("Wait this long (realtime) after the hit lands, then freeze the world.")]
+    [SerializeField] private float breakableFreezeDelay = 0.08f;
+
+    [Tooltip("World freeze length (HitStopper) after the impact window.")]
+    [SerializeField] private float breakableWorldFreeze = 3f;
+
+    [Tooltip("Seconds before another breakable stage hit is accepted. Also locks player movement.")]
+    [SerializeField] private float breakableHitCooldown = 1.25f;
+
     [Header("Debug")]
     [SerializeField] private bool logDebug = true;
     [SerializeField] private bool alwaysShowDebug = true;
@@ -69,8 +97,10 @@ public class MeleeHitbox : MonoBehaviour
 
     private readonly HashSet<int> hitEnemyIds = new HashSet<int>();
     private readonly HashSet<int> hitPlayerIds = new HashSet<int>();
+    private readonly HashSet<int> hitBreakableIds = new HashSet<int>();
 
     private float disableAtTime = -1f;
+    private float nextBreakableHitAt = -1f;
 
     private GameObject debugCube;
     private BoxCollider box;
@@ -82,6 +112,10 @@ public class MeleeHitbox : MonoBehaviour
     private bool knockbackPush;
     private float knockbackForce;
     private float knockbackDuration;
+
+    // Outgoing flavor for player→enemy hits (Thunder Punch = Electrocute).
+    private bool hasOutgoingDamageType;
+    private DamageType outgoingDamageType = DamageType.Normal;
 
     public void SetAttackStep(int step)
     {
@@ -108,22 +142,43 @@ public class MeleeHitbox : MonoBehaviour
         knockbackDuration = 0f;
     }
 
+    public void SetOutgoingDamageType(DamageType type)
+    {
+        hasOutgoingDamageType = true;
+        outgoingDamageType = type;
+    }
+
+    public void ClearOutgoingDamageType()
+    {
+        hasOutgoingDamageType = false;
+        outgoingDamageType = DamageType.Normal;
+    }
+
+    public void SetHeavyAttack(bool heavy) => isHeavyAttack = heavy;
+
     /// <summary>
     /// Start a fresh hit window for this swing. Each enemy/player can be damaged
     /// at most once until the next BeginHitWindow (multi-target still allowed).
+    /// Pass <paramref name="duration"/> &gt; 0 to own the window length (skills);
+    /// otherwise uses <see cref="SetWindowDuration"/> override or <see cref="autoDisableAfter"/>.
     /// </summary>
-    public void BeginHitWindow(int step)
+    public void BeginHitWindow(int step, float duration = -1f)
     {
         SetAttackStep(step);
         hitEnemyIds.Clear();
         hitPlayerIds.Clear();
+        hitBreakableIds.Clear();
 
         if (box == null)
             box = GetComponent<BoxCollider>();
         if (box)
             box.enabled = true;
 
-        disableAtTime = (autoDisableAfter > 0f) ? Time.time + autoDisableAfter : -1f;
+        float window = duration > 0f
+            ? duration
+            : (overrideWindowDuration > 0f ? overrideWindowDuration : autoDisableAfter);
+        overrideWindowDuration = -1f;
+        disableAtTime = (window > 0f) ? Time.time + window : -1f;
         UpdateDebugCubeActive();
     }
 
@@ -148,14 +203,19 @@ public class MeleeHitbox : MonoBehaviour
         if (logDebug)
             Debug.Log($"[Hitbox] ENABLED on {name} | owner={(owner ? owner.name : "NULL")} | step={attackStep}", this);
 
-        // Fresh window whenever the hitbox GameObject turns on.
+        // Fresh list when the GO turns on. Window length is owned by BeginHitWindow
+        // (or a pre-set SetWindowDuration consumed there) — not by autoDisableAfter here,
+        // so skills don't fight the 0.2s failsafe.
         hitEnemyIds.Clear();
         hitPlayerIds.Clear();
+        hitBreakableIds.Clear();
 
-        box.enabled = true;
+        if (box == null)
+            box = GetComponent<BoxCollider>();
+        if (box)
+            box.enabled = true;
 
-        disableAtTime = (autoDisableAfter > 0f) ? Time.time + autoDisableAfter : -1f;
-
+        disableAtTime = -1f;
         UpdateDebugCubeActive();
     }
 
@@ -163,6 +223,9 @@ public class MeleeHitbox : MonoBehaviour
     {
         if (box) box.enabled = false;
         disableAtTime = -1f;
+        ClearOverrideDamage();
+        ClearKnockback();
+        ClearOutgoingDamageType();
 
         UpdateDebugCubeActive();
     }
@@ -239,9 +302,12 @@ public class MeleeHitbox : MonoBehaviour
 
             DoHitStop();
             Vector3 dir = (player.transform.position - owner.position).normalized;
-            player.TakeDamage(ResolveDamage(), dir);
+            bool heavy = isHeavyAttack;
+            var enemyAttack = owner.GetComponent<EnemyCombatController>();
+            if (enemyAttack != null)
+                heavy = heavy || enemyAttack.CurrentAttackIsHeavy;
+            player.TakeDamage(ResolveDamage(), dir, damageType, heavy);
 
-            EnemyCombatController enemyAttack = owner.GetComponent<EnemyCombatController>();
             if (enemyAttack != null)
                 enemyAttack.NotifyPlayerHit();
             return;
@@ -261,6 +327,10 @@ public class MeleeHitbox : MonoBehaviour
                     Debug.Log($"[Hitbox] Ignoring trigger collider '{other.name}' (not a hurtbox).", this);
                 return;
             }
+
+            // Breakable walls/grids before enemy damage — solid blocker colliders.
+            if (TryHitBreakable(other))
+                return;
 
             EnemyHealth enemy = other.GetComponentInParent<EnemyHealth>();
 
@@ -313,8 +383,12 @@ public class MeleeHitbox : MonoBehaviour
             if (!IsDefender(ai))
                 ShakeCameraOnHit();
 
+            DamageType outType = hasOutgoingDamageType ? outgoingDamageType : DamageType.Normal;
+
             if (hasAttackerKnockback)
-                enemy.TakeDamage(ResolveDamage(), dir, attackStep, knockbackPush, knockbackForce, knockbackDuration);
+                enemy.TakeDamage(ResolveDamage(), dir, attackStep, knockbackPush, knockbackForce, knockbackDuration, outType);
+            else if (outType != DamageType.Normal)
+                enemy.TakeDamage(ResolveDamage(), dir, attackStep, false, 0f, 0f, outType);
             else
                 enemy.TakeDamage(ResolveDamage(), dir, attackStep);
 
@@ -323,6 +397,7 @@ public class MeleeHitbox : MonoBehaviour
     }
 
     int overrideDamage = -1;
+    float overrideWindowDuration = -1f;
 
     /// <summary>Set a damage value that overrides both baseDamage and the
     /// equipped-weapon damage until <see cref="ClearOverrideDamage"/> is called.
@@ -330,6 +405,35 @@ public class MeleeHitbox : MonoBehaviour
     /// for the duration of a variant.</summary>
     public void SetOverrideDamage(int value) => overrideDamage = value;
     public void ClearOverrideDamage() => overrideDamage = -1;
+
+    /// <summary>
+    /// Overrides <see cref="autoDisableAfter"/> for the next BeginHitWindow / OnEnable only.
+    /// </summary>
+    public void SetWindowDuration(float seconds) => overrideWindowDuration = seconds;
+
+    public void ClearWindowDuration() => overrideWindowDuration = -1f;
+
+    /// <summary>
+    /// Force the translucent debug cube on/off and optionally retint it for a skill preview.
+    /// </summary>
+    public void SetDebugVisual(bool show, Color? color = null)
+    {
+        alwaysShowDebug = show;
+        if (color.HasValue)
+            debugColor = color.Value;
+
+        if (show && debugCube == null)
+            CreateDebugCube();
+
+        if (debugCube != null)
+        {
+            var renderer = debugCube.GetComponent<MeshRenderer>();
+            if (renderer != null && renderer.material != null)
+                renderer.material.color = debugColor;
+        }
+
+        UpdateDebugCubeActive();
+    }
 
     int ResolveDamage()
     {
@@ -379,6 +483,163 @@ public class MeleeHitbox : MonoBehaviour
                 return true;
             t = t.parent;
         }
+        return false;
+    }
+
+    /// <summary>
+    /// Jyn normal melee vs ROQUE breakables. Requires Industrial Wrist, combo
+    /// steps 1 or 3 only, and interrupts the combo on a successful stage hit.
+    /// Third accepted hit opens the blocker inside the ROQUE component.
+    /// </summary>
+    bool TryHitBreakable(Collider other)
+    {
+        if (BelongsToAx())
+            return false;
+
+        // Thunder Punch / skill hits use the same hitbox with Electrocute — skip.
+        if (hasOutgoingDamageType && outgoingDamageType != DamageType.Normal)
+            return false;
+        var thunder = owner.GetComponentInParent<ThunderPunch>();
+        if (thunder != null && thunder.IsActive)
+            return false;
+
+        if (!IsBreakableComboStep(attackStep))
+            return false;
+
+        if (!HasBreakableWristEquipped())
+            return false;
+
+        var wall = other.GetComponentInParent<ROQUE_BreakableWall>();
+        var grid = wall == null ? other.GetComponentInParent<ROQUE_BreakableGrid>() : null;
+        if (wall == null && grid == null)
+            return false;
+
+        int id = wall != null ? wall.GetInstanceID() : grid.GetInstanceID();
+        if (!hitBreakableIds.Add(id))
+            return true; // already hit this swing — consume trigger, no double stage
+
+        bool canHit = wall != null ? wall.CanHit : grid.CanHit;
+        if (!canHit)
+            return true;
+
+        if (Time.time < nextBreakableHitAt)
+            return true;
+
+        Vector3 contact = other.ClosestPoint(transform.position);
+        Vector3 dir = (other.bounds.center - owner.position);
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.0001f)
+            dir = owner.forward;
+        else
+            dir.Normalize();
+
+        if (wall != null)
+            wall.Hit(contact, dir);
+        else
+            grid.Hit(contact, dir);
+
+        if (wall != null)
+        {
+            BreakableWallFissureHide.NotifyBreakableHit(wall);
+            if (wall.Stage >= 3)
+                BreakableWallInspectGate.NotifyBreakableOpened(wall);
+        }
+        else if (grid != null)
+        {
+            BreakableWallFissureHide.NotifyBreakableHit(grid);
+            if (grid.Stage >= 3)
+                BreakableWallInspectGate.NotifyBreakableOpened(grid);
+        }
+
+        nextBreakableHitAt = Time.time + Mathf.Max(0f, breakableHitCooldown);
+
+        if (logDebug)
+            Debug.Log($"[Hitbox] Breakable hit step={attackStep} on {(wall != null ? wall.name : grid.name)}", this);
+
+        PlayBlockOrHitSfx(contact, blocked: false);
+        ShakeCameraOnHit();
+
+        Vector3 away = -dir;
+        var motor = owner != null ? owner.GetComponentInParent<PlayerMotor>() : null;
+        if (motor != null && breakableKnockbackSpeed > 0f && breakableKnockbackDuration > 0f)
+            motor.BeginKnockback(away, breakableKnockbackSpeed, breakableKnockbackDuration);
+
+        // Hitbox is disabled by InterruptCombatActions — run feel on an active host.
+        var combat = owner != null ? owner.GetComponentInParent<PlayerCombatController>() : null;
+        MonoBehaviour feelHost = null;
+        if (combat != null && combat.isActiveAndEnabled)
+            feelHost = combat;
+        else if (motor != null && motor.isActiveAndEnabled)
+            feelHost = motor;
+        else if (HitStopperManager.Instance != null && HitStopperManager.Instance.isActiveAndEnabled)
+            feelHost = HitStopperManager.Instance;
+
+        combat?.InterruptCombatActions();
+
+        // After interrupt (EndRoll unlocks move) — lock for the cooldown window.
+        float moveLock = Mathf.Max(0f, breakableHitCooldown);
+        if (motor != null && moveLock > 0f)
+            motor.LockMovement(true);
+
+        if (feelHost != null)
+            feelHost.StartCoroutine(BreakableImpactFeelRoutine(motor, moveLock));
+
+        return true;
+    }
+
+    System.Collections.IEnumerator BreakableImpactFeelRoutine(PlayerMotor motor, float moveLockSeconds)
+    {
+        float delay = Mathf.Max(0f, breakableFreezeDelay);
+        if (delay > 0f)
+            yield return new WaitForSecondsRealtime(delay);
+
+        float freeze = Mathf.Max(0f, breakableWorldFreeze);
+        if (freeze > 0f && enableHitStop)
+        {
+            var mgr = HitStopperManager.Instance;
+            if (mgr != null)
+                mgr.DoHitStop(freeze);
+        }
+
+        // Keep movement locked for the remaining cooldown (realtime so hitstop doesn't stretch it).
+        float remaining = moveLockSeconds - delay;
+        if (remaining > 0f)
+            yield return new WaitForSecondsRealtime(remaining);
+
+        if (motor != null)
+            motor.LockMovement(false);
+    }
+
+    bool IsBreakableComboStep(int step)
+    {
+        if (breakableComboSteps == null || breakableComboSteps.Length == 0)
+            return step == 1 || step == 3;
+        for (int i = 0; i < breakableComboSteps.Length; i++)
+        {
+            if (breakableComboSteps[i] == step)
+                return true;
+        }
+        return false;
+    }
+
+    bool HasBreakableWristEquipped()
+    {
+        if (string.IsNullOrEmpty(breakableWristPartId) || owner == null)
+            return false;
+
+        var eq = owner.GetComponentInParent<PlayerEquipment>();
+        if (eq == null || !eq.HasWeapon)
+            return false;
+
+        for (int i = 0; i < 3; i++)
+        {
+            var part = eq.GetSlotPart(i);
+            if (part == null)
+                continue;
+            if (string.Equals(part.id, breakableWristPartId, System.StringComparison.Ordinal))
+                return true;
+        }
+
         return false;
     }
 

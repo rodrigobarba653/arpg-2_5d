@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49b8cf217235a42bc8599d9381ae7a5b, type: 3}
+  m_Name: Loot_SoldierDefender
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyLootTable
+  maxKinds: 2
+  entries:
+  - pickup: {fileID: 8945193606195612006, guid: 42d53e5a3d3f949b29491ad082f21079, type: 3}
+    chance: 0.02
+    min: 1
+    max: 1
+  - pickup: {fileID: 7674767853430478307, guid: 27bef0683c5c24253884279ee45b4790, type: 3}
+    chance: 0.1
+    min: 2
+    max: 2
+  - pickup: {fileID: 2025150395558248395, guid: 4ec9b1764b1474ee68b91413a241913f, type: 3}
+    chance: 0.85
+    min: 2
+    max: 9
+  - pickup: {fileID: 5802723005436211366, guid: c8a03e188dcc546c4957a4498aebea4c, type: 3}
+    chance: 0.8
+    min: 4
+    max: 7
+  woundedHealth: 0.3
+  woundedChanceBonus: 0.35
+  woundedExtraPieces: 2

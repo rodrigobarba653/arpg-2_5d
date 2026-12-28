@@ -22,3 +22,7 @@ Assets/_Creepy_Cat/3D[[:space:]]Scifi[[:space:]]Kit[[:space:]]Starter[[:space:]]
 
 # TMP font atlas churns on every Unity open — always keep our branch copy on merge.
 "Assets/Game/UI/Fonts/dogica 2/dogica/TTF/dogica SDF.asset" merge=ours
+
+# Generated level data: large and rewritten on every bake.
+Assets/Game/Generated/MeshLODs/Levels/**/*.asset filter=lfs diff=lfs merge=lfs -text
+OcclusionCullingData.asset filter=lfs diff=lfs merge=lfs -text

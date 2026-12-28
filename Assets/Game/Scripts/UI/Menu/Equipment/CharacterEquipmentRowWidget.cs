@@ -39,6 +39,7 @@ public class CharacterEquipmentRowWidget : MonoBehaviour
 
     Button button;
     PlayerHealth bound;
+    public PlayerHealth Player => bound;
     Action<PlayerHealth> onClicked;
     PlayerEquipment boundEq;
 

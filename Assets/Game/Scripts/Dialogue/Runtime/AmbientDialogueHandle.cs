@@ -71,7 +71,7 @@ public class AmbientDialogueHandle
         visibleChars = 0;
         lineComplete = string.IsNullOrEmpty(fullText);
         view.PrepareBodyFit(fullText);
-        view.SetBodyVisibleText("");
+        view.BeginBodyTypewriter(fullText);
         view.SetVisible(true);
         DialogueVoice.PlayLine(line);
 
@@ -172,7 +172,7 @@ public class AmbientDialogueHandle
             {
                 acc -= add;
                 visibleChars = Mathf.Min(fullText.Length, visibleChars + add);
-                view.SetBodyVisibleText(fullText.Substring(0, visibleChars));
+                view.SetBodyVisibleCharacterCount(visibleChars);
                 if (visibleChars >= fullText.Length)
                     lineComplete = true;
             }

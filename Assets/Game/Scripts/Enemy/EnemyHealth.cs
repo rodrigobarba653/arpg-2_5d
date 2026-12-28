@@ -60,29 +60,12 @@ public class EnemyHealth : MonoBehaviour
     [SerializeField] private float flashDuration = 0.08f;
     [SerializeField] private float flashIntensity = 4f;
 
-    [Header("Varium Reward")]
-    [Tooltip("Minimum varium awarded to the player on death.")]
-    [SerializeField] private int variumMin = 5;
+    const float BlockFlashDuration = 0.05f;
+    static readonly Color BlockFlashColor = Color.gray * 2f;
 
-    [Tooltip("Maximum varium awarded (inclusive). Set equal to min for a fixed amount.")]
-    [SerializeField] private int variumMax = 15;
-
-    [Header("Item Drops")]
-    [Tooltip("Items the enemy may drop on death. Each entry is rolled independently.")]
-    [SerializeField] private System.Collections.Generic.List<ItemDropEntry> itemDrops = new System.Collections.Generic.List<ItemDropEntry>();
-
-    [System.Serializable]
-    public class ItemDropEntry
-    {
-        public ItemDefinition item;
-
-        [Range(0f, 1f)]
-        [Tooltip("0 = never, 1 = always. Rolled per entry.")]
-        public float chance = 0.1f;
-
-        [Min(1)]
-        public int quantity = 1;
-    }
+    [Header("Loot")]
+    [Tooltip("What it leaves on the floor when it dies. Empty = nothing.")]
+    [SerializeField] private EnemyLootTable loot;
 
     [Header("Hurt SFX")]
     [SerializeField] private AudioClip[] hurtSounds;
@@ -141,7 +124,7 @@ public class EnemyHealth : MonoBehaviour
 
     public void TakeDamage(int amount, Vector3 hitDir, int step)
     {
-        TakeDamage(amount, hitDir, step, useAttackerKnockback: false, push: false, force: 0f, duration: 0f);
+        TakeDamage(amount, hitDir, step, useAttackerKnockback: false, push: false, force: 0f, duration: 0f, DamageType.Normal);
     }
 
     /// <summary>
@@ -150,10 +133,15 @@ public class EnemyHealth : MonoBehaviour
     /// </summary>
     public void TakeDamage(int amount, Vector3 hitDir, int step, bool push, float force, float duration)
     {
-        TakeDamage(amount, hitDir, step, useAttackerKnockback: true, push, force, duration);
+        TakeDamage(amount, hitDir, step, useAttackerKnockback: true, push, force, duration, DamageType.Normal);
     }
 
-    void TakeDamage(int amount, Vector3 hitDir, int step, bool useAttackerKnockback, bool push, float force, float duration)
+    public void TakeDamage(int amount, Vector3 hitDir, int step, bool push, float force, float duration, DamageType damageType)
+    {
+        TakeDamage(amount, hitDir, step, useAttackerKnockback: true, push, force, duration, damageType);
+    }
+
+    void TakeDamage(int amount, Vector3 hitDir, int step, bool useAttackerKnockback, bool push, float force, float duration, DamageType damageType)
     {
         if (isDead) return;
 
@@ -178,16 +166,16 @@ public class EnemyHealth : MonoBehaviour
         if (ai != null && ai.BlocksAttackFrom(transform.position - hitDir))
         {
             ai.NotifyBlockedHit();
-
-            if (flashRoutine != null)
-                StopCoroutine(flashRoutine);
-
-            flashRoutine = StartCoroutine(BlockFlash());
+            StartFlash(BlockFlashColor, BlockFlashDuration);
             return;
         }
 
         if (ai != null)
             ai.BreakDefense();
+
+        var affinity = GetComponent<EnemyAffinity>();
+        if (affinity != null)
+            amount = affinity.ModifyDamage(amount, damageType);
 
         currentHealth -= amount;
         currentHealth = Mathf.Max(currentHealth, 0);
@@ -198,10 +186,12 @@ public class EnemyHealth : MonoBehaviour
             return;
         }
 
+        bool statusHit = damageType == DamageType.Electrocute || damageType == DamageType.SteamBurn;
+
         // Flash + hurt sfx always happen (visual/audio feedback of the hit).
-        if (flashRoutine != null)
-            StopCoroutine(flashRoutine);
-        flashRoutine = StartCoroutine(FlashWhite());
+        // Electrocute owns a longer blue flicker via EnemyStatusEffects — skip the white flash.
+        if (!statusHit)
+            StartFlash(Color.white * flashIntensity, flashDuration);
         PlayHurtSfx();
 
         // If the enemy is uninterruptible, skip ALL flinch behaviour:
@@ -229,6 +219,14 @@ public class EnemyHealth : MonoBehaviour
         var ranged = GetComponent<EnemyRangedCombatController>();
         if (ranged != null)
             ranged.OnTakeDamage(hitDir);
+
+        if (statusHit)
+        {
+            var status = GetComponent<EnemyStatusEffects>();
+            if (status == null)
+                status = gameObject.AddComponent<EnemyStatusEffects>();
+            status.Apply(damageType, hitDir);
+        }
     }
 
     bool ApplyAttackerKnockback(Vector3 hitDir, bool push, float force, float duration)
@@ -246,11 +244,11 @@ public class EnemyHealth : MonoBehaviour
         int index = step - 1;
         if (index < 0) return false;
 
-        bool enabled = GetStepBool(knockbackEnabledPerStep, index, false);
+        bool enabled = StepValue(knockbackEnabledPerStep, index, false);
         if (!enabled) return false;
 
-        float force = GetStepFloat(knockbackForcePerStep, index, defaultKnockbackForce);
-        float time = GetStepFloat(knockbackTimePerStep, index, defaultKnockbackTime);
+        float force = StepValue(knockbackForcePerStep, index, defaultKnockbackForce);
+        float time = StepValue(knockbackTimePerStep, index, defaultKnockbackTime);
 
         if (force <= 0f || time <= 0f) return false;
 
@@ -266,18 +264,9 @@ public class EnemyHealth : MonoBehaviour
         return true;
     }
 
-    bool GetStepBool(bool[] arr, int index, bool fallback)
+    static T StepValue<T>(T[] perStep, int index, T fallback)
     {
-        if (arr == null) return fallback;
-        if (index < 0 || index >= arr.Length) return fallback;
-        return arr[index];
-    }
-
-    float GetStepFloat(float[] arr, int index, float fallback)
-    {
-        if (arr == null) return fallback;
-        if (index < 0 || index >= arr.Length) return fallback;
-        return arr[index];
+        return perStep != null && index >= 0 && index < perStep.Length ? perStep[index] : fallback;
     }
 
     void Die()
@@ -287,8 +276,8 @@ public class EnemyHealth : MonoBehaviour
 
         StopAllMovementImmediately();
 
-        AwardVarium();
-        AwardItemDrops();
+        if (loot != null)
+            loot.Drop(motor != null ? motor.FeetPosition : transform.position);
 
         PlayDeathSfx();
 
@@ -436,29 +425,27 @@ public class EnemyHealth : MonoBehaviour
         if (visuals != null) visuals.SetDeathVisual(alpha, dither, white);
     }
 
+    AudioClip RandomHurtClip()
+    {
+        return hurtSounds != null && hurtSounds.Length > 0
+            ? hurtSounds[Random.Range(0, hurtSounds.Length)]
+            : null;
+    }
+
     void PlayHurtSfx()
     {
-        if (AudioManager.Instance == null) return;
-        if (hurtSounds == null || hurtSounds.Length == 0) return;
-
-        var clip = hurtSounds[Random.Range(0, hurtSounds.Length)];
-        if (clip == null) return;
-
-        var src = AudioManager.Instance.PlaySFXAt(clip, transform.position, hurtVolume);
-
-        if (src != null && hurtPitchVariation > 0f)
-            src.pitch = 1f + Random.Range(-hurtPitchVariation, hurtPitchVariation);
+        if (AudioManager.Instance != null)
+            PlaySfx(RandomHurtClip());
     }
 
     void PlayDeathSfx()
     {
-        if (AudioManager.Instance == null) return;
+        if (AudioManager.Instance != null)
+            PlaySfx(deathSound != null ? deathSound : RandomHurtClip());
+    }
 
-        AudioClip clip = deathSound;
-
-        if (clip == null && hurtSounds != null && hurtSounds.Length > 0)
-            clip = hurtSounds[Random.Range(0, hurtSounds.Length)];
-
+    void PlaySfx(AudioClip clip)
+    {
         if (clip == null) return;
 
         var src = AudioManager.Instance.PlaySFXAt(clip, transform.position, hurtVolume);
@@ -467,81 +454,20 @@ public class EnemyHealth : MonoBehaviour
             src.pitch = 1f + Random.Range(-hurtPitchVariation, hurtPitchVariation);
     }
 
-    void AwardVarium()
+    void StartFlash(Color color, float duration)
     {
-        if (variumMin <= 0 && variumMax <= 0) return;
+        if (flashRoutine != null)
+            StopCoroutine(flashRoutine);
 
-        int amount = Random.Range(variumMin, variumMax + 1);
-        if (amount <= 0) return;
-
-        if (PlayerWallet.Instance != null)
-            PlayerWallet.Instance.AddVarium(amount);
-        else
-            Debug.LogWarning("[EnemyHealth] No PlayerWallet in scene; varium reward lost. " +
-                             "Add a PlayerWallet component to the Player GameObject.", this);
+        flashRoutine = StartCoroutine(Flash(color, duration));
     }
 
-    void AwardItemDrops()
-    {
-        if (itemDrops == null || itemDrops.Count == 0) return;
-
-        var inv = ResolvePlayerInventory();
-        if (inv == null)
-        {
-            Debug.LogWarning("[EnemyHealth] No PlayerInventory in scene; item drops lost.", this);
-            return;
-        }
-
-        for (int i = 0; i < itemDrops.Count; i++)
-        {
-            var drop = itemDrops[i];
-            if (drop == null || drop.item == null) continue;
-            if (drop.chance <= 0f) continue;
-
-            if (Random.value <= drop.chance)
-            {
-                inv.Add(drop.item, drop.quantity);
-                ItemPickupNotifier.Show(
-                    string.IsNullOrEmpty(drop.item.displayName) ? drop.item.name : drop.item.displayName,
-                    NotificationIconResolver.ForItem(drop.item));
-            }
-        }
-    }
-
-    static PlayerInventory ResolvePlayerInventory()
-    {
-        var players = PlayerHealth.All;
-        for (int i = 0; i < players.Count; i++)
-        {
-            if (players[i] == null) continue;
-            var inv = players[i].GetComponent<PlayerInventory>();
-            if (inv != null) return inv;
-        }
-
-        var pgo = GameObject.FindWithTag("Player");
-        return pgo != null ? pgo.GetComponent<PlayerInventory>() : null;
-    }
-
-    IEnumerator FlashWhite()
+    IEnumerator Flash(Color color, float duration)
     {
         if (visuals == null) yield break;
-        visuals.SetFlashColor(Color.white * flashIntensity);
+        visuals.SetFlashColor(color);
         float t = 0f;
-        while (t < flashDuration)
-        {
-            t += EnemyClock.deltaTime;
-            yield return null;
-        }
-        visuals.SetFlashColor(Color.black);
-        flashRoutine = null;
-    }
-
-    IEnumerator BlockFlash()
-    {
-        if (visuals == null) yield break;
-        visuals.SetFlashColor(Color.gray * 2f);
-        float t = 0f;
-        while (t < 0.05f)
+        while (t < duration)
         {
             t += EnemyClock.deltaTime;
             yield return null;

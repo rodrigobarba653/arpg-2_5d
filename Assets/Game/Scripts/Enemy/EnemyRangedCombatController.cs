@@ -1,22 +1,17 @@
 using UnityEngine;
 
-public class EnemyRangedCombatController : MonoBehaviour
+/// <summary>Ranged weapon: projectile or beam, muzzle charge, and the aim marker telegraph.</summary>
+public class EnemyRangedCombatController : EnemyAttackController
 {
-    [Header("Refs")]
-    public Animator animator;
-    public EnemyMotor motor;
-    EnemyAI ai;
-    EnemyCombatController melee;
-    EnemyReactionChart reactions;
-
-    public Transform player;
-
     [Header("Projectile")]
     public GameObject projectilePrefab;
     public Transform shootPoint;
 
     [Tooltip("Damage when the projectile is a player fireball (AxFireball). EnemyProjectile prefabs use their own damage.")]
     public int projectileDamage = 5;
+
+    [Tooltip("Damage type for beam / marked-shot hits on the player. Projectile prefabs use their own Damage Type.")]
+    public DamageType projectileDamageType = DamageType.Normal;
 
     [Tooltip("World units per second for a fireball shot. 0 keeps the Speed on the fireball prefab. EnemyProjectile prefabs use their own speed.")]
     public float projectileSpeed = 12f;
@@ -34,18 +29,9 @@ public class EnemyRangedCombatController : MonoBehaviour
     public float attackDistance = 6f;
     public float attackCooldown = 2f;
 
-    [Tooltip("If true, the enemy stops moving while shooting. Disable to allow kiting/strafing shots.")]
-    public bool lockMovementDuringAttack = true;
-
     [Tooltip("If true this enemy ignores the global EnemyAttackScheduler. " +
              "Useful for Fixed turrets that should fire independently of melee enemies.")]
     public bool bypassAttackScheduler = false;
-
-    [Header("Damage Reaction")]
-    public float hitStunTime = 0.3f;
-
-    [Tooltip("Extra time before the enemy can shoot again after being hit.")]
-    public float attackDelayAfterHit = 0.45f;
 
     [Header("Timer-based Firing (no anim events needed)")]
     [Tooltip("If true, Shoot() and EndAttack() fire automatically based on timers " +
@@ -103,18 +89,8 @@ public class EnemyRangedCombatController : MonoBehaviour
     [Tooltip("Height of the ring above the player's feet.")]
     public float aimMarkerHeight = 0.06f;
 
-    [Header("Safety")]
-    [Tooltip("If isAttacking persists longer than this, force EndAttack as a hard safety net.")]
-    public float maxAttackDuration = 3f;
+    EnemyCombatController melee;
 
-    float hitStunUntil;
-    float nextAttackTime;
-    bool orbitArmed;
-    float orbitReadyAt;
-    bool orbitPaused;
-    float orbitRemaining;
-    float attackStartedAt;
-    bool isAttacking;
     bool shotFired;
     Vector3 lockedAimDir;
     Vector3 lockedAimPoint;
@@ -126,31 +102,16 @@ public class EnemyRangedCombatController : MonoBehaviour
     LineRenderer aimRing;
 
     static readonly int AttackTrigger = Animator.StringToHash("RangeAttack");
-    static readonly int IsAttackingHash = Animator.StringToHash("IsAttacking");
-    static readonly int HurtTrigger = Animator.StringToHash("Hurt");
 
-    void Awake()
+    protected override void Awake()
     {
-        if (!motor)
-            motor = GetComponent<EnemyMotor>();
-
-        if (!animator)
-            animator = GetComponentInChildren<Animator>();
-
-        ai = GetComponent<EnemyAI>();
+        base.Awake();
         melee = GetComponent<EnemyCombatController>();
-        reactions = GetComponent<EnemyReactionChart>();
     }
 
     void Update()
     {
-        if (HitStopperManager.Frozen)
-            return;
-
-        if (ai != null && ai.patrolOnly)
-            return;
-
-        if (!player)
+        if (!CanTick())
             return;
 
         // Hold still for the whole telegraph so chase/strafe cannot keep closing
@@ -161,7 +122,7 @@ public class EnemyRangedCombatController : MonoBehaviour
         // ===== Timer-based firing =====
         if (isAttacking && useTimerBasedFiring)
         {
-            float elapsed = EnemyClock.time - attackStartedAt;
+            float elapsed = AttackElapsed;
 
             TickCharge(elapsed);
             TickAim(elapsed);
@@ -174,38 +135,10 @@ public class EnemyRangedCombatController : MonoBehaviour
         }
 
         // Safety: kill stuck attacks (timer + events both failed somehow).
-        if (isAttacking && EnemyClock.time - attackStartedAt > maxAttackDuration)
+        if (isAttacking && AttackElapsed > maxAttackDuration)
             EndAttack();
 
-        if (ai != null && ai.isAlerting)
-        {
-            PauseOrbitCountdown();
-            return;
-        }
-
-        if (ai != null && ai.isDefending)
-        {
-            PauseOrbitCountdown();
-            return;
-        }
-
-        if (isAttacking)
-            return;
-
-        if (EnemyClock.time < hitStunUntil)
-        {
-            PauseOrbitCountdown();
-            return;
-        }
-
-        // Walking home / leash return must not fire from a leftover orbit arm.
-        if (ai != null && (ai.IsReturningToPatrol || (!ai.IsChasing && !ai.IsOpeningRushing)))
-        {
-            DisarmOrbitCountdown();
-            return;
-        }
-
-        if (motor != null && motor.IsMovementLocked())
+        if (!MayStartAttack())
             return;
 
         if (ai != null && !ai.longRangeAttacker)
@@ -266,9 +199,7 @@ public class EnemyRangedCombatController : MonoBehaviour
 
         if (openingRush || reactionShot)
         {
-            if (EnemyClock.time < nextAttackTime)
-                return;
-            if (!bypassAttackScheduler && !EnemyAttackScheduler.Instance.TryReserve(this))
+            if (!CooldownReady || !TakeShotSlot())
                 return;
             StartAttack();
             if (closesIn && insidePunch)
@@ -281,20 +212,17 @@ public class EnemyRangedCombatController : MonoBehaviour
 
         if (mobile)
         {
-            ArmOrbitCountdown();
+            ArmOrbitCountdown(attackCooldown);
 
-            if (EnemyClock.time < orbitReadyAt)
+            if (!OrbitCountdownDone)
                 return;
         }
-        else if (EnemyClock.time < nextAttackTime)
+        else if (!CooldownReady)
         {
             return;
         }
 
-        if (dist > attackDistance)
-            return;
-
-        if (!bypassAttackScheduler && !EnemyAttackScheduler.Instance.TryReserve(this))
+        if (dist > attackDistance || !TakeShotSlot())
             return;
 
         StartAttack();
@@ -302,47 +230,11 @@ public class EnemyRangedCombatController : MonoBehaviour
             ai.ConsumeCloseInChoice();
     }
 
-    void PauseOrbitCountdown()
-    {
-        if (!orbitArmed || orbitPaused)
-            return;
-
-        orbitPaused = true;
-        orbitRemaining = Mathf.Max(0f, orbitReadyAt - EnemyClock.time);
-    }
-
-    void ArmOrbitCountdown()
-    {
-        if (orbitPaused)
-        {
-            orbitPaused = false;
-            orbitArmed = true;
-            orbitReadyAt = EnemyClock.time + orbitRemaining;
-            return;
-        }
-
-        if (orbitArmed)
-            return;
-
-        orbitArmed = true;
-        float fresh = EnemyClock.time + attackCooldown;
-        orbitReadyAt = nextAttackTime > EnemyClock.time ? nextAttackTime : fresh;
-    }
-
-    void DisarmOrbitCountdown()
-    {
-        orbitArmed = false;
-        orbitPaused = false;
-        orbitRemaining = 0f;
-    }
+    bool TakeShotSlot() => bypassAttackScheduler || TakeAttackSlot();
 
     void StartAttack()
     {
-        isAttacking = true;
-        orbitArmed = false;
-        orbitPaused = false;
-        orbitRemaining = 0f;
-        attackStartedAt = EnemyClock.time;
+        MarkAttackStarted();
         shotFired = false;
 
         if (motor != null && lockMovementDuringAttack)
@@ -379,7 +271,7 @@ public class EnemyRangedCombatController : MonoBehaviour
             return;
 
         chargeInstance = Instantiate(chargeVfxPrefab, shootPoint.position, Quaternion.identity);
-        chargeInstance.transform.localScale = Vector3.one * ChargeScale(0f);
+        chargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(0f, shootDelay, chargeVfxScale);
         HitStopVfx.Arm(chargeInstance, Mathf.Max(shootDelay, 0.1f) + 1f);
     }
 
@@ -389,15 +281,7 @@ public class EnemyRangedCombatController : MonoBehaviour
             return;
 
         chargeInstance.transform.position = shootPoint.position;
-        chargeInstance.transform.localScale = Vector3.one * ChargeScale(elapsed);
-    }
-
-    float ChargeScale(float elapsed)
-    {
-        float duration = Mathf.Max(0.05f, shootDelay);
-        float t = Mathf.Clamp01(elapsed / duration);
-        float grown = Mathf.SmoothStep(0.35f, 1f, t);
-        return Mathf.Max(0.05f, chargeVfxScale) * grown;
+        chargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(elapsed, shootDelay, chargeVfxScale);
     }
 
     void EndCharge()
@@ -412,7 +296,8 @@ public class EnemyRangedCombatController : MonoBehaviour
     // Can be triggered by timer (default) or animation event.
     public void Shoot()
     {
-        if (shotFired) return;
+        // A late animation event must not fire during an event hold.
+        if (shotFired || (ai != null && ai.IsHeldByEvent)) return;
         shotFired = true;
         EndCharge();
         EndAimMarker();
@@ -595,7 +480,7 @@ public class EnemyRangedCombatController : MonoBehaviour
         if (Party.Active != null && marked != Party.Active)
             return;
 
-        marked.TakeDamage(projectileDamage, dir);
+        marked.TakeDamage(projectileDamage, dir, projectileDamageType, isHeavy: false);
     }
 
     bool PlayerInAimMarker()
@@ -711,7 +596,7 @@ public class EnemyRangedCombatController : MonoBehaviour
                 }
 
                 end = hits[i].point;
-                health.TakeDamage(projectileDamage, dir);
+                health.TakeDamage(projectileDamage, dir, projectileDamageType, isHeavy: false);
                 break;
             }
 
@@ -787,7 +672,7 @@ public class EnemyRangedCombatController : MonoBehaviour
     }
 
     // Can be triggered by timer (default) or animation event.
-    public void EndAttack()
+    public override void EndAttack()
     {
         if (!isAttacking) return;
 
@@ -795,13 +680,12 @@ public class EnemyRangedCombatController : MonoBehaviour
         EndCharge();
         EndAimMarker();
         if (animator != null) animator.SetBool(IsAttackingHash, false);
-        EnemyAttackScheduler.ReleaseIfExists(this);
+        ReleaseAttackSlot();
     }
 
-    public void OnTakeDamage(Vector3 hitDir)
+    public override void OnTakeDamage(Vector3 hitDir)
     {
-        hitStunUntil = EnemyClock.time + hitStunTime;
-        nextAttackTime = Mathf.Max(nextAttackTime, EnemyClock.time + attackDelayAfterHit);
+        base.OnTakeDamage(hitDir);
 
         if (isAttacking)
         {
@@ -813,22 +697,22 @@ public class EnemyRangedCombatController : MonoBehaviour
                 animator.SetBool(IsAttackingHash, false);
                 animator.ResetTrigger(AttackTrigger);
             }
-            EnemyAttackScheduler.ReleaseIfExists(this);
+            ReleaseAttackSlot();
         }
     }
 
-    public bool IsAttacking() => isAttacking;
-    public bool LockMovementDuringAttack => lockMovementDuringAttack;
-
-    void OnDisable()
+    public override void CancelAttack()
     {
-        EndCharge();
-        EndAimMarker();
-        EnemyAttackScheduler.ReleaseIfExists(this);
+        base.CancelAttack();
+
+        if (animator != null)
+            animator.ResetTrigger(AttackTrigger);
     }
 
-    void OnDestroy()
+    protected override void OnDisable()
     {
-        EnemyAttackScheduler.ReleaseIfExists(this);
+        base.OnDisable();
+        EndCharge();
+        EndAimMarker();
     }
 }

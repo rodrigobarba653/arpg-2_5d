@@ -33,7 +33,7 @@ public class SpellItem : ItemDefinition
     public List<CharacterDefinition> compatibleCharacters = new List<CharacterDefinition>();
 
     [Header("Cost & Cooldown")]
-    [Min(0)] public int manaCost = 10;
+    [Min(0f)] public float manaCost = 10f;
     [Min(0f)] public float cooldown = 1f;
 
     [Header("Damage Scaling")]
@@ -129,6 +129,12 @@ public class SpellItem : ItemDefinition
 
         return Mathf.Max(0, Mathf.RoundToInt(weaponDamage * multiplier));
     }
+
+    /// <summary>
+    /// Extra cast gate beyond inventory / mana / slot cooldown
+    /// (e.g. skill-owned cooldown, grounded). Null = ok.
+    /// </summary>
+    public virtual string GetExtraCastBlockReason(PlayerHealth caster) => null;
 
     /// <summary>
     /// Fire the spell effect. Instantiates spellEffectPrefab and calls

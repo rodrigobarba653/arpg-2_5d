@@ -19,6 +19,7 @@ public class PlayerCombatController : MonoBehaviour
     PlayerHealth health;
     PlayerEquipment equipment;
     PlayerClimbing climbing;
+    ThunderPunch thunderPunch;
 
     [Header("Combo")]
     [SerializeField] private int maxCombo = 3;
@@ -281,6 +282,7 @@ public class PlayerCombatController : MonoBehaviour
         health = GetComponent<PlayerHealth>();
         equipment = GetComponent<PlayerEquipment>();
         climbing = GetComponent<PlayerClimbing>();
+        thunderPunch = GetComponent<ThunderPunch>();
 
         if (!softTargeting)
             softTargeting = GetComponent<MeleeSoftTargeting>();
@@ -368,8 +370,50 @@ public class PlayerCombatController : MonoBehaviour
         }
     }
 
+    /// <summary>Skills (Thunder Punch, etc.) call this to occupy the attack lock.</summary>
+    public bool BeginSkillAttack()
+    {
+        if (isAttacking || isRolling)
+            return false;
+        if (health != null && health.isTakingDamage)
+            return false;
+
+        isAttacking = true;
+        buffered = false;
+        comboLinkOpen = false;
+        ClearQueuedRoll();
+        attackQueued = false;
+        EnterCombat();
+        return true;
+    }
+
+    /// <summary>Release the skill attack lock. Hitbox should already be cleared by the skill.</summary>
+    public void EndSkillAttack(bool interrupted)
+    {
+        isAttacking = false;
+        if (!interrupted)
+            combatTimer = combatTimeout;
+        else if (inCombat)
+            combatTimer = combatTimeout;
+    }
+
+    public void RefreshCombatTimer(float minimumRemaining)
+    {
+        EnterCombat();
+        combatTimer = Mathf.Max(combatTimer, minimumRemaining);
+    }
+
+    public void GetMeleeHitbox(out GameObject hitbox, out Transform hitboxTransform)
+    {
+        hitbox = meleeHitbox;
+        hitboxTransform = meleeHitboxTransform;
+    }
+
     public void OnAttack(InputAction.CallbackContext ctx)
     {
+        if (MagicCastInput.BlocksFaceButtons)
+            return;
+
         if (health != null && health.isTakingDamage)
             return;
 
@@ -377,6 +421,9 @@ public class PlayerCombatController : MonoBehaviour
             return;
 
         if (climbing != null && climbing.IsClimbing())
+            return;
+
+        if (thunderPunch != null && thunderPunch.IsActive)
             return;
 
         if (!ctx.performed) return;
@@ -414,6 +461,9 @@ public class PlayerCombatController : MonoBehaviour
 
     public void OnRoll(InputAction.CallbackContext ctx)
     {
+        if (MagicCastInput.BlocksFaceButtons)
+            return;
+
         if (health != null && health.isTakingDamage)
             return;
 
@@ -452,8 +502,7 @@ public class PlayerCombatController : MonoBehaviour
         buffered = false;
 
         Vector2 intent = motor != null ? motor.GetFacing2D() : Vector2.down;
-        LungeParams p = step1;
-        float easePower = p.useEaseOut ? Mathf.Max(1f, p.easeOutPower) : 0f;
+        TryGetLunge(1, out LungeParams p, out float easePower);
 
         MeleeSoftTargeting.SoftAim aim = softTargeting != null
             ? softTargeting.BeginCombo(intent, p.speed, p.duration, easePower)
@@ -491,23 +540,19 @@ public class PlayerCombatController : MonoBehaviour
         combatTimer = combatTimeout;
     }
 
+    private bool TryGetLunge(int step, out LungeParams lunge, out float easePower)
+    {
+        lunge = step == 1 ? step1 : step == 2 ? step2 : step3;
+        easePower = lunge.useEaseOut ? Mathf.Max(1f, lunge.easeOutPower) : 0f;
+        return step == 1 ? lungeStep1 : step == 2 ? lungeStep2 : lungeStep3;
+    }
+
     private void DoStepLunge(int step)
     {
         if (!useAttackLunge || motor == null) return;
 
-        bool enabled =
-            step == 1 ? lungeStep1 :
-            step == 2 ? lungeStep2 :
-                        lungeStep3;
+        if (!TryGetLunge(step, out LungeParams p, out float easePower)) return;
 
-        if (!enabled) return;
-
-        LungeParams p =
-            step == 1 ? step1 :
-            step == 2 ? step2 :
-                        step3;
-
-        float easePower = p.useEaseOut ? Mathf.Max(1f, p.easeOutPower) : 0f;
         Vector2 intent = motor.GetFacing2D();
 
         MeleeSoftTargeting.SoftAim aim = softTargeting != null
@@ -521,19 +566,7 @@ public class PlayerCombatController : MonoBehaviour
     {
         if (!useAttackLunge || motor == null) return;
 
-        bool enabled =
-            step == 1 ? lungeStep1 :
-            step == 2 ? lungeStep2 :
-                        lungeStep3;
-
-        if (!enabled) return;
-
-        LungeParams p =
-            step == 1 ? step1 :
-            step == 2 ? step2 :
-                        step3;
-
-        float easePower = p.useEaseOut ? Mathf.Max(1f, p.easeOutPower) : 0f;
+        if (!TryGetLunge(step, out LungeParams p, out float easePower)) return;
 
         // Soft targeting steers the SAME lunge — never a second magnet force.
         if (aim.steered)
@@ -590,6 +623,10 @@ public class PlayerCombatController : MonoBehaviour
     {
         if (!isAttacking) return;
 
+        // Thunder Punch ends itself — don't let leftover Attack clip events cut it short.
+        if (thunderPunch != null && thunderPunch.IsActive)
+            return;
+
         if (rollQueued)
         {
             Vector2 dir = rollDirFromStick
@@ -631,6 +668,10 @@ public class PlayerCombatController : MonoBehaviour
 
     public void EnableHitboxInt(int step)
     {
+        // Thunder Punch owns the hitbox from its component — ignore Attack clip events.
+        if (thunderPunch != null && thunderPunch.IsActive)
+            return;
+
         if (!IsActivePartyMember())
         {
             DisableHitbox();
@@ -666,6 +707,7 @@ public class PlayerCombatController : MonoBehaviour
         if (hb)
         {
             hb.SetOwner(transform);
+            hb.ClearOutgoingDamageType();
             ApplyKnockbackProfileToHitbox(hb, step);
         }
 
@@ -764,6 +806,10 @@ public class PlayerCombatController : MonoBehaviour
 
     public void DisableHitbox()
     {
+        // Thunder Punch owns hitbox lifetime while active.
+        if (thunderPunch != null && thunderPunch.IsActive)
+            return;
+
         if (meleeHitbox) meleeHitbox.SetActive(false);
         // Restore so the next Enable doesn't inherit a previous step's size by accident.
         if (hasDefaultHitboxSize)
@@ -952,6 +998,9 @@ public class PlayerCombatController : MonoBehaviour
     /// </summary>
     public void InterruptCombatActions()
     {
+        if (thunderPunch != null && thunderPunch.IsActive)
+            thunderPunch.Cancel();
+
         isAttacking = false;
         isRolling = false;
 

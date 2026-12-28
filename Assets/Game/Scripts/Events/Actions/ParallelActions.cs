@@ -78,7 +78,7 @@ public class ParallelActions : EventAction
                 yield break;
             }
 
-            if (ctx.StopRequested || ctx.IsCancelled)
+            if (ctx.ShouldHaltSequence)
             {
                 StopRemaining(ctx);
                 yield break;
@@ -90,14 +90,14 @@ public class ParallelActions : EventAction
                 if (stopIssued || ctx.IsCancelled)
                     yield break;
 
-                if (ctx.StopRequested)
+                if (ctx.StopRequested || ctx.EndRequested)
                 {
                     StopRemaining(ctx);
                     yield break;
                 }
             }
 
-            if (ctx.StopRequested || ctx.IsCancelled || stopIssued)
+            if (ctx.ShouldHaltSequence || stopIssued)
                 yield break;
 
             settled = true;

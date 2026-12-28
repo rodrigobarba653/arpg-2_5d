@@ -134,15 +134,8 @@ public class SettingsPanel : MenuPanel
         if (CurrentSubIndex < 0) return;
         if (closingSubTab) return;
 
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
+        if (MenuInput.CancelPressed)
             CloseSubTab();
-            return;
-        }
-        if (Gamepad.current != null && Gamepad.current.bButton.wasPressedThisFrame)
-        {
-            CloseSubTab();
-        }
     }
 
     /// <summary>Closes just the currently open sub-tab, returning to the

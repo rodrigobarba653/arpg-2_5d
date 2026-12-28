@@ -88,7 +88,7 @@ public class MovableObject : MonoBehaviour
         RebuildActivePose();
         posesReady = true;
 
-        // Early snap so colliders / Ladder triggers match save before other Start logic.
+        // Early snap so colliders / ladders match save before other Start logic.
         if (persistState && !string.IsNullOrEmpty(flagId) && WorldState.HasFlag(flagId))
             SetStateImmediate(WorldState.GetFlag(flagId), writePersist: false);
         else if (startAtActive)
@@ -184,7 +184,7 @@ public class MovableObject : MonoBehaviour
         if (!persistState || string.IsNullOrEmpty(flagId))
             return;
 
-        bool active = WorldState.HasFlag(flagId) && WorldState.GetFlag(flagId);
+        bool active = WorldState.HasFlag(flagId) ? WorldState.GetFlag(flagId) : startAtActive;
         SetStateImmediate(active, writePersist: false);
     }
 

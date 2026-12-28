@@ -39,21 +39,13 @@ public class TopDownAnimDriver : MonoBehaviour
         if (climbing != null && climbing.IsClimbing())
             return;
 
-        if (climbing != null && climbing.TryGetDismountIdle(out Vector2 dismountIdle))
-        {
-            animator.SetBool("IsMoving", false);
-            animator.SetFloat("MoveX", dismountIdle.x);
-            animator.SetFloat("MoveY", dismountIdle.y);
-            return;
-        }
-
         bool rolling = motor.rollActive;
 
         Vector2 inputDir = motor.GetMoveInput2D();
 
         bool hasInput = inputDir.sqrMagnitude > moveDeadzoneSqr;
 
-        bool grounded = motor.IsGrounded();
+        bool grounded = jump != null ? jump.IsGrounded : motor.IsGrounded();
 
         if (!grounded && wasGrounded)
         {

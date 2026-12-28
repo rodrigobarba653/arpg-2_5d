@@ -55,18 +55,8 @@ public class LoadGamePanel : MonoBehaviour
     {
         if (!gameObject.activeInHierarchy) return;
 
-        if (UnityEngine.InputSystem.Keyboard.current != null &&
-            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
+        if (MenuInput.CancelPressed)
             Close();
-            return;
-        }
-
-        if (UnityEngine.InputSystem.Gamepad.current != null &&
-            UnityEngine.InputSystem.Gamepad.current.bButton.wasPressedThisFrame)
-        {
-            Close();
-        }
     }
 
     public void Refresh()

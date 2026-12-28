@@ -7,13 +7,20 @@ using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Rebakes every NavMeshSurface in the open scene(s). If the scene has none
-/// (common after a reload / lost component), creates one and bakes it.
+/// Rebakes every NavMeshSurface in the open scene(s) using each Surface's own
+/// Inspector settings — the Surface is the single source of truth. Only when a
+/// scene has no Surface at all does this create one with the ground-nav defaults.
 /// </summary>
 public static class EnemyNavMeshBakeUtility
 {
     const float DefaultMinRegionArea = 0.5f;
-    const float VoxelsPerRadius = 4f;
+    const float DefaultVoxelSize = 0.05f;
+
+    /// <summary>
+    /// Level geometry layers for ground navigation (TOM uses colliders separate from
+    /// visual meshes). Enemy / Player / UI layers stay out so agents never bake themselves.
+    /// </summary>
+    static readonly string[] DefaultGeometryLayers = { "Default", "Walkable", "CameraTransparent" };
 
     [MenuItem("Tools/ARPG/AI/Bake NavMesh Surfaces In Open Scenes", false, 160)]
     public static void BakeOpenScenes()
@@ -22,8 +29,8 @@ public static class EnemyNavMeshBakeUtility
         int baked = 0;
         int cleared = 0;
         int created = 0;
+        var report = new System.Text.StringBuilder();
 
-        // Prefer the focused scene so "create if missing" lands where you're editing.
         Scene active = EditorSceneManager.GetActiveScene();
         if (!active.IsValid() || !active.isLoaded)
         {
@@ -56,17 +63,18 @@ public static class EnemyNavMeshBakeUtility
                     continue;
 
                 inScene++;
+                report.AppendLine(Describe(surface));
                 if (BakeOne(surface, bakeFolder, ref cleared))
                     baked++;
                 surfaces++;
             }
 
-            // Active scene with zero surfaces → create one (Valcyr lost its component).
             if (inScene == 0 && scene == active)
             {
                 NavMeshSurface createdSurface = CreateSurface(scene);
                 created++;
                 surfaces++;
+                report.AppendLine(Describe(createdSurface));
                 if (BakeOne(createdSurface, bakeFolder, ref cleared))
                     baked++;
             }
@@ -86,7 +94,8 @@ public static class EnemyNavMeshBakeUtility
             $"Baked OK: {baked}\n" +
             $"Cleared broken data: {cleared}\n" +
             $"NavMesh vertices now: {verts}\n\n" +
-            "Save the scene (Cmd+S). In Play Mode, enemy NavMeshAgent.isOnNavMesh should be true.";
+            report +
+            "\nSave the scene (Cmd+S). In Play Mode, enemy NavMeshAgent.isOnNavMesh should be true.";
 
         if (surfaces == 0)
         {
@@ -108,44 +117,61 @@ public static class EnemyNavMeshBakeUtility
             SceneManager.MoveGameObjectToScene(go, scene);
 
         NavMeshSurface surface = Undo.AddComponent<NavMeshSurface>(go);
-        ConfigureForEnemyBake(surface);
+        ApplyGroundNavDefaults(surface);
         EditorUtility.SetDirty(surface);
         EditorUtility.SetDirty(go);
         return surface;
     }
 
-    static void ConfigureForEnemyBake(NavMeshSurface surface)
+    /// <summary>Only for a freshly created Surface. Existing Surfaces keep their Inspector values.</summary>
+    static void ApplyGroundNavDefaults(NavMeshSurface surface)
     {
         surface.agentTypeID = 0; // Humanoid
         surface.collectObjects = CollectObjects.All;
-        surface.layerMask = ~0;
-        surface.useGeometry = NavMeshCollectGeometry.RenderMeshes;
+        surface.layerMask = LayerMask.GetMask(DefaultGeometryLayers);
+        surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
         surface.defaultArea = 0; // Walkable
         surface.ignoreNavMeshAgent = true;
         surface.ignoreNavMeshObstacle = true;
         // Keep thin door strips — default 2 often deletes them.
         surface.minRegionArea = DefaultMinRegionArea;
-
-        float radius = 0.2f;
-        int count = NavMesh.GetSettingsCount();
-        for (int i = 0; i < count; i++)
-        {
-            NavMeshBuildSettings settings = NavMesh.GetSettingsByIndex(i);
-            if (settings.agentTypeID == surface.agentTypeID)
-            {
-                radius = Mathf.Max(0.05f, settings.agentRadius);
-                break;
-            }
-        }
-
         surface.overrideVoxelSize = true;
-        surface.voxelSize = Mathf.Max(0.03f, radius / VoxelsPerRadius);
+        surface.voxelSize = DefaultVoxelSize;
+    }
+
+    static string Describe(NavMeshSurface surface)
+    {
+        NavMeshBuildSettings settings = surface.GetBuildSettings();
+        string warn = surface.useGeometry != NavMeshCollectGeometry.PhysicsColliders
+            ? "  WARNING: Use Geometry is not Physics Colliders.\n"
+            : "";
+        return
+            $"[{surface.gameObject.name}] agent={NavMesh.GetSettingsNameFromID(surface.agentTypeID)} " +
+            $"radius={settings.agentRadius:0.###} height={settings.agentHeight:0.###} " +
+            $"geometry={surface.useGeometry} layers={LayerMaskNames(surface.layerMask)} " +
+            $"voxel={(surface.overrideVoxelSize ? surface.voxelSize.ToString("0.###") : "auto")}\n" + warn;
+    }
+
+    static string LayerMaskNames(LayerMask mask)
+    {
+        if (mask.value == ~0)
+            return "Everything";
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < 32; i++)
+        {
+            if ((mask.value & (1 << i)) == 0)
+                continue;
+            string n = LayerMask.LayerToName(i);
+            if (sb.Length > 0)
+                sb.Append(',');
+            sb.Append(string.IsNullOrEmpty(n) ? i.ToString() : n);
+        }
+        return sb.Length > 0 ? sb.ToString() : "Nothing";
     }
 
     static bool BakeOne(NavMeshSurface surface, string bakeFolder, ref int cleared)
     {
         Undo.RecordObject(surface, "Bake NavMesh Surface");
-        ConfigureForEnemyBake(surface);
 
         if (surface.navMeshData == null)
         {

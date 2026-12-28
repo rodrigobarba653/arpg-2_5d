@@ -11,7 +11,6 @@ public static class PlayerIntentSignals
     {
         public Transform player;
         public bool swinging;
-        public bool swingStarted;
         public bool comboEnded;
         public bool castStarted;
         public int swingId;
@@ -52,15 +51,13 @@ public static class PlayerIntentSignals
         var soft = health != null ? health.GetComponent<MeleeSoftTargeting>() : null;
 
         bool swinging = combat != null && combat.IsAttacking();
-        bool started = swinging && !prevSwinging;
-        if (started)
+        if (swinging && !prevSwinging)
             swingId++;
 
         current = new Frame
         {
             player = player,
             swinging = swinging,
-            swingStarted = started,
             comboEnded = !swinging && prevSwinging,
             castStarted = pendingCasts > 0,
             swingId = swingId,

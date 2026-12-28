@@ -99,6 +99,16 @@ public class EquipmentPanel : MenuPanel
         return null;
     }
 
+    /// <summary>The visible row of a party member, or null.</summary>
+    public Selectable FindRow(PlayerHealth player)
+    {
+        if (widgets == null || player == null) return null;
+        for (int i = 0; i < widgets.Length; i++)
+            if (widgets[i] != null && widgets[i].gameObject.activeInHierarchy && widgets[i].Player == player)
+                return widgets[i].GetComponent<Selectable>();
+        return null;
+    }
+
     void OnCharacterClicked(PlayerHealth player)
     {
         if (weaponSlotsPanel == null || player == null) return;

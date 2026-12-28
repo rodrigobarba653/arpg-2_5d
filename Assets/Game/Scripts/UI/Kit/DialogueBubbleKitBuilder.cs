@@ -146,8 +146,9 @@ public static class DialogueBubbleKitBuilder
         float textLeft = (withPortraitSlot && portraitSprite != null) ? textLeftWithPortrait : textLeftNoPortrait;
         float headerHeight = Scaled(40f);
         float speakerBodyGap = Scaled(2f); // tighter name → body
-        float speakerSize = size.y < Scaled(200f) ? Scaled(24f) : Scaled(28f);
-        float bodySize = size.y < Scaled(200f) ? Scaled(28f) : Scaled(34f);
+        // Fixed sizes — never scale fonts with bubble height (looks like text "grows/shrinks").
+        float speakerSize = DialogueChatboxView.SpeakerFontSize;
+        float bodySize = DialogueChatboxView.BodyFontSize;
 
         var speakerTmp = CreateTmp("Speaker", go.transform, font, speakerSize, UiKitSprites.Cyan, FontStyles.Bold);
         var speakerRt = speakerTmp.rectTransform;
@@ -400,6 +401,7 @@ public static class DialogueBubbleKitBuilder
         if (font != null)
             tmp.font = font;
         tmp.fontSize = size;
+        tmp.enableAutoSizing = false;
         tmp.fontStyle = style;
         tmp.color = color;
         tmp.raycastTarget = false;

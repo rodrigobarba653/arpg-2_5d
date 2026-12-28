@@ -20,6 +20,11 @@ public interface IInteractable
 
     float InteractionRadius { get; }
 
+    InteractionShape Shape { get; }
+
+    /// <summary>Total height of the cylinder, centered on the position. Unused by the sphere.</summary>
+    float InteractionHeight { get; }
+
     InteractPromptMode PromptMode { get; }
 
     /// <summary>True if this object would show ! at the given player distance.</summary>

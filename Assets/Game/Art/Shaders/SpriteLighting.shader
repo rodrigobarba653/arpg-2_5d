@@ -71,6 +71,10 @@ Shader "Game/Sprite Lighting"
         _FlashColor ("Flash Color", Color) = (0,0,0,0)
         _FlashStrength ("Flash Strength", Range(0,1)) = 0
 
+        [Header(Dissolve)]
+        _DissolveAmount ("Dissolve Amount", Range(0,1)) = 0
+        [HDR] _DissolveColor ("Dissolve Color", Color) = (0.38,0.85,0.82,1)
+
         [Header(Feet Overlay Clip)]
         [Toggle] _FeetClipEnabled ("Feet Clip Enabled", Float) = 0
         _FeetFraction ("Feet Fraction", Range(0.05,1)) = 0.35
@@ -158,6 +162,9 @@ Shader "Game/Sprite Lighting"
             half4 _FlashColor;
             half _FlashStrength;
 
+            half _DissolveAmount;
+            half4 _DissolveColor;
+
             half _FeetClipEnabled;
             half _FeetFraction;
         CBUFFER_END
@@ -227,6 +234,34 @@ Shader "Game/Sprite Lighting"
 
             float noise = DissolveNoise(uv);
             clip(alpha - (noise - _ClipThreshold));
+        }
+
+        // Ordered dither on the sprite's own pixels, from the feet up. Every pixel turns into
+        // the dissolve color before it goes. Returns 1 on those pixels.
+        half ClipDissolve(float2 uv)
+        {
+            if (_DissolveAmount <= 0.0001h)
+                return 0.0h;
+
+            static const float Bayer[16] =
+            {
+                 0.0,  8.0,  2.0, 10.0,
+                12.0,  4.0, 14.0,  6.0,
+                 3.0, 11.0,  1.0,  9.0,
+                15.0,  7.0, 13.0,  5.0
+            };
+            const float ColorBand = 0.4;
+
+            uint2 texel = (uint2)floor(uv * _MainTex_TexelSize.zw);
+            float dither = (Bayer[(texel.x & 3u) + (texel.y & 3u) * 4u] + 0.5) / 16.0;
+
+            float height = saturate((uv.y - _SpriteUVRect.y) /
+                max(_SpriteUVRect.w - _SpriteUVRect.y, 0.00001));
+            float order = lerp(dither, height, 0.4);
+
+            float front = _DissolveAmount * (1.0 + ColorBand);
+            clip(order - (front - ColorBand));
+            return order < front ? 1.0h : 0.0h;
         }
 
         // FeetBody overlay: keep only the bottom band of the sprite.
@@ -698,6 +733,7 @@ Shader "Game/Sprite Lighting"
 
             clip(baseColor.a-_ClipThreshold);
             ClipDeathDither(baseColor.a, i.localSpriteUV);
+            half dissolving = ClipDissolve(i.uv);
             ClipFeetOverlay(i.localSpriteUV);
 
             half3 normalWS = normalize(i.normalWS);
@@ -963,8 +999,9 @@ Shader "Game/Sprite Lighting"
                 finalRGB += ApplyRimLimiter(rimRGB);
             }
 
-            // Combat writes an HDR white (or ClearFlash black). Paint toward
-            // plain white instead of adding it, so the hit does not bloom.
+            // Combat writes FlashColor (player hit tint, enemy bleach, or
+            // ClearFlash black). Blend toward that color — not hardcoded white —
+            // so Hit Flash Color / enemy flash tints are respected.
             // Near-black FlashColor must leave lighting untouched.
             float3 flashRGB = max((float3)_FlashColor.rgb, 0.0);
             float flashAmount = saturate(max(flashRGB.r, max(flashRGB.g, flashRGB.b)));
@@ -972,8 +1009,12 @@ Shader "Game/Sprite Lighting"
             {
                 if (_FlashStrength > 0.001)
                     flashAmount *= saturate((float)_FlashStrength);
-                finalRGB = lerp(finalRGB, float3(1.0, 1.0, 1.0), flashAmount);
+                // Saturate the target so HDR whites (e.g. white*2) still bleach
+                // without blooming past 1.
+                finalRGB = lerp(finalRGB, saturate(flashRGB), flashAmount);
             }
+
+            finalRGB = lerp(finalRGB, _DissolveColor.rgb, dissolving);
 
             return float4(finalRGB,baseColor.a);
         }
@@ -1060,6 +1101,7 @@ Shader "Game/Sprite Lighting"
                 alpha *= _TintColor.a * i.color.a;
                 clip(alpha - _ClipThreshold);
                 ClipDeathDither(alpha, i.localSpriteUV);
+                ClipDissolve(i.uv);
                 ClipFeetOverlay(i.localSpriteUV);
 
                 return 0;
@@ -1131,6 +1173,7 @@ Shader "Game/Sprite Lighting"
                 alpha *= _TintColor.a * i.color.a;
                 clip(alpha - _ClipThreshold);
                 ClipDeathDither(alpha, i.localSpriteUV);
+                ClipDissolve(i.uv);
                 ClipFeetOverlay(i.localSpriteUV);
 
                 float3 normalWS = normalize(i.normalWS);
@@ -1231,6 +1274,7 @@ Shader "Game/Sprite Lighting"
                 alpha *= _TintColor.a*i.color.a;
                 clip(alpha-_ClipThreshold);
                 ClipDeathDither(alpha, i.uv);
+                ClipDissolve(i.uv);
 
                 return 0;
             }

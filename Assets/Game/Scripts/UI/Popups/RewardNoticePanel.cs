@@ -30,7 +30,7 @@ public class RewardNoticePanel : MonoBehaviour
     public Color textColor = Color.white;
     public Color hintColor = new Color(1f, 1f, 1f, 0.55f);
     public Vector2 panelPadding = new Vector2(28f, 18f);
-    public float panelMaxWidth = 720f;
+    public float panelMaxWidth = 1100f;
     public float topMargin = 36f;
     public int fontSize = 22;
     public int hintFontSize = 14;
@@ -185,8 +185,9 @@ public class RewardNoticePanel : MonoBehaviour
         if (bodyLabel != null)
         {
             bodyLabel.text = notice.text ?? "";
-            bodyLabel.maxVisibleCharacters = 0;
-            bodyLabel.ForceMeshUpdate();
+            // Hug the full string first; typewriter clips visibility afterward.
+            bodyLabel.maxVisibleCharacters = int.MaxValue;
+            bodyLabel.ForceMeshUpdate(true);
         }
 
         if (iconImage != null)
@@ -199,7 +200,15 @@ public class RewardNoticePanel : MonoBehaviour
         }
 
         if (panelRoot != null)
-            NotificationKitBuilder.ApplyHugWidth(panelRoot, Mathf.Max(NotificationKitBuilder.DefaultWidth, panelMaxWidth));
+            NotificationKitBuilder.ApplyHugWidth(
+                panelRoot,
+                Mathf.Max(NotificationKitBuilder.DefaultWidth, panelMaxWidth));
+
+        if (bodyLabel != null)
+        {
+            bodyLabel.maxVisibleCharacters = 0;
+            bodyLabel.ForceMeshUpdate(true);
+        }
 
         if (hintLabel != null)
             hintLabel.gameObject.SetActive(false);
@@ -386,7 +395,8 @@ public class RewardNoticePanel : MonoBehaviour
         {
             bodyLabel.fontSize = fontSize;
             bodyLabel.color = textColor;
-            bodyLabel.enableWordWrapping = true;
+            // Prefer single-line; ApplyHugWidth widens the banner (or wraps + grows height).
+            bodyLabel.enableWordWrapping = false;
             bodyLabel.overflowMode = TextOverflowModes.Overflow;
         }
 

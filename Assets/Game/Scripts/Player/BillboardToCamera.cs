@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
 
@@ -33,6 +34,27 @@ public class BillboardToCamera : MonoBehaviour
     [Tooltip("Moves the whole image up/down after stretch. Negative lowers it toward the floor. Tune in Play, copy this number, paste after Stop. Do not copy Transform Position Y.")]
     public float verticalOffset = 0f;
 
+    [Header("Low Camera")]
+    [Tooltip("Raises the image when the camera looks almost horizontally and the floor would cover the feet. " +
+             "Works with any camera (gameplay, events, Timeline). Never lowers it.")]
+    public bool keepFeetAboveFloor = true;
+
+    // Looking down more than this, FeetBody already draws the feet over the floor and the
+    // regular pose is the tuned one: no compensation. Full compensation from LowCameraPitch.
+    const float NormalCameraPitch = 30f;
+    const float LowCameraPitch = 20f;
+    // The floor is only searched this far above the feet, so a jump or a flying enemy is left alone.
+    const float MaxFloorLift = 1f;
+    // Feet move a few pixels between animation frames; easing down slowly keeps the body from bobbing.
+    const float FloorLiftFallSpeed = 0.5f;
+    // Unity leaves this many empty pixels around the drawing when it builds a tight mesh.
+    const float TightMeshMarginPixels = 2f;
+
+    static readonly Dictionary<Sprite, float> visibleFeet = new Dictionary<Sprite, float>();
+    static readonly RaycastHit[] floorHits = new RaycastHit[16];
+    static int floorMask;
+
+    float floorLift;
     Vector3 originalLocalPosition;
     Vector3 originalLocalScale;
     Quaternion originalLocalRotation;
@@ -60,6 +82,7 @@ public class BillboardToCamera : MonoBehaviour
     {
         CinemachineCore.CameraUpdatedEvent.AddListener(OnCinemachineCameraUpdated);
         appliedThisFrame = false;
+        floorLift = 0f;
         CaptureBaseIfNeeded();
     }
 
@@ -170,11 +193,99 @@ public class BillboardToCamera : MonoBehaviour
         // 3) Floor alignment — moves the whole image after stretch is locked.
         if (verticalOffset != 0f)
             transform.localPosition += Vector3.up * verticalOffset;
+
+        // 4) Low camera — the stretch above shrinks as the camera levels out, which
+        //    drops the feet below the floor right when nothing hides it.
+        if (keepFeetAboveFloor)
+            ApplyLowCameraLift(cam);
+    }
+
+    void ApplyLowCameraLift(Camera cam)
+    {
+        // Prompts and alert icons hang from another billboard, which already moves them.
+        if (lastSprite == null || transform.parent == null
+            || transform.parent.GetComponentInParent<BillboardToCamera>() != null)
+            return;
+
+        // Positive = looking down. Looking level or up always counts as low.
+        float pitch = -Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+        float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(NormalCameraPitch, LowCameraPitch, pitch));
+        if (weight <= 0f)
+        {
+            floorLift = 0f;
+            return;
+        }
+
+        Vector3 feet = transform.TransformPoint(new Vector3(0f, VisibleFeetLocalY(), 0f));
+        // The water dip is meant to sink the body.
+        feet -= transform.parent.TransformVector(runtimeExtraOffset);
+
+        float needed = TryFindFloor(feet, out float floorY) ? Mathf.Max(0f, floorY - feet.y) : 0f;
+        floorLift = Mathf.Max(needed, floorLift - FloorLiftFallSpeed * Time.deltaTime);
+        transform.position += Vector3.up * (floorLift * weight);
+    }
+
+    /// <summary>Highest floor between the feet and <see cref="MaxFloorLift"/> above them, ignoring characters.</summary>
+    bool TryFindFloor(Vector3 feet, out float floorY)
+    {
+        if (floorMask == 0)
+            floorMask = LayerMask.GetMask("Default", "Walkable", "CameraTransparent");
+
+        floorY = float.NegativeInfinity;
+        int count = Physics.RaycastNonAlloc(
+            feet + Vector3.up * MaxFloorLift, Vector3.down, floorHits, MaxFloorLift,
+            floorMask, QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider hit = floorHits[i].collider;
+            if (floorHits[i].point.y <= floorY
+                || hit is CharacterController
+                || IsCharacter(hit.transform))
+                continue;
+            floorY = floorHits[i].point.y;
+        }
+
+        return floorY > float.NegativeInfinity;
+    }
+
+    /// <summary>Direct children only: an elevator carrying a character is still floor.</summary>
+    static bool IsCharacter(Transform root)
+    {
+        for (int i = 0; i < root.childCount; i++)
+            if (root.GetChild(i).TryGetComponent(out BillboardToCamera _))
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Lowest drawn point of the current sprite. The frames have empty rows under the feet;
+    /// the tight mesh leaves them out, so there is no need to read the texture.
+    /// </summary>
+    float VisibleFeetLocalY()
+    {
+        if (spriteRenderer.flipY)
+            return footLocalY;
+
+        if (!visibleFeet.TryGetValue(lastSprite, out float y))
+        {
+            y = float.PositiveInfinity;
+            foreach (Vector2 vertex in lastSprite.vertices)
+                y = Mathf.Min(y, vertex.y);
+            if (float.IsInfinity(y))
+                y = footLocalY;
+            else
+                y += TightMeshMarginPixels / lastSprite.pixelsPerUnit;
+            visibleFeet[lastSprite] = y;
+        }
+
+        return y;
     }
 
     Camera ResolveCamera()
     {
-        if (targetCamera != null)
+        // A cutscene may switch the main camera off and render with another one.
+        if (targetCamera != null && targetCamera.isActiveAndEnabled)
             return targetCamera;
 
         int layerBit = 1 << gameObject.layer;

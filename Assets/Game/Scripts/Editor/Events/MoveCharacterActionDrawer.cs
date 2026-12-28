@@ -2,11 +2,14 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Shows Destination Mode and only the fields that mode uses.
+/// Move Character UI. Manual layout — no Header decorator stacking.
 /// </summary>
 [CustomPropertyDrawer(typeof(MoveCharacterAction))]
 public sealed class MoveCharacterActionDrawer : PropertyDrawer
 {
+    const float Pad = 2f;
+    const float SectionGap = 6f;
+
     public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
     {
         if (property == null)
@@ -14,36 +17,48 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
         if (!property.isExpanded)
             return EditorGUIUtility.singleLineHeight;
 
-        float line = EditorGUIUtility.singleLineHeight + 2f;
+        float line = EditorGUIUtility.singleLineHeight + Pad;
         float h = line; // foldout
 
         SerializedProperty character = property.FindPropertyRelative("character");
         if (character != null)
-            h += EditorGUI.GetPropertyHeight(character, true) + 2f;
+            h += EditorGUI.GetPropertyHeight(character, true) + Pad;
 
         h += line; // destinationMode
 
         var mode = property.FindPropertyRelative("destinationMode");
         int modeIndex = mode != null ? mode.enumValueIndex : 0;
         if (modeIndex == (int)MoveCharacterAction.DestinationMode.Marker)
-            h += line; // destination
+            h += line;
         else if (modeIndex == (int)MoveCharacterAction.DestinationMode.RelativeOffset)
-            h += line; // relativeOffset
+            h += line;
         else if (modeIndex == (int)MoveCharacterAction.DestinationMode.WaypointPath)
         {
             SerializedProperty waypoints = property.FindPropertyRelative("waypoints");
-            h += (waypoints != null ? EditorGUI.GetPropertyHeight(waypoints, true) : line) + 2f;
-            h += line; // waypointPauseSeconds
+            h += (waypoints != null ? EditorGUI.GetPropertyHeight(waypoints, true) : line) + Pad;
+            h += line;
         }
         else
-            h += line; // worldPosition
+            h += line;
 
         h += line; // speed
-        h += line; // stopDistance
-        h += line; // timeoutSeconds
-        h += line; // faceMovementDirection
-        h += line; // holdPositionUntilEventEnds
-        h += 6f;
+        h += line; // stop
+        h += line; // timeout
+        h += line; // face
+        h += line; // hold
+        h += SectionGap;
+        h += line; // jump section label
+        h += line; // jumpDuringMove
+        SerializedProperty jumpDuring = property.FindPropertyRelative("jumpDuringMove");
+        if (jumpDuring != null && jumpDuring.boolValue)
+        {
+            h += line; // jumpSpeed
+            h += line; // jumpHeight
+            h += line; // jumpCount
+            h += line; // jumpGroundCooldown
+        }
+
+        h += 8f;
         return h;
     }
 
@@ -63,7 +78,7 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
         }
 
         EditorGUI.indentLevel++;
-        float y = position.y + EditorGUIUtility.singleLineHeight + 2f;
+        float y = position.y + EditorGUIUtility.singleLineHeight + Pad;
         float line = EditorGUIUtility.singleLineHeight;
         float full = position.width;
 
@@ -79,39 +94,36 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
         SerializedProperty timeoutSeconds = property.FindPropertyRelative("timeoutSeconds");
         SerializedProperty faceMovementDirection = property.FindPropertyRelative("faceMovementDirection");
         SerializedProperty hold = property.FindPropertyRelative("holdPositionUntilEventEnds");
+        SerializedProperty jumpDuringMove = property.FindPropertyRelative("jumpDuringMove");
+        SerializedProperty jumpSpeed = property.FindPropertyRelative("jumpSpeed");
+        SerializedProperty jumpHeight = property.FindPropertyRelative("jumpHeight");
+        SerializedProperty jumpCount = property.FindPropertyRelative("jumpCount");
+        SerializedProperty jumpGroundCooldown = property.FindPropertyRelative("jumpGroundCooldown");
 
         if (character != null)
         {
             float ch = EditorGUI.GetPropertyHeight(character, true);
             EditorGUI.PropertyField(new Rect(position.x, y, full, ch), character, true);
-            y += ch + 2f;
+            y += ch + Pad;
         }
 
-        if (destinationMode != null)
-        {
-            EditorGUI.PropertyField(
-                new Rect(position.x, y, full, line),
-                destinationMode,
-                new GUIContent("Destination Mode"));
-            y += line + 2f;
-        }
+        y = DrawField(position.x, y, full, line, destinationMode, "Destination Mode");
 
         int modeIndex = destinationMode != null ? destinationMode.enumValueIndex : 0;
         if (modeIndex == (int)MoveCharacterAction.DestinationMode.Marker)
         {
-            EditorGUI.PropertyField(
-                new Rect(position.x, y, full, line),
-                destination,
-                new GUIContent("Destination"));
-            y += line + 2f;
+            y = DrawField(position.x, y, full, line, destination, "Destination");
         }
         else if (modeIndex == (int)MoveCharacterAction.DestinationMode.RelativeOffset)
         {
-            EditorGUI.PropertyField(
-                new Rect(position.x, y, full, line),
+            y = DrawField(
+                position.x,
+                y,
+                full,
+                line,
                 relativeOffset,
-                new GUIContent("Relative Offset", "Added to the character's position when the move starts (e.g. X=2)."));
-            y += line + 2f;
+                "Relative Offset",
+                "Added to the character's position when the move starts.");
         }
         else if (modeIndex == (int)MoveCharacterAction.DestinationMode.WaypointPath)
         {
@@ -121,44 +133,96 @@ public sealed class MoveCharacterActionDrawer : PropertyDrawer
                 EditorGUI.PropertyField(
                     new Rect(position.x, y, full, wh),
                     waypoints,
-                    new GUIContent("Waypoints", "Followed in order. Nulls skipped. Ends at the last valid Transform."),
+                    new GUIContent("Waypoints", "Followed in order. Nulls skipped."),
                     true);
-                y += wh + 2f;
+                y += wh + Pad;
             }
 
-            if (waypointPause != null)
-            {
-                EditorGUI.PropertyField(
-                    new Rect(position.x, y, full, line),
-                    waypointPause,
-                    new GUIContent("Waypoint Pause", "Seconds to wait after each waypoint except the last."));
-                y += line + 2f;
-            }
+            y = DrawField(
+                position.x,
+                y,
+                full,
+                line,
+                waypointPause,
+                "Waypoint Pause",
+                "Seconds to wait after each waypoint except the last.");
         }
         else
         {
-            EditorGUI.PropertyField(
-                new Rect(position.x, y, full, line),
-                worldPosition,
-                new GUIContent("World Position"));
-            y += line + 2f;
+            y = DrawField(position.x, y, full, line, worldPosition, "World Position");
         }
 
-        DrawLine(ref y, position.x, full, line, speed);
-        DrawLine(ref y, position.x, full, line, stopDistance);
-        DrawLine(ref y, position.x, full, line, timeoutSeconds);
-        DrawLine(ref y, position.x, full, line, faceMovementDirection);
-        DrawLine(ref y, position.x, full, line, hold);
+        y = DrawField(position.x, y, full, line, speed, "Speed");
+        y = DrawField(position.x, y, full, line, stopDistance, "Stop Distance");
+        y = DrawField(position.x, y, full, line, timeoutSeconds, "Timeout Seconds");
+        y = DrawField(position.x, y, full, line, faceMovementDirection, "Face Movement Direction");
+        y = DrawField(position.x, y, full, line, hold, "Hold Position Until Event Ends");
+
+        y += SectionGap;
+        EditorGUI.LabelField(
+            new Rect(position.x, y, full, line),
+            "Jump during move",
+            EditorStyles.boldLabel);
+        y += line + Pad;
+
+        y = DrawField(
+            position.x,
+            y,
+            full,
+            line,
+            jumpDuringMove,
+            "Jump During Move",
+            "Jump while walking. Works for players and NPCs.");
+
+        if (jumpDuringMove != null && jumpDuringMove.boolValue)
+        {
+            y = DrawField(
+                position.x,
+                y,
+                full,
+                line,
+                jumpHeight,
+                "Jump Height",
+                "Peak height in meters. Independent from Jump Speed.");
+            y = DrawField(
+                position.x,
+                y,
+                full,
+                line,
+                jumpSpeed,
+                "Jump Speed",
+                "How fast the jump rises and falls (m/s). Does not change height.");
+            y = DrawField(position.x, y, full, line, jumpCount, "Jump Count");
+            y = DrawField(
+                position.x,
+                y,
+                full,
+                line,
+                jumpGroundCooldown,
+                "Jump Ground Cooldown",
+                "Min grounded time between jumps.");
+        }
 
         EditorGUI.indentLevel--;
         EditorGUI.EndProperty();
     }
 
-    static void DrawLine(ref float y, float x, float width, float line, SerializedProperty prop)
+    static float DrawField(
+        float x,
+        float y,
+        float width,
+        float line,
+        SerializedProperty prop,
+        string label,
+        string tooltip = null)
     {
         if (prop == null)
-            return;
-        EditorGUI.PropertyField(new Rect(x, y, width, line), prop);
-        y += line + 2f;
+            return y + line + Pad;
+
+        var content = string.IsNullOrEmpty(tooltip)
+            ? new GUIContent(label)
+            : new GUIContent(label, tooltip);
+        EditorGUI.PropertyField(new Rect(x, y, width, line), prop, content, false);
+        return y + line + Pad;
     }
 }

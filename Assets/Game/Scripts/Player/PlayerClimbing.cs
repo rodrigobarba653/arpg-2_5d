@@ -1,1120 +1,524 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using System.Collections;
 
+/// <summary>
+/// Ladder climbing. While it lasts this is the only thing that moves the player: the motor is
+/// held (<see cref="PlayerMotor.HoldBody"/>) and the body follows the ladder's own points, so
+/// colliders cannot push it and it always ends in the same place.
+///
+/// Hits hurt and stop the climb for a moment, but do not knock the player off.
+///
+/// Pushing the stick towards a ladder grabs it: from the floor, from the air or from the
+/// platform above. Pushing away never does, so arriving somewhere cannot grab it again.
+/// </summary>
 public class PlayerClimbing : MonoBehaviour
 {
+    enum Phase
+    {
+        None,
+        Rungs,      // On the climb line, up and down with the stick.
+        OverTop,    // Between the climb line and the platform, in either direction.
+        StepOff,    // From the foot of the ladder to the floor.
+    }
+
     [Header("Refs")]
     public PlayerMotor motor;
     public PlayerJump jump;
     public Animator animator;
-    PlayerCombatController combat;
 
-    [Header("Climb Settings")]
+    [Header("Climb")]
     public float climbSpeed = 1.7f;
 
-    [Tooltip("Vertical input magnitude needed to start climbing while standing inside a ladder.")]
-    [Range(0.05f, 1f)]
-    public float enterUpThreshold = 0.4f;
+    [Tooltip("How fast the body slides to the climb line after grabbing the ladder.")]
+    [Min(0.1f)] public float attachSpeed = 9f;
 
-    [Tooltip("How long the player smoothly aligns to the ladder's X/Z center on enter.")]
-    public float snapDuration = 0.08f;
+    [Tooltip("Seconds to go over the top when the character has no ClimbEnd animation.")]
+    [Min(0.05f)] public float climbEndDuration = 0.6f;
 
-    [Tooltip("Cooldown after exiting a ladder before it can grab the player again. " +
-             "A ladder can override this with its Remount Cooldown.")]
-    public float ignoreDuration = 0.5f;
+    [Header("Grab")]
+    [Tooltip("Stick push needed to grab a ladder.")]
+    [Range(0.05f, 1f)] public float grabPush = 0.4f;
 
-    [Tooltip("How long the opposite idle is held after a bottom dismount before stick input resumes.")]
-    public float dismountIdleDuration = 0.08f;
+    [Tooltip("Distance from the climb line at which the ladder can be grabbed.")]
+    [Min(0.1f)] public float grabReach = 1.1f;
 
-    [Header("Top Exit")]
-    [Tooltip("Y threshold relative to ladder topPoint at which the player is auto-ejected to the floor above.")]
-    public float topExitYThreshold = 0.15f;
+    [Tooltip("Same, sideways.")]
+    [Min(0.1f)] public float grabHalfWidth = 0.75f;
 
-    [Tooltip("Max planar distance from the ladder top/platform to allow climb-down. " +
-             "Also clears a stale TopMount if the player has walked away without an OnTriggerExit.")]
-    public float topMountMaxDistance = 1.35f;
-
-    [Header("Bottom Exit")]
-    [Tooltip("If the player descends below this offset from the bottomPoint AND is grounded, they leave the ladder cleanly.")]
-    public float bottomExitYThreshold = 0.15f;
-
-    [Tooltip("How long the bottom step-off takes (move to Bottom Stand / offset + sprite turn).")]
-    public float bottomDismountDuration = 0.05f;
+    [Tooltip("Seconds without grabbing any ladder after letting go of one.")]
+    [Min(0f)] public float regrabDelay = 0.4f;
 
     [Header("Jump Off")]
-    [Tooltip("Optional InputAction to drop off the ladder. If empty, falls back to default Interact bindings (Space / X / A).")]
+    [Tooltip("Lets go of the ladder. Empty = Interact.")]
     public InputActionReference jumpOffAction;
 
-    [Tooltip("Vertical velocity given to the player when jumping off the ladder.")]
+    [Tooltip("Vertical velocity when jumping off the ladder.")]
     public float jumpOffForce = 4f;
 
-    [Header("Animation")]
-    public string climbStateName = "Climb-Up";
-    public string climbEndStateName = "ClimbEnd";
-    public string isClimbingBool = "isClimbing";
-    public string climbSpeedFloat = "ClimbSpeed";
-    public string climbEndSpeedFloat = "ClimbEndSpeed";
+    // The stick has to point this much towards the ladder (cosine): about 55 degrees each way.
+    const float GrabAlignment = 0.57f;
+    const float StickDeadZone = 0.35f;
+    // How far above or below the floor of the platform the feet can be to grab from the top.
+    const float TopHeightSlack = 0.6f;
+    const float BottomHeightSlack = 0.6f;
+    // Moved further than this by someone else: a respawn or a teleport, not climbing.
+    const float TeleportDistance = 0.5f;
 
-    [Tooltip("How long the climb-off move takes if the clip length cannot be read.")]
-    public float climbEndDuration = 0.6f;
+    static readonly int ClimbState = Animator.StringToHash("Climb-Up");
+    static readonly int ClimbEndState = Animator.StringToHash("ClimbEnd");
+    static readonly int IsClimbingParam = Animator.StringToHash("isClimbing");
+    static readonly int ClimbSpeedParam = Animator.StringToHash("ClimbSpeed");
+    static readonly int ClimbEndSpeedParam = Animator.StringToHash("ClimbEndSpeed");
+    static readonly int IsMovingParam = Animator.StringToHash("IsMoving");
+    static readonly int MoveXParam = Animator.StringToHash("MoveX");
+    static readonly int MoveYParam = Animator.StringToHash("MoveY");
 
-    [Tooltip("Print the ClimbSpeed value to the console each frame while climbing.")]
-    public bool debugClimbSpeed = false;
+    PlayerCombatController combat;
+    PlayerHealth health;
+    PlayerInput playerInput;
+    InputAction grabAction;
 
-    bool isClimbing;
-    Ladder currentLadder;
-    Ladder candidateLadder;
-    bool ignoreLadder;
-    float ignoreTimer;
-    Coroutine snapRoutine;
-    float originalGravity;
+    Phase phase;
+    Ladder ladder;
+    float height;
+    Vector3 attachOffset;
+    float regrabTimer;
+    bool hurt;
+    Vector3 placed;
 
-    int climbStateHash;
-    int climbEndStateHash;
-    int isClimbingHash;
-    int climbSpeedHash;
-    int climbEndSpeedHash;
+    // OverTop and StepOff
+    float progress;
+    float duration;
+    bool goingDown;
+    Vector3 stepFrom;
+    Vector3 stepTo;
 
-    InputAction defaultJumpOff;
-    InputAction climbDownAction;
-
-    Ladder topMountLadder;
-    bool topMountReady;
-    bool topMountFromLanding;
-    float topMountSettleTimer;
-    Ladder bottomApproach;
-    Coroutine climbEndRoutine;
-    bool playingClimbEnd;
-    float dismountIdleTimer;
-    Vector2 dismountIdleDir;
-
-    public bool IsClimbing() => isClimbing || playingClimbEnd;
-
-    /// <summary>
-    /// True only while on the rung column. Bottom step-off is already on the
-    /// floor (Idle turn), so ground checks must still run there.
-    /// </summary>
-    public bool IsOnLadderRungs() => isClimbing;
-
-    public bool TryGetDismountIdle(out Vector2 dir)
-    {
-        if (dismountIdleTimer <= 0f)
-        {
-            dir = default;
-            return false;
-        }
-
-        dir = dismountIdleDir;
-        return true;
-    }
+    /// <summary>True from grabbing a ladder until standing on the floor again.</summary>
+    public bool IsClimbing() => phase != Phase.None;
 
     void Awake()
     {
         if (!motor)    motor    = GetComponent<PlayerMotor>();
         if (!jump)     jump     = GetComponent<PlayerJump>();
         if (!animator) animator = GetComponentInChildren<Animator>();
-
         combat = GetComponent<PlayerCombatController>();
+        health = GetComponent<PlayerHealth>();
+        playerInput = GetComponent<PlayerInput>();
 
-        if (motor != null)
-            originalGravity = motor.gravity;
-
-        climbStateHash    = Animator.StringToHash(climbStateName);
-        climbEndStateHash = Animator.StringToHash(climbEndStateName);
-        isClimbingHash    = Animator.StringToHash(isClimbingBool);
-        climbSpeedHash    = Animator.StringToHash(climbSpeedFloat);
-        climbEndSpeedHash = Animator.StringToHash(climbEndSpeedFloat);
+        // Triangle / I, besides Interact.
+        grabAction = new InputAction("ClimbGrab", InputActionType.Button);
+        grabAction.AddBinding("<Keyboard>/i");
+        grabAction.AddBinding("<Gamepad>/buttonNorth");
     }
 
     void OnEnable()
     {
-        if (jumpOffAction != null && jumpOffAction.action != null)
-            jumpOffAction.action.Enable();
-
-        if (climbDownAction == null)
-        {
-            // Keyboard I, PlayStation Triangle (buttonNorth). Xbox Y uses the same button.
-            climbDownAction = new InputAction("ClimbDown", InputActionType.Button);
-            climbDownAction.AddBinding("<Keyboard>/i");
-            climbDownAction.AddBinding("<Gamepad>/buttonNorth");
-        }
-        climbDownAction.Enable();
+        grabAction.Enable();
     }
 
     void OnDisable()
     {
-        climbDownAction?.Disable();
+        grabAction.Disable();
+        LetGo();
+    }
+
+    void OnDestroy()
+    {
+        grabAction.Dispose();
     }
 
     void Update()
     {
-        // Ignore timer
-        if (ignoreLadder)
-        {
-            ignoreTimer -= Time.deltaTime;
-            if (ignoreTimer <= 0f)
-                ignoreLadder = false;
-        }
-
-        if (dismountIdleTimer > 0f)
-        {
-            dismountIdleTimer -= Time.deltaTime;
-            ApplyDismountIdle();
-            if (motor != null)
-                motor.LockMovement(true);
-            if (dismountIdleTimer <= 0f && motor != null)
-                motor.LockMovement(false);
-        }
-
-        if (topMountSettleTimer > 0f)
-            topMountSettleTimer -= Time.deltaTime;
-
-        // TopMount can stick after a top dismount if OnTriggerExit never fires
-        // (teleport place, disabled colliders, etc.). Drop it once we walk away.
-        if (!isClimbing && !playingClimbEnd && topMountLadder != null
-            && !IsNearTopMount(topMountLadder))
-            ClearTopMountState();
-
-        if (playingClimbEnd)
+        if (Time.deltaTime <= 0f)
             return;
 
-        if (!isClimbing)
+        if (phase == Phase.None)
         {
-            TryStartClimbDown();
-            TryStartClimb();
+            regrabTimer -= Time.deltaTime;
+            if (regrabTimer <= 0f && CanGrab())
+                TryGrab();
             return;
         }
 
-        // Active climb
-        motor.SetVerticalVelocity(0f);
-
-        HandleClimbMovement();
-        CheckTopExit();
-        CheckBottomExit();
-        CheckJumpOff();
-    }
-
-    // =========================
-    // CANDIDATE TRACKING (called by Ladder)
-    // =========================
-    public void SetTopMount(Ladder ladder, bool entered)
-    {
-        // Climbing off toggles the controller and re-fires this trigger.
-        // Keep tracking the overlap, but do not treat it as walking onto the ledge.
-        if (topMountSettleTimer > 0f)
+        if (ladder == null || !ladder.isActiveAndEnabled || WasInterrupted())
         {
-            if (entered)
-                topMountLadder = ladder;
-            else if (topMountLadder == ladder)
-                topMountLadder = null;
-            topMountReady = false;
+            LetGo();
             return;
         }
 
-        if (entered)
+        // The motor is held: a push would wait and act when the climb ends.
+        motor.CancelKnockback();
+
+        switch (phase)
         {
-            topMountLadder = ladder;
-            topMountReady = !topMountFromLanding;
-        }
-        else if (topMountLadder == ladder)
-        {
-            topMountLadder = null;
-            topMountReady = false;
-            topMountFromLanding = false;
+            case Phase.Rungs:   UpdateRungs();   break;
+            case Phase.OverTop: UpdateOverTop(); break;
+            case Phase.StepOff: UpdateStepOff(); break;
         }
     }
 
-    public void SetBottomApproach(Ladder ladder, bool entered)
+    // ---------- GRAB ----------
+
+    bool CanGrab()
     {
-        if (entered)
-            bottomApproach = ladder;
-        else if (bottomApproach == ladder)
-            bottomApproach = null;
+        return motor != null && motor.enabled && !motor.movementLocked && !motor.IsScriptedMoving
+            && !motor.rollActive && !motor.IsKnockbackActive()
+            && (health == null || !health.isTakingDamage);
     }
 
-    public void SetCandidateLadder(Ladder ladder, bool entered)
+    void TryGrab()
     {
-        if (entered)
-        {
-            candidateLadder = ladder;
-        }
-        else
-        {
-            if (candidateLadder == ladder)
-                candidateLadder = null;
-
-            // Note: we do NOT exit climb just because the trigger left.
-            // Exit happens via top, bottom or jump-off explicitly.
-        }
-    }
-
-    // =========================
-    // START
-    // =========================
-    void TryStartClimb()
-    {
-        if (ignoreLadder) return;
-        if (motor == null) return;
-
-        bool action = WasClimbActionPressed();
-        bool up = motor.GetRawInput().y >= enterUpThreshold;
-
-        // Overlapping the rungs: push up to grab — but NOT while standing on the
-        // ledge. The main ladder trigger often still overlaps the platform; Up
-        // would re-enter and instantly ExitAtTop (teleport glitch).
-        if (candidateLadder != null && up && !AlreadyOnLedge(candidateLadder))
-        {
-            EnterClimb(candidateLadder);
-            return;
-        }
-
-        if (!action)
+        bool action = grabAction.WasPressedThisFrame() || InteractInput.WasPressedThisFrame(null);
+        Vector2 stick = motor.GetRawInput();
+        bool pushing = stick.magnitude >= grabPush;
+        if (!action && !pushing)
             return;
 
-        if (bottomApproach != null && !AlreadyOnLedge(bottomApproach))
-            EnterClimb(bottomApproach);
-        else if (candidateLadder != null && NearBottom(candidateLadder) && !AlreadyOnLedge(candidateLadder))
-            EnterClimb(candidateLadder);
-    }
+        Vector3 push = pushing ? motor.FacingToWorld(stick) : Vector3.zero;
+        Vector3 feet = transform.position;
 
-    bool NearBottom(Ladder ladder)
-    {
-        if (ladder == null || ladder.bottomPoint == null)
-            return true;
-        return transform.position.y <= ladder.bottomPoint.position.y + 1.25f;
-    }
-
-    /// <summary>
-    /// True when feet are already at/above the ladder top — i.e. on the platform.
-    /// Climbing up must not start here; only TopMount climb-down should.
-    /// </summary>
-    bool AlreadyOnLedge(Ladder ladder)
-    {
-        if (ladder == null || ladder.topPoint == null)
-            return false;
-        return transform.position.y >= ladder.topPoint.position.y - topExitYThreshold;
-    }
-
-    bool WasClimbActionPressed()
-    {
-        if (WasClimbDownPressed())
-            return true;
-
-        // Same button doors and pickups use: E / Enter, Cross on PlayStation.
-        return InteractInput.WasPressedThisFrame(null);
-    }
-
-    void TryStartClimbDown()
-    {
-        if (topMountLadder == null) return;
-        if (playingClimbEnd) return;
-        if (dismountIdleTimer > 0f) return;
-        if (ignoreLadder) return;
-        if (motor == null) return;
-
-        if (!IsNearTopMount(topMountLadder))
+        var ladders = Ladder.Active;
+        for (int i = 0; i < ladders.Count; i++)
         {
-            ClearTopMountState();
-            return;
+            Ladder candidate = ladders[i];
+            Vector3 inward = candidate.Inward;
+            float towards = Vector3.Dot(push, inward);
+
+            if ((action || towards >= GrabAlignment) && InReachOfRungs(candidate, feet, inward))
+            {
+                GrabRungs(candidate, feet);
+                return;
+            }
+
+            if ((action || towards <= -GrabAlignment) && InReachOfTop(candidate, feet, inward))
+            {
+                GrabFromTop(candidate, feet);
+                return;
+            }
         }
-
-        // Finishing a climb leaves the player inside this trigger. That stay
-        // does not reverse. Pushing down, or leaving and stepping back on, does.
-        bool movingBack = motor.GetRawInput().y <= -enterUpThreshold;
-        if (topMountFromLanding && !movingBack) return;
-        if (!topMountReady && !movingBack) return;
-
-        topMountReady = false;
-        topMountFromLanding = false;
-        if (climbEndRoutine != null)
-            StopCoroutine(climbEndRoutine);
-        climbEndRoutine = StartCoroutine(PlayClimbEnd(topMountLadder, true));
     }
 
-    bool IsNearTopMount(Ladder ladder)
+    bool InReachOfRungs(Ladder candidate, Vector3 feet, Vector3 inward)
     {
-        if (ladder == null)
+        if (feet.y < candidate.Bottom.y - BottomHeightSlack || feet.y >= candidate.Top.y)
             return false;
 
-        float maxDist = Mathf.Max(0.35f, topMountMaxDistance);
-        float maxDistSq = maxDist * maxDist;
-
-        if (PlanarDistanceSq(ladder.GetTopDismount()) <= maxDistSq)
-            return true;
-
-        if (ladder.platformPoint != null
-            && PlanarDistanceSq(ladder.platformPoint.position) <= maxDistSq)
-            return true;
-
-        if (ladder.topPoint != null
-            && PlanarDistanceSq(ladder.topPoint.position) <= maxDistSq)
-            return true;
-
-        return false;
+        Vector3 offset = feet - candidate.PointAt(feet.y);
+        float depth = -Vector3.Dot(offset, inward);
+        return depth <= grabReach && depth >= -grabReach * 0.5f && Sideways(offset, inward) <= grabHalfWidth;
     }
 
-    float PlanarDistanceSq(Vector3 worldPoint)
+    bool InReachOfTop(Ladder candidate, Vector3 feet, Vector3 inward)
     {
-        Vector3 delta = transform.position - worldPoint;
-        delta.y = 0f;
-        return delta.sqrMagnitude;
+        Vector3 stand = candidate.TopStandPosition;
+        if (Mathf.Abs(feet.y - stand.y) > TopHeightSlack)
+            return false;
+
+        // Anywhere between the climb line and the place where a climb up ends.
+        Vector3 offset = feet - candidate.PointAt(candidate.Top.y);
+        float depth = Vector3.Dot(offset, inward);
+        float standDepth = Vector3.Dot(stand - candidate.Top, inward);
+        return depth <= standDepth && depth >= -grabReach * 0.5f && Sideways(offset, inward) <= grabHalfWidth;
     }
 
-    void ClearTopMountState()
+    static float Sideways(Vector3 offset, Vector3 inward)
     {
-        topMountLadder = null;
-        topMountReady = false;
-        topMountFromLanding = false;
+        return Mathf.Abs(offset.x * inward.z - offset.z * inward.x);
     }
 
-    bool WasClimbDownPressed()
+    void GrabRungs(Ladder target, Vector3 feet)
     {
-        return climbDownAction != null && climbDownAction.WasPressedThisFrame();
+        BeginClimb(target);
+        phase = Phase.Rungs;
+        hurt = false;
+        height = Mathf.Max(feet.y, target.Bottom.y);
+        attachOffset = feet - target.PointAt(height);
+        PlayState(ClimbState, 0f);
     }
 
-    public void EnterClimb(Ladder ladder)
+    void GrabFromTop(Ladder target, Vector3 feet)
     {
-        if (isClimbing || ignoreLadder) return;
-        if (ladder == null) return;
+        BeginClimb(target);
+        BeginOverTop(true);
+        attachOffset = feet - stepTo;
+    }
 
-        isClimbing = true;
-        currentLadder = ladder;
-        IgnoreLadderSolids(ladder, true);
-
-        motor.SetVerticalVelocity(0f);
+    void BeginClimb(Ladder target)
+    {
+        ladder = target;
+        placed = transform.position;
 
         combat?.CancelCombatImmediate();
         jump?.ForceExitAirState();
 
-        motor.gravity = 0f;
-        motor.SetVerticalVelocity(0f);
-        motor.LockMovement(true);
+        motor.HoldBody(true);
+        motor.LockFacing(target.Facing2D);
 
-        // Lock visual facing toward the ladder's configured direction so the
-        // player sprite always shows the climbing pose regardless of the
-        // direction they were facing when they entered.
-        motor.LockFacing(ladder.GetClimbFacing2D());
+        if (animator == null)
+            return;
 
-        // Smooth snap to the ladder X/Z over snapDuration.
-        if (snapRoutine != null) StopCoroutine(snapRoutine);
-        snapRoutine = StartCoroutine(SnapToLadder(ladder));
-
-        // Animator (defensive)
-        if (animator != null)
-        {
-            animator.ResetTrigger("Jump");
-            animator.ResetTrigger("Land");
-            animator.ResetTrigger("Attack");
-            animator.ResetTrigger("Roll");
-
-            // Write facing into MoveX/MoveY so any directional blend (Idle/Walk/Climb)
-            // shows the correct sprite, then go straight into the climb state.
-            ApplyClimbFacing(ladder);
-            animator.SetBool("IsMoving", false);
-
-            PlayState(ResolveClimbState(), 0f);
-
-            animator.SetBool(isClimbingHash, true);
-            animator.SetFloat(climbSpeedHash, 0f);
-
-            animator.Update(0f);
-        }
+        animator.ResetTrigger("Attack");
+        animator.ResetTrigger("Roll");
+        animator.SetBool(IsMovingParam, false);
+        animator.SetBool(IsClimbingParam, true);
+        animator.SetFloat(ClimbSpeedParam, 0f);
+        ShowFacing(target.Facing2D);
     }
 
-    IEnumerator SnapToLadder(Ladder ladder)
-    {
-        Vector3 startPos  = transform.position;
-        Vector3 line = ladder.bottomPoint != null ? ladder.bottomPoint.position : ladder.transform.position;
-        Vector3 targetXZ  = new Vector3(line.x, startPos.y, line.z);
+    // ---------- RUNGS ----------
 
-        if (snapDuration <= 0f)
+    void UpdateRungs()
+    {
+        if (health != null && health.isTakingDamage)
         {
-            PlaceFeet(targetXZ);
-            yield break;
+            // Hold on until the hit pose ends.
+            hurt = true;
+            Place(ladder.PointAt(height) + attachOffset);
+            return;
         }
 
-        float t = 0f;
-        while (t < snapDuration)
+        if (hurt)
         {
-            t += Time.deltaTime;
-            float k = Mathf.Clamp01(t / snapDuration);
-
-            Vector3 cur = transform.position;
-            Vector3 newPos = Vector3.Lerp(startPos, new Vector3(targetXZ.x, cur.y, targetXZ.z), k);
-            PlaceFeet(new Vector3(newPos.x, cur.y, newPos.z));
-
-            yield return null;
+            hurt = false;
+            motor.LockFacing(ladder.Facing2D);
+            ShowFacing(ladder.Facing2D);
+            PlayState(ClimbState, 0f);
         }
 
-        snapRoutine = null;
-    }
-
-    // =========================
-    // EXIT
-    // =========================
-    public void ExitClimb()
-    {
-        if (!isClimbing) return;
-
-        Ladder leaving = currentLadder;
-        isClimbing = false;
-        currentLadder = null;
-        IgnoreLadderSolids(leaving, false);
-
-        if (snapRoutine != null) { StopCoroutine(snapRoutine); snapRoutine = null; }
-
-        if (motor != null)
+        if (JumpOffPressed())
         {
-            motor.gravity = originalGravity;
-            motor.LockMovement(false);
-            motor.UnlockFacing();
+            LetGo();
+            motor.SetVerticalVelocity(jumpOffForce);
+            return;
+        }
+
+        float push = Vector2.Dot(motor.GetRawInput(), ladder.Facing2D);
+        float direction = push > StickDeadZone ? 1f : push < -StickDeadZone ? -1f : 0f;
+
+        height = Mathf.Clamp(height + direction * climbSpeed * Time.deltaTime, ladder.Bottom.y, ladder.Top.y);
+        SettleOnPath();
+        Place(ladder.PointAt(height) + attachOffset);
+
+        if (direction > 0f && height >= ladder.Top.y)
+        {
+            BeginOverTop(false);
+            return;
+        }
+
+        if (direction < 0f && height <= ladder.Bottom.y)
+        {
+            BeginStepOff();
+            return;
         }
 
         if (animator != null)
-        {
-            animator.SetBool(isClimbingHash, false);
-            animator.SetFloat(climbSpeedHash, 0f);
-        }
+            animator.SetFloat(ClimbSpeedParam, direction);
     }
 
-    // =========================
-    // MOVEMENT
-    // =========================
-    void HandleClimbMovement()
+    /// <summary>The body starts where the player grabbed and slides onto the path.</summary>
+    void SettleOnPath()
     {
-        // Axis lock: only Up/Down. Sideways aim does not climb, face, or drift.
-        Vector2 input = motor.GetRawInput();
-        float v = 0f;
-        if (Mathf.Abs(input.y) >= Mathf.Abs(input.x))
-            v = input.y;
+        attachOffset = Vector3.MoveTowards(attachOffset, Vector3.zero, attachSpeed * Time.deltaTime);
+    }
 
-        // Deadzone snap
-        if      (v >  0.15f) v =  1f;
-        else if (v < -0.15f) v = -1f;
-        else                 v =  0f;
+    // ---------- OVER THE TOP ----------
 
-        if (currentLadder != null)
-            ApplyClimbFacing(currentLadder);
+    void BeginOverTop(bool down)
+    {
+        phase = Phase.OverTop;
+        goingDown = down;
+        progress = 0f;
+        stepFrom = ladder.PointAt(ladder.Top.y);
+        stepTo = OnFloor(ladder.TopStandPosition);
+        duration = climbEndDuration;
 
-        // Cap at the top / bottom so holding the stick cannot overshoot into
-        // a climb-move + exit fight on the same frames.
-        float maxY = float.PositiveInfinity;
-        float minY = float.NegativeInfinity;
-        if (currentLadder != null)
-        {
-            if (v > 0f && currentLadder.topPoint != null)
-                maxY = currentLadder.topPoint.position.y - topExitYThreshold;
-            // Cap on the bottom marker itself — the exit threshold is only for
-            // detection. Stopping +0.15 above the floor made a post-exit drop.
-            if (v < 0f && currentLadder.bottomPoint != null)
-                minY = currentLadder.bottomPoint.position.y;
-        }
-
-        Vector3 move = Vector3.up * v * climbSpeed;
-        CharacterController cc = motor.GetCharacterController();
-        if (cc == null || !CanDriveController())
+        if (animator == null)
             return;
 
-        if (!cc.enabled)
-            cc.enabled = true;
-
-        if (v > 0f && !float.IsPositiveInfinity(maxY))
+        // Played backwards on the way down.
+        float speed = down ? -1f : 1f;
+        animator.SetFloat(ClimbSpeedParam, speed);
+        animator.SetFloat(ClimbEndSpeedParam, speed);
+        if (!PlayState(ClimbEndState, down ? 1f : 0f))
         {
-            float nextY = transform.position.y + move.y * Time.deltaTime;
-            if (nextY >= maxY)
-            {
-                float dy = maxY - transform.position.y;
-                move.y = dy > 0.0001f ? dy / Time.deltaTime : 0f;
-                v = 0f;
-            }
-        }
-        else if (v < 0f && !float.IsNegativeInfinity(minY))
-        {
-            float nextY = transform.position.y + move.y * Time.deltaTime;
-            if (nextY <= minY)
-            {
-                float dy = minY - transform.position.y;
-                move.y = dy < -0.0001f ? dy / Time.deltaTime : 0f;
-                v = 0f;
-            }
+            PlayState(ClimbState, 0f);
+            return;
         }
 
-        cc.Move(move * Time.deltaTime);
-
-        if (currentLadder != null)
-        {
-            // Pin XZ with Move — PlaceFeet toggles the controller and hops near ground.
-            Vector3 onLine = ClimbPointAtHeight(currentLadder, transform.position.y);
-            Vector3 planar = onLine - transform.position;
-            planar.y = 0f;
-            if (planar.sqrMagnitude > 0.0001f)
-                cc.Move(planar);
-        }
-
-        if (animator != null)
-            animator.SetFloat(climbSpeedHash, v);
-
-        if (debugClimbSpeed)
-            Debug.Log($"[PlayerClimbing] input.y={input.y:F2}  ClimbSpeed={v:F2}");
+        float clip = animator.GetCurrentAnimatorStateInfo(0).length;
+        if (clip > 0.05f && !float.IsInfinity(clip))
+            duration = clip;
     }
 
-    void IgnoreLadderSolids(Ladder ladder, bool ignore)
+    void UpdateOverTop()
     {
-        if (ladder == null || motor == null)
+        progress = Mathf.Min(1f, progress + Time.deltaTime / duration);
+        float t = goingDown ? 1f - progress : progress;
+
+        // Up first, then forward: a straight line would cut through the edge of the platform.
+        Vector3 position = Vector3.Lerp(stepFrom, stepTo, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.2f, 1f, t)));
+        position.y = Mathf.Lerp(stepFrom.y, stepTo.y, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.7f, t)));
+
+        SettleOnPath();
+        Place(position + attachOffset);
+
+        if (progress < 1f)
             return;
 
-        CharacterController cc = motor.GetCharacterController();
-        if (cc == null)
-            return;
-
-        Collider[] cols = ladder.GetComponentsInChildren<Collider>(true);
-        for (int i = 0; i < cols.Length; i++)
+        if (goingDown)
         {
-            if (cols[i] == null || cols[i].isTrigger || cols[i] == cc)
-                continue;
-            Physics.IgnoreCollision(cc, cols[i], ignore);
-        }
-    }
-
-    void CheckTopExit()
-    {
-        if (currentLadder == null || currentLadder.topPoint == null) return;
-
-        if (transform.position.y >= currentLadder.topPoint.position.y - topExitYThreshold)
-            ExitAtTop();
-    }
-
-    void CheckBottomExit()
-    {
-        // Reached the bottom of the climb column → leave cleanly.
-        if (currentLadder == null) return;
-
-        bool atBottom;
-        if (currentLadder.bottomPoint != null)
-        {
-            atBottom = transform.position.y <=
-                currentLadder.bottomPoint.position.y + bottomExitYThreshold;
+            phase = Phase.Rungs;
+            hurt = false;
+            height = ladder.Top.y;
+            PlayState(ClimbState, 0f);
         }
         else
         {
-            atBottom = motor.IsGrounded();
-        }
-
-        if (!atBottom)
-            return;
-
-        // Still pushing up → stay on the ladder.
-        Vector2 input = motor.GetRawInput();
-        if (input.y > 0.1f)
-            return;
-
-        // Require down intent, or already grounded with stick neutral.
-        bool pullingDown = input.y < -0.1f;
-        if (!pullingDown && !motor.IsGrounded())
-            return;
-
-        if (playingClimbEnd)
-            return;
-
-        Ladder leaving = currentLadder;
-        if (climbEndRoutine != null)
-            StopCoroutine(climbEndRoutine);
-        climbEndRoutine = StartCoroutine(PlayBottomDismount(leaving));
-    }
-
-    IEnumerator PlayBottomDismount(Ladder ladder)
-    {
-        playingClimbEnd = true;
-        IgnoreLadderSolids(ladder, true);
-
-        if (snapRoutine != null)
-        {
-            StopCoroutine(snapRoutine);
-            snapRoutine = null;
-        }
-
-        if (animator != null)
-            animator.SetFloat(climbSpeedHash, 0f);
-
-        if (motor != null)
-        {
-            motor.SetVerticalVelocity(0f);
-            motor.LockMovement(true);
-        }
-
-        Vector3 from = transform.position;
-        Vector3 to = ResolveBottomDismountFeet(ladder);
-
-        Vector2 faceStart = ladder != null ? ladder.GetClimbFacing2D() : Vector2.up;
-        Vector2 faceEnd = -faceStart;
-        Vector2[] arc = BuildFacingArc(faceStart, faceEnd);
-
-        // Leave climb anim so Idle/Walk 8-dir can show the turn.
-        if (animator != null)
-        {
-            animator.SetBool(isClimbingHash, false);
-            animator.SetBool("IsMoving", true);
-            ApplyFacingToAnimator(arc[0]);
-            animator.Update(0f);
-        }
-
-        isClimbing = false;
-        currentLadder = null;
-        if (motor != null)
-        {
-            motor.gravity = originalGravity;
-            motor.LockFacing(arc[0]);
-        }
-
-        float duration = Mathf.Max(0.005f, bottomDismountDuration);
-        float t = 0f;
-        while (t < duration)
-        {
-            t += Time.deltaTime;
-            float u = Mathf.Clamp01(t / duration);
-            PlaceFeet(Vector3.Lerp(from, to, u));
-            if (motor != null)
-                motor.SetVerticalVelocity(-2f);
-
-            // Hold each octant through the step so NW→W→SW→S→SE reads clearly.
-            float stepped = arc.Length <= 1 ? 0f : u * (arc.Length - 1);
-            int faceIndex = Mathf.Clamp(Mathf.RoundToInt(stepped), 0, arc.Length - 1);
-            ApplyFacingToAnimator(arc[faceIndex]);
-            if (motor != null)
-                motor.LockFacing(arc[faceIndex]);
-
-            yield return null;
-        }
-
-        PlaceFeet(to);
-        ApplyFacingToAnimator(faceEnd);
-        if (motor != null)
-        {
-            motor.SetVerticalVelocity(-2f);
-            motor.LockFacing(faceEnd);
-            motor.UnlockFacing();
-            motor.SetFacing(faceEnd);
-        }
-
-        if (candidateLadder == ladder)
-            candidateLadder = null;
-
-        IgnoreLadderSolids(ladder, true);
-        float cooldown = ApplyIgnoreCooldown(ladder);
-        // Idle settle is short — remount cooldown only blocks re-grab, not walking.
-        HoldDismountIdle(faceEnd, dismountIdleDuration);
-        StartCoroutine(ReleaseLadderSolids(ladder, cooldown));
-
-        playingClimbEnd = false;
-        climbEndRoutine = null;
-    }
-
-    Vector3 ResolveBottomDismountFeet(Ladder ladder)
-    {
-        Vector3 feet = transform.position;
-
-        if (ladder != null && ladder.placeAtBottomStand)
-        {
-            Vector3 dismount = ladder.GetBottomDismount();
-            feet.x = dismount.x;
-            feet.z = dismount.z;
-        }
-
-        CharacterController cc = motor != null ? motor.GetCharacterController() : null;
-        float probeRadius = cc != null ? Mathf.Max(0.05f, cc.radius * 0.9f) : 0.1f;
-        Vector3 origin = new Vector3(feet.x, transform.position.y + 0.4f, feet.z);
-        if (Physics.SphereCast(
-                origin,
-                probeRadius,
-                Vector3.down,
-                out RaycastHit hit,
-                1.25f,
-                ~0,
-                QueryTriggerInteraction.Ignore))
-        {
-            feet.y = hit.point.y;
-        }
-        else if (ladder != null)
-        {
-            if (ladder.bottomStand != null)
-                feet.y = ladder.bottomStand.position.y;
-            else if (ladder.bottomPoint != null)
-                feet.y = ladder.bottomPoint.position.y;
-        }
-
-        return feet;
-    }
-
-    /// <summary>
-    /// Short, stylized turn for the bottom dismount. We skip the extra octants
-    /// so the sprite reads a quick step-off instead of a full 180 sweep.
-    /// </summary>
-    static Vector2[] BuildFacingArc(Vector2 from, Vector2 to)
-    {
-        int start = FaceOctantIndex(from);
-        int end = FaceOctantIndex(to);
-
-        switch (start)
-        {
-            case 7: return BuildFacingArc(7, 5, 3); // NW -> SW -> SE
-            case 1: return BuildFacingArc(1, 3, 5); // NE -> SE -> SW
-            case 0: return BuildFacingArc(0, 6, 4); // N  -> W  -> S
-        }
-
-        return BuildFacingArc(start, end);
-    }
-
-    static Vector2[] BuildFacingArc(params int[] octants)
-    {
-        if (octants == null || octants.Length == 0)
-            return new[] { Vector2.down };
-
-        var arc = new Vector2[octants.Length];
-        for (int n = 0; n < octants.Length; n++)
-            arc[n] = OctantFacing(octants[n]);
-        return arc;
-    }
-
-    static int FaceOctantIndex(Vector2 v)
-    {
-        if (v.sqrMagnitude < 0.0001f)
-            return 0;
-        float ang = Mathf.Atan2(v.x, v.y) * Mathf.Rad2Deg;
-        if (ang < 0f)
-            ang += 360f;
-        return Mathf.RoundToInt(ang / 45f) % 8;
-    }
-
-    static Vector2 OctantFacing(int index)
-    {
-        switch ((index % 8 + 8) % 8)
-        {
-            case 0: return new Vector2(0f, 1f);
-            case 1: return new Vector2(1f, 1f).normalized;
-            case 2: return new Vector2(1f, 0f);
-            case 3: return new Vector2(1f, -1f).normalized;
-            case 4: return new Vector2(0f, -1f);
-            case 5: return new Vector2(-1f, -1f).normalized;
-            case 6: return new Vector2(-1f, 0f);
-            default: return new Vector2(-1f, 1f).normalized;
+            StandUp(ladder.Facing2D);
         }
     }
 
-    void ApplyFacingToAnimator(Vector2 face)
+    // ---------- STEP OFF ----------
+
+    void BeginStepOff()
     {
-        if (face.sqrMagnitude < 0.0001f)
-            face = Vector2.down;
-        face.Normalize();
-        if (motor != null)
-            motor.SetFacing(face);
-        if (animator == null)
-            return;
-        animator.SetFloat("MoveX", face.x);
-        animator.SetFloat("MoveY", face.y);
-    }
+        phase = Phase.StepOff;
+        progress = 0f;
+        stepFrom = transform.position;
+        stepTo = OnFloor(ladder.BottomStandPosition);
 
-    IEnumerator ReleaseLadderSolids(Ladder ladder, float delay)
-    {
-        yield return new WaitForSeconds(Mathf.Max(0f, delay));
-        IgnoreLadderSolids(ladder, false);
-    }
-
-    void HoldDismountIdle(Vector2 dir, float duration = -1f)
-    {
-        if (dir.sqrMagnitude < 0.0001f)
-            dir = Vector2.down;
-
-        dismountIdleDir = dir;
-        dismountIdleTimer = duration >= 0f ? duration : Mathf.Max(0f, dismountIdleDuration);
-        if (motor != null)
-        {
-            motor.SetFacing(dir);
-            motor.LockMovement(true);
-        }
-        ApplyDismountIdle();
-    }
-
-    void ApplyDismountIdle()
-    {
-        if (animator == null)
-            return;
-
-        animator.SetBool("IsMoving", false);
-        animator.SetFloat("MoveX", dismountIdleDir.x);
-        animator.SetFloat("MoveY", dismountIdleDir.y);
-    }
-    void CheckJumpOff()
-    {
-        bool pressed = WasJumpOffPressed();
-        if (!pressed) return;
-
-        Ladder leaving = currentLadder;
-        ExitClimb();
-        ApplyIgnoreCooldown(leaving);
-
-        if (motor != null && jumpOffForce > 0f)
-            motor.SetVerticalVelocity(jumpOffForce);
-    }
-
-    bool WasJumpOffPressed()
-    {
-        if (jumpOffAction != null && jumpOffAction.action != null)
-            return jumpOffAction.action.WasPressedThisFrame();
-
-        // Fallback: reuse the generic Interact action (Enter / K / North).
-        return InteractInput.WasPressedThisFrame(null);
-    }
-
-    // =========================
-    // TOP EXIT WITH EJECTION
-    // =========================
-    void ExitAtTop()
-    {
-        if (playingClimbEnd || currentLadder == null)
-            return;
-
-        if (climbEndRoutine != null)
-            StopCoroutine(climbEndRoutine);
-        climbEndRoutine = StartCoroutine(PlayClimbEnd(currentLadder, false));
-    }
-
-    IEnumerator PlayClimbEnd(Ladder ladder, bool reverse)
-    {
-        playingClimbEnd = true;
-        IgnoreLadderSolids(ladder, true);
-
-        if (snapRoutine != null)
-        {
-            StopCoroutine(snapRoutine);
-            snapRoutine = null;
-        }
-
-        if (!isClimbing)
-        {
-            isClimbing = true;
-            currentLadder = ladder;
-            motor.gravity = 0f;
-            motor.SetVerticalVelocity(0f);
-            motor.LockMovement(true);
-            combat?.CancelCombatImmediate();
-            jump?.ForceExitAirState();
-        }
-        else if (motor != null)
-        {
-            motor.SetVerticalVelocity(0f);
-            motor.LockMovement(true);
-        }
-
-        ApplyClimbFacing(ladder);
-
-        // Up: ladder → platform point.
-        // Down: stay where the feet are → ladder top. Do NOT snap to
-        // PlatformPoint first (that was the remount hop).
-        Vector3 from = transform.position;
-        Vector3 to = reverse ? FeetOnLadder(ladder) : FeetOnPlatform(ladder);
+        // Walking speed, so it joins the walk that follows when the stick is still held.
+        Vector3 step = stepTo - stepFrom;
+        step.y = 0f;
+        duration = Mathf.Max(0.08f, step.magnitude / Mathf.Max(0.1f, motor.moveSpeed));
 
         if (animator != null)
         {
-            // Kill climb scroll so ClimbEnd does not fight ClimbSpeed while
-            // the stick is still held.
-            animator.SetFloat(climbSpeedHash, 0f);
-            animator.SetFloat(climbEndSpeedHash, reverse ? -1f : 1f);
-            animator.SetBool(isClimbingHash, true);
-            PlayState(ResolveEndState(), reverse ? 1f : 0f);
-            animator.Update(0f);
+            animator.SetBool(IsClimbingParam, false);
+            animator.SetBool(IsMovingParam, true);
         }
+    }
 
-        float duration = climbEndDuration;
+    void UpdateStepOff()
+    {
+        progress = Mathf.Min(1f, progress + Time.deltaTime / duration);
+        Place(Vector3.Lerp(stepFrom, stepTo, progress));
+
+        // Turns around in 45 degree steps, by the open side of the sprite.
+        Vector2 facing = ladder.Facing2D;
+        float side = facing.x > 0f ? -1f : 1f;
+        float angle = Mathf.Round(progress * 4f) * 45f * side;
+        Vector2 turned = Quaternion.Euler(0f, 0f, angle) * facing;
+        motor.LockFacing(turned);
+        ShowFacing(turned);
+
+        if (progress >= 1f)
+            StandUp(-facing);
+    }
+
+    // ---------- END ----------
+
+    void StandUp(Vector2 facing)
+    {
+        LetGo();
+        regrabTimer = 0f;
+        motor.SetFacing(facing);
+        ShowFacing(facing);
+    }
+
+    /// <summary>Gives the body back to the motor wherever it is.</summary>
+    void LetGo()
+    {
+        if (phase == Phase.None)
+            return;
+
+        phase = Phase.None;
+        ladder = null;
+        attachOffset = Vector3.zero;
+        regrabTimer = regrabDelay;
+
+        jump?.ForceExitAirState();
+        motor.UnlockFacing();
+        motor.HoldBody(false);
+
         if (animator != null)
         {
-            float clip = animator.GetCurrentAnimatorStateInfo(0).length;
-            if (clip > 0.05f)
-                duration = clip;
+            animator.SetBool(IsClimbingParam, false);
+            animator.SetFloat(ClimbSpeedParam, 0f);
         }
-
-        float t = 0f;
-        while (t < duration)
-        {
-            t += Time.deltaTime;
-            PlaceFeet(Vector3.Lerp(from, to, Mathf.Clamp01(t / duration)));
-            motor.SetVerticalVelocity(0f);
-            yield return null;
-        }
-
-        PlaceFeet(to);
-
-        if (reverse)
-        {
-            yield return EaseOntoRungs(ladder, to);
-            playingClimbEnd = false;
-            climbEndRoutine = null;
-            yield break;
-        }
-
-        playingClimbEnd = false;
-        climbEndRoutine = null;
-
-        if (ladder.ladderTrigger != null)
-            ladder.ladderTrigger.enabled = false;
-
-        ExitClimb();
-        PlaceFeet(to);
-        // Drop the rung-overlap candidate so Up on the ledge cannot re-grab.
-        if (candidateLadder == ladder)
-            candidateLadder = null;
-        // Park on idle for the remount cooldown, then walk again even if
-        // the stick is still held.
-        float cooldown = ApplyIgnoreCooldown(ladder);
-        HoldDismountIdle(ladder.GetClimbFacing2D(), cooldown);
-        topMountFromLanding = true;
-        topMountSettleTimer = cooldown;
-        StartCoroutine(ReenableLadder(ladder, cooldown));
     }
 
-    IEnumerator EaseOntoRungs(Ladder ladder, Vector3 from)
+    /// <summary>Died, or was moved by a respawn or a teleport, which must not be undone.</summary>
+    bool WasInterrupted()
     {
-        Vector3 onRungs = from;
-        if (ladder.topPoint != null)
-            onRungs.y = ladder.topPoint.position.y - topExitYThreshold - 0.08f;
-        onRungs = ClimbPointAtHeight(ladder, onRungs.y);
+        return (health != null && health.currentHealth <= 0)
+            || (transform.position - placed).sqrMagnitude > TeleportDistance * TeleportDistance;
+    }
 
-        currentLadder = ladder;
-        isClimbing = true;
-        ApplyClimbFacing(ladder);
+    bool JumpOffPressed()
+    {
+        if (jumpOffAction == null || jumpOffAction.action == null)
+            return InteractInput.WasPressedThisFrame(null);
 
-        const float blend = 0.16f;
-        if (animator != null)
+        // Read this character's own copy: the shared asset is switched off while the
+        // party member that uses it is dormant.
+        InputAction own = playerInput != null ? playerInput.actions.FindAction(jumpOffAction.action.id) : null;
+        return (own ?? jumpOffAction.action).WasPressedThisFrame();
+    }
+
+    // ---------- BODY ----------
+
+    void Place(Vector3 position)
+    {
+        transform.position = position;
+        placed = position;
+        // The controller keeps its own position. Without this it would jump back on its next Move.
+        Physics.SyncTransforms();
+    }
+
+    /// <summary>Position of the player root when standing on the floor under a point.</summary>
+    Vector3 OnFloor(Vector3 point)
+    {
+        const float Above = 0.6f;
+        const float Below = 1.2f;
+
+        float floor = float.NegativeInfinity;
+        var hits = Physics.RaycastAll(point + Vector3.up * Above, Vector3.down, Above + Below, ~0,
+            QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits.Length; i++)
         {
-            int climb = ResolveClimbState();
-            if (climb != 0)
-                animator.CrossFade(climb, blend, 0, 0f);
-            animator.SetBool(isClimbingHash, true);
-            animator.SetFloat(climbSpeedHash, 0f);
+            if (hits[i].point.y > floor && !hits[i].transform.IsChildOf(transform))
+                floor = hits[i].point.y;
         }
 
-        float u = 0f;
-        while (u < blend)
-        {
-            u += Time.deltaTime;
-            PlaceFeet(Vector3.Lerp(from, onRungs, Mathf.Clamp01(u / blend)));
-            if (motor != null)
-                motor.SetVerticalVelocity(0f);
-            yield return null;
-        }
+        if (float.IsNegativeInfinity(floor))
+            return point;
 
-        PlaceFeet(onRungs);
-    }
-
-    Vector3 FeetOnPlatform(Ladder ladder)
-    {
-        return ladder.GetTopDismount();
-    }
-
-    Vector3 FeetOnLadder(Ladder ladder)
-    {
-        if (ladder.topPoint != null)
-            return ClimbPointAtHeight(ladder, ladder.topPoint.position.y);
-        return transform.position;
-    }
-
-    Vector3 ClimbPointAtHeight(Ladder ladder, float y)
-    {
-        Vector3 bottom = ladder.bottomPoint != null
-            ? ladder.bottomPoint.position
-            : ladder.transform.position;
-        Vector3 top = ladder.topPoint != null
-            ? ladder.topPoint.position
-            : bottom;
-
-        float span = top.y - bottom.y;
-        float k = Mathf.Abs(span) > 0.01f ? Mathf.InverseLerp(bottom.y, top.y, y) : 0f;
-        Vector3 point = Vector3.Lerp(bottom, top, Mathf.Clamp01(k));
-        point.y = y;
+        // The controller rests its skin on the floor, and the root is not at its base.
+        CharacterController body = motor.GetCharacterController();
+        float scale = transform.lossyScale.y;
+        point.y = floor + body.skinWidth - (body.center.y - body.height * 0.5f) * scale;
         return point;
     }
 
-    void ApplyClimbFacing(Ladder ladder)
-    {
-        if (ladder == null)
-            return;
+    // ---------- ANIMATOR ----------
 
-        Vector2 face = ladder.GetClimbFacing2D();
-        motor.LockFacing(face);
+    void ShowFacing(Vector2 facing)
+    {
         if (animator == null)
             return;
 
-        animator.SetFloat("MoveX", face.x);
-        animator.SetFloat("MoveY", face.y);
+        animator.SetFloat(MoveXParam, facing.x);
+        animator.SetFloat(MoveYParam, facing.y);
     }
 
-    void PlaceFeet(Vector3 feet)
+    bool PlayState(int state, float normalizedTime)
     {
-        CharacterController cc = motor != null ? motor.GetCharacterController() : null;
-        if (cc == null)
-        {
-            transform.position = feet;
-            return;
-        }
+        if (animator == null || !animator.HasState(0, state))
+            return false;
 
-        if (cc.enabled)
-            cc.enabled = false;
-        transform.position = feet;
-        if (CanDriveController())
-            cc.enabled = true;
-    }
-
-    bool CanDriveController()
-    {
-        var control = GetComponent<PartyMemberControl>();
-        return control == null || control.isControlled;
-    }
-
-    void PlayState(int hash, float normalizedTime)
-    {
-        if (animator != null && hash != 0 && HasState(hash))
-            animator.Play(hash, 0, normalizedTime);
-    }
-
-    int ResolveClimbState()
-    {
-        if (HasState(climbStateHash))
-            return climbStateHash;
-        int fallback = Animator.StringToHash("Climb-Up");
-        return HasState(fallback) ? fallback : 0;
-    }
-
-    int ResolveEndState()
-    {
-        if (HasState(climbEndStateHash))
-            return climbEndStateHash;
-        int fallback = Animator.StringToHash("ClimbEnd");
-        return HasState(fallback) ? fallback : 0;
-    }
-
-    IEnumerator ReenableLadder(Ladder ladderRef, float delay)
-    {
-        yield return new WaitForSeconds(Mathf.Max(0f, delay));
-
-        if (ladderRef != null && ladderRef.ladderTrigger != null)
-            ladderRef.ladderTrigger.enabled = true;
-    }
-
-    float ApplyIgnoreCooldown(Ladder ladder = null)
-    {
-        float duration = ladder != null
-            ? ladder.GetRemountCooldown(ignoreDuration)
-            : ignoreDuration;
-
-        ignoreLadder = true;
-        ignoreTimer = duration;
-        topMountReady = false;
-        return duration;
-    }
-
-    bool HasState(int stateHash)
-    {
-        if (animator == null) return false;
-        return animator.HasState(0, stateHash);
+        animator.Play(state, 0, normalizedTime);
+        animator.Update(0f);
+        return true;
     }
 }

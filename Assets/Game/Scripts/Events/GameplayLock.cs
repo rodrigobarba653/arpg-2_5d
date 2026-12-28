@@ -22,6 +22,7 @@ public static class GameplayLock
         GameplayLockChannels.Menu,
         GameplayLockChannels.Magic,
         GameplayLockChannels.PartySwap,
+        GameplayLockChannels.Enemies,
     };
 
     public static event Action OnChanged;

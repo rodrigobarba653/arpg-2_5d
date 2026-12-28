@@ -38,6 +38,15 @@ public class EnemyPatrol : MonoBehaviour
              "by NavMesh path length (falls back to straight-line distance).")]
     public bool pickNearestOnReturn = true;
 
+    [Tooltip("Seconds without advancing before giving up on the current waypoint and " +
+             "trying the next one (blocked or unreachable). 0 = never give up.")]
+    [Min(0f)]
+    public float stuckTimeout = 2f;
+
+    [Tooltip("Moving at least this far (XZ) counts as advancing and restarts the stuck timer.")]
+    [Min(0.01f)]
+    public float stuckMinProgress = 0.2f;
+
     [Header("Gizmos")]
     public bool drawGizmos = true;
     public Color gizmoColor = new Color(0.2f, 0.8f, 1f, 0.8f);
@@ -48,8 +57,26 @@ public class EnemyPatrol : MonoBehaviour
     bool finished;
     bool wasActiveLastFrame;
     bool preferNearestNextResume;
+    bool waitingAtWaypoint;
+    float stuckTimer;
+    Vector3 stuckAnchor;
 
-    public bool HasRoute => waypoints != null && waypoints.Length > 0;
+    /// <summary>At least one waypoint is assigned; empty slots do not make a route.</summary>
+    public bool HasRoute
+    {
+        get
+        {
+            if (waypoints == null)
+                return false;
+            for (int i = 0; i < waypoints.Length; i++)
+                if (waypoints[i] != null)
+                    return true;
+            return false;
+        }
+    }
+
+    /// <summary>True once a waypoint has been reached since patrol last resumed.</summary>
+    public bool IsOnRoute { get; private set; }
 
     /// <summary>Centroid of valid waypoints, or this transform if none.</summary>
     public Vector3 GetHomePosition()
@@ -84,6 +111,11 @@ public class EnemyPatrol : MonoBehaviour
         {
             finished = false;
             waitTimer = 0f;
+            waitingAtWaypoint = false;
+            IsOnRoute = false;
+            ResetStuck(self.position);
+            // Drop the chase / return path so its "Arrived" is not read as this waypoint's.
+            EnemyNavigation.ResetPath(motor);
 
             if (restartOnResume)
             {
@@ -92,7 +124,7 @@ public class EnemyPatrol : MonoBehaviour
             }
             else if (preferNearestNextResume || pickNearestOnReturn)
             {
-                SelectNearestWaypoint(self.position);
+                SelectNearestWaypoint(motor.FeetPosition);
             }
 
             preferNearestNextResume = false;
@@ -110,6 +142,7 @@ public class EnemyPatrol : MonoBehaviour
         if (wp == null)
         {
             motor.Stop();
+            AdvanceWaypoint();
             return;
         }
 
@@ -118,21 +151,82 @@ public class EnemyPatrol : MonoBehaviour
         float dist = toWp.magnitude;
 
         if (dist <= arriveDistance)
+            waitingAtWaypoint = true;
+
+        if (waitingAtWaypoint)
         {
-            motor.Stop();
-            EnemyNavigation.ResetPath(motor);
-
-            waitTimer -= EnemyClock.deltaTime;
-            if (waitTimer <= 0f)
-                AdvanceWaypoint();
-
+            IsOnRoute = true;
+            TickWait(self, motor);
             return;
         }
 
-        if (EnemyNavigation.TrySteer(motor, self.position, wp.position, out Vector3 moveDir))
+        if (TickStuck(self.position))
+        {
+            motor.Stop();
+            EnemyNavigation.ResetPath(motor);
+            AdvanceWaypoint();
+            return;
+        }
+
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, wp.position);
+
+        // End of the path but not within arriveDistance: the waypoint is off the NavMesh
+        // or cut off. This is as close as it gets, so treat it as reached.
+        if (status == EnemyNavigation.NavStatus.Arrived)
+        {
+            waitingAtWaypoint = true;
+            return;
+        }
+
+        if (!EnemyNavigation.UsesFallback(status))
+            return;
+
+        // No usable NavMesh: physics-probed step toward the waypoint.
+        if (EnemyNavigation.TryUnblockedDir(motor, self.position, toWp, out Vector3 moveDir))
             motor.SetMoveDirection(moveDir);
         else
             motor.Stop();
+    }
+
+    void TickWait(Transform self, EnemyMotor motor)
+    {
+        motor.Stop();
+        EnemyNavigation.ResetPath(motor);
+
+        waitTimer -= EnemyClock.deltaTime;
+        if (waitTimer > 0f)
+            return;
+
+        AdvanceWaypoint();
+        ResetStuck(self.position);
+    }
+
+    /// <summary>True once the body has gone stuckTimeout seconds without advancing.</summary>
+    bool TickStuck(Vector3 position)
+    {
+        if (stuckTimeout <= 0f)
+            return false;
+
+        Vector3 moved = position - stuckAnchor;
+        moved.y = 0f;
+        if (moved.magnitude >= stuckMinProgress)
+        {
+            ResetStuck(position);
+            return false;
+        }
+
+        stuckTimer += EnemyClock.deltaTime;
+        if (stuckTimer < stuckTimeout)
+            return false;
+
+        ResetStuck(position);
+        return true;
+    }
+
+    void ResetStuck(Vector3 position)
+    {
+        stuckTimer = 0f;
+        stuckAnchor = position;
     }
 
     /// <summary>Called by EnemyAI when patrol stops (combat starts, etc).</summary>
@@ -148,6 +242,7 @@ public class EnemyPatrol : MonoBehaviour
     {
         preferNearestNextResume = true;
         wasActiveLastFrame = false;
+        IsOnRoute = false;
     }
 
     public void SelectNearestWaypoint(Vector3 from)
@@ -191,6 +286,7 @@ public class EnemyPatrol : MonoBehaviour
     void AdvanceWaypoint()
     {
         waitTimer = waitAtWaypoint;
+        waitingAtWaypoint = false;
 
         switch (mode)
         {

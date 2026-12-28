@@ -25,6 +25,10 @@ public class PlayTestBootstrapKickstarter : MonoBehaviour
              "work for both a real New Game and Play-testing a level directly.")]
     public string spawnPointId = "new_game";
 
+    [Tooltip("Spells the party starts this play test with, equipped on the first compatible " +
+             "character. Leave empty to earn them in the level.")]
+    public SpellItem[] testSpells;
+
     IEnumerator Start()
     {
         // Let every other Awake in the scene (PartyRoot, SaveManager, etc.)
@@ -51,6 +55,30 @@ public class PlayTestBootstrapKickstarter : MonoBehaviour
         yield return null;
 
         PositionAtSpawnPoint();
+        GrantTestSpells();
+    }
+
+    void GrantTestSpells()
+    {
+        if (testSpells == null) return;
+
+        // Hidden members are included: Jyn is benched when the play test starts.
+        var casters = FindObjectsByType<PlayerMagic>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var spell in testSpells)
+        {
+            if (spell == null) continue;
+
+            foreach (var magic in casters)
+            {
+                if (!magic.IsCompatible(spell)) continue;
+
+                var inventory = magic.GetComponent<PlayerInventory>();
+                if (inventory != null && !inventory.HasItem(spell))
+                    inventory.Add(spell, 1);
+                magic.TryAutoEquip(spell);
+                break;
+            }
+        }
     }
 
     void PositionAtSpawnPoint()

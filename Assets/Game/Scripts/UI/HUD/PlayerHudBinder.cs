@@ -18,6 +18,8 @@ public class PlayerHudBinder : MonoBehaviour
     [Header("Meters")]
     public PipMeterWidget hpMeter;
     public PipMeterWidget mpMeter;
+    [Tooltip("Optional. The life container with the moving liquid.")]
+    public HealthOrbWidget healthOrb;
 
     [Header("Hit Shake")]
     [Tooltip("How far (in UI pixels) the whole frame jitters when HP drops.")]
@@ -33,6 +35,7 @@ public class PlayerHudBinder : MonoBehaviour
     public Color hitFlashColor = new Color(0.890196f, 0.180392f, 0.164706f, 1f);
 
     PlayerHealth boundHealth;
+    Canvas hudCanvas;
     RectTransform rt;
     float shakeTimeLeft;
     Vector2 shakeBasePosition;
@@ -49,6 +52,7 @@ public class PlayerHudBinder : MonoBehaviour
     void Awake()
     {
         rt = transform as RectTransform;
+        hudCanvas = GetComponentInParent<Canvas>().rootCanvas;
     }
 
     void OnEnable()
@@ -75,6 +79,9 @@ public class PlayerHudBinder : MonoBehaviour
 
         TickShake();
         TickHitFlash();
+
+        // The menu shows these values itself, and the HUD would cover its corners.
+        hudCanvas.enabled = MenuManager.Instance == null || !MenuManager.Instance.IsOpen;
     }
 
     void HandleActiveChanged(PlayerHealth _) => RebindToActive();
@@ -90,6 +97,8 @@ public class PlayerHudBinder : MonoBehaviour
         {
             hpMeter?.Clear();
             mpMeter?.Clear();
+            if (healthOrb != null)
+                healthOrb.Clear();
             lastHp = int.MinValue;
             return;
         }
@@ -125,6 +134,8 @@ public class PlayerHudBinder : MonoBehaviour
         lastHp = hp;
 
         hpMeter?.SetValues(hp, boundHealth.maxHealth);
+        if (healthOrb != null)
+            healthOrb.SetValues(hp, boundHealth.maxHealth);
         mpMeter?.SetValues(boundHealth.currentMana, boundHealth.maxMana);
     }
 

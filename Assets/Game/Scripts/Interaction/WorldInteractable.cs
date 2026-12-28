@@ -17,6 +17,11 @@ public class WorldInteractable : MonoBehaviour, IInteractable
     [Min(0.05f)]
     public float interactionRadius = 1.1f;
 
+    public InteractionShape shape = InteractionShape.Cylinder;
+
+    [Tooltip("Cylinder only. Total height, half above and half below the interaction point.")]
+    [Min(0.1f)] public float interactionHeight = InteractionVolume.DefaultHeight;
+
     [Tooltip("Optional point used only for distance checks. Defaults to this transform.")]
     public Transform interactionPoint;
 
@@ -43,6 +48,8 @@ public class WorldInteractable : MonoBehaviour, IInteractable
     public InteractPromptMode PromptMode => promptMode;
     public float DiscoveryRadius => discoveryRadius;
     public float InteractionRadius => interactionRadius;
+    public InteractionShape Shape => shape;
+    public float InteractionHeight => interactionHeight;
 
     public Vector3 InteractionPosition =>
         interactionPoint != null ? interactionPoint.position : transform.position;
@@ -71,6 +78,17 @@ public class WorldInteractable : MonoBehaviour, IInteractable
                 if (eventRunner.executionMode == EventExecutionMode.Once &&
                     eventRunner.HasCompletedOnce)
                     return false;
+
+                // Mirror EventRunner gates so the prompt hides when TryStart would reject.
+                if (eventRunner.conditions != null)
+                {
+                    for (int i = 0; i < eventRunner.conditions.Count; i++)
+                    {
+                        var c = eventRunner.conditions[i];
+                        if (c != null && !c.Evaluate())
+                            return false;
+                    }
+                }
             }
 
             return true;
@@ -162,11 +180,10 @@ public class WorldInteractable : MonoBehaviour, IInteractable
 #if UNITY_EDITOR
     void OnDrawGizmosSelected()
     {
-        Vector3 p = InteractionPosition;
         Gizmos.color = new Color(1f, 0.85f, 0.2f, 0.35f);
-        Gizmos.DrawWireSphere(p, discoveryRadius);
+        InteractionVolume.DrawGizmo(this, discoveryRadius);
         Gizmos.color = new Color(0.2f, 1f, 0.4f, 0.45f);
-        Gizmos.DrawWireSphere(p, interactionRadius);
+        InteractionVolume.DrawGizmo(this, interactionRadius);
     }
 #endif
 }

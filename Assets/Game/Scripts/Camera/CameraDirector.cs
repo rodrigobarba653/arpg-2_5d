@@ -1,6 +1,9 @@
 using System.Collections;
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// Directed shots parented under the gameplay camera so they persist with it.
@@ -46,6 +49,8 @@ public sealed class CameraDirector : MonoBehaviour
     bool moveAim;
     Vector3 moveFromPosition;
     Vector3 moveToPosition;
+    readonly List<Pose> movePath = new List<Pose>(4);
+    readonly List<float> movePathLengths = new List<float>(4);
     Quaternion moveFromRotation;
     Quaternion moveToRotation;
     float moveFromFov;
@@ -67,6 +72,8 @@ public sealed class CameraDirector : MonoBehaviour
     Vector3 focusHoldOffset;
     Quaternion focusHoldRotation;
     CinemachineCamera focusFollowCamera;
+
+    VolumeProfile sharpProfile;
 
     /// <summary>The directed camera currently promoted, or slot A before the first shot.</summary>
     public CinemachineCamera EventCamera => liveCamera != null ? liveCamera : slotA;
@@ -121,6 +128,8 @@ public sealed class CameraDirector : MonoBehaviour
 
     void OnDestroy()
     {
+        if (sharpProfile != null)
+            Destroy(sharpProfile);
         ForceRestoreDefaultBlend();
         ReleaseStandby();
         if (instance == this)
@@ -310,7 +319,12 @@ public sealed class CameraDirector : MonoBehaviour
     /// mixed. A Follow move keeps the same target. Aim mode (marker rotation
     /// or LookAt) is not switched here.
     /// </summary>
-    public bool TryBeginMove(EventRunner runner, CameraShotMarker destination, out string reason)
+    public bool TryBeginMove(EventRunner runner, CameraShotMarker destination, out string reason) =>
+        TryBeginMove(runner, destination, null, out reason);
+
+    /// <param name="through">Optional markers the camera passes through without stopping. Fixed shots only.</param>
+    public bool TryBeginMove(EventRunner runner, CameraShotMarker destination,
+        IReadOnlyList<CameraShotMarker> through, out string reason)
     {
         LastMoveOk = false;
         moveActive = false;
@@ -404,10 +418,66 @@ public sealed class CameraDirector : MonoBehaviour
             }
         }
 
+        BuildMovePath(through);
         moveSerial++;
         moveActive = true;
         reason = null;
         return true;
+    }
+
+    /// <summary>Start, through markers and destination, with the distance travelled at each one.</summary>
+    void BuildMovePath(IReadOnlyList<CameraShotMarker> through)
+    {
+        movePath.Clear();
+        movePathLengths.Clear();
+        if (moveFollow || through == null || through.Count == 0)
+            return;
+
+        AddMovePoint(moveFromPosition, moveFromRotation);
+        for (int i = 0; i < through.Count; i++)
+        {
+            if (through[i] != null)
+                AddMovePoint(through[i].transform.position, through[i].transform.rotation);
+        }
+        AddMovePoint(moveToPosition, moveToRotation);
+    }
+
+    void AddMovePoint(Vector3 position, Quaternion rotation)
+    {
+        float length = movePath.Count == 0
+            ? 0f
+            : movePathLengths[movePath.Count - 1] +
+              Mathf.Max(0.001f, Vector3.Distance(movePath[movePath.Count - 1].position, position));
+        movePath.Add(new Pose(position, rotation));
+        movePathLengths.Add(length);
+    }
+
+    /// <summary>Smooth curve through every point of the path, at an even pace along it.</summary>
+    Pose EvaluateMovePath(float t)
+    {
+        int last = movePath.Count - 1;
+        float distance = Mathf.Clamp01(t) * movePathLengths[last];
+        int i = 0;
+        while (i < last - 1 && distance > movePathLengths[i + 1])
+            i++;
+
+        float span = movePathLengths[i + 1] - movePathLengths[i];
+        float u = Mathf.Clamp01((distance - movePathLengths[i]) / span);
+        float u2 = u * u;
+        float u3 = u2 * u;
+        Vector3 position =
+            (2f * u3 - 3f * u2 + 1f) * movePath[i].position +
+            (u3 - 2f * u2 + u) * span * MovePathTangent(i) +
+            (3f * u2 - 2f * u3) * movePath[i + 1].position +
+            (u3 - u2) * span * MovePathTangent(i + 1);
+        return new Pose(position, Quaternion.Slerp(movePath[i].rotation, movePath[i + 1].rotation, u));
+    }
+
+    Vector3 MovePathTangent(int i)
+    {
+        int a = Mathf.Max(0, i - 1);
+        int b = Mathf.Min(movePath.Count - 1, i + 1);
+        return (movePath[b].position - movePath[a].position) / (movePathLengths[b] - movePathLengths[a]);
     }
 
     public void InvalidateMove()
@@ -678,6 +748,7 @@ public sealed class CameraDirector : MonoBehaviour
     void ApplyFollow(CinemachineCamera cam, Transform target)
     {
         CopyChannelAndLens(cam, false, 45f);
+        SetDepthOfField(cam, false);
         SetBody(cam, followEnabled: true, aimEnabled: true);
         var sourceFollow = gameplay != null ? gameplay.GetComponent<CinemachineFollow>() : null;
         var follow = cam.GetComponent<CinemachineFollow>();
@@ -711,6 +782,7 @@ public sealed class CameraDirector : MonoBehaviour
         Vector3 worldOffset)
     {
         CopyChannelAndLens(cam, false, 45f);
+        SetDepthOfField(cam, false);
         SetBody(cam, followEnabled: false, aimEnabled: false);
 
         cam.Follow = null;
@@ -749,6 +821,7 @@ public sealed class CameraDirector : MonoBehaviour
     void ApplyMarkerFollow(CinemachineCamera cam, CameraShotMarker marker)
     {
         CopyChannelAndLens(cam, marker.overrideFieldOfView, marker.fieldOfView);
+        SetDepthOfField(cam, marker.disableDepthOfField);
         var target = marker.followTarget != null ? marker.followTarget : marker.transform;
         var look = marker.lookAt != null ? marker.lookAt : target;
         SetBody(cam, followEnabled: true, aimEnabled: true);
@@ -778,12 +851,35 @@ public sealed class CameraDirector : MonoBehaviour
     void ApplyFixed(CinemachineCamera cam, CameraShotMarker marker)
     {
         CopyChannelAndLens(cam, marker.overrideFieldOfView, marker.fieldOfView);
+        SetDepthOfField(cam, marker.disableDepthOfField);
         bool aim = marker.lookAt != null;
         SetBody(cam, followEnabled: false, aimEnabled: aim);
         cam.Follow = null;
         cam.LookAt = aim ? marker.lookAt : null;
         cam.transform.SetPositionAndRotation(
             marker.transform.position, marker.transform.rotation);
+    }
+
+    /// <summary>Overrides the level's depth of field while this camera is live. Blends with it.</summary>
+    void SetDepthOfField(CinemachineCamera cam, bool disabled)
+    {
+        var settings = cam.GetComponent<CinemachineVolumeSettings>();
+        if (settings == null)
+        {
+            if (!disabled)
+                return;
+            settings = cam.gameObject.AddComponent<CinemachineVolumeSettings>();
+        }
+
+        if (disabled && sharpProfile == null)
+        {
+            sharpProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            sharpProfile.name = "Event Shot Without Depth Of Field";
+            sharpProfile.Add<DepthOfField>().mode.Override(DepthOfFieldMode.Off);
+        }
+
+        settings.Profile = disabled ? sharpProfile : null;
+        settings.enabled = disabled;
     }
 
     void CopyChannelAndLens(CinemachineCamera cam, bool overrideFov, float fieldOfView)
@@ -835,9 +931,13 @@ public sealed class CameraDirector : MonoBehaviour
             return false;
         }
 
-        liveCamera.transform.position = Vector3.Lerp(moveFromPosition, moveToPosition, t);
+        Pose pose = movePath.Count > 2
+            ? EvaluateMovePath(t)
+            : new Pose(Vector3.Lerp(moveFromPosition, moveToPosition, t),
+                Quaternion.Slerp(moveFromRotation, moveToRotation, t));
+        liveCamera.transform.position = pose.position;
         if (!moveAim)
-            liveCamera.transform.rotation = Quaternion.Slerp(moveFromRotation, moveToRotation, t);
+            liveCamera.transform.rotation = pose.rotation;
         SetMoveFov(t);
         return true;
     }
@@ -910,6 +1010,9 @@ public sealed class CameraDirector : MonoBehaviour
     void Bind(CinemachineCamera gameplayCamera)
     {
         gameplay = gameplayCamera;
+        // Never under the gameplay camera: it would drag a fixed shot along with the player.
+        if (transform.IsChildOf(gameplay.transform))
+            transform.SetParent(gameplay.transform.parent, false);
         EnsureEventImpulseListener(gameplayCamera.gameObject);
         slotA = EnsureSlot("VCam_Event");
         slotB = EnsureSlot("VCam_Event_B");

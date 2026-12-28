@@ -122,21 +122,6 @@ public class EnemyAttackScheduler : MonoBehaviour
         }
     }
 
-    public bool IsReserved(Object attacker)
-    {
-        if (attacker == null) return false;
-
-        for (int i = 0; i < active.Count; i++)
-        {
-            if (active[i].attacker == attacker)
-                return true;
-        }
-
-        return false;
-    }
-
-    public int ActiveCount => active.Count;
-
     public static void ReleaseIfExists(Object attacker)
     {
         if (_instance != null)

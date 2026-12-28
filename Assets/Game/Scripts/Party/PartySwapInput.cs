@@ -1,31 +1,50 @@
+using System.Collections.Generic;
+using Mathra.Visibility;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Listens for the swap-character input (e.g. L2 on gamepad, Q on keyboard)
-/// and calls Party.SwapNext() if the cooldown allows it. If the menu is open
-/// or the game is paused, the input is ignored.
+/// Changing the controlled character. Holding the swap button (L1 / Q) slows the game down and
+/// opens the selector; left and right move through the party. Letting go, or running out of
+/// time, keeps the highlighted character: the old sprite dissolves, the new one forms, and the
+/// game goes back to normal speed.
 ///
-/// Place one of these on the PartyRoot (or anywhere persistent). Set the
-/// InputActionReference in the Inspector — bind it to whatever buttons you
-/// want via your input actions asset.
+/// All of it is paid with one charge. It drains while the selector is open, a change empties it,
+/// closing without a change costs at least <see cref="unusedCost"/>, and it has to be full again
+/// before the next use.
+///
+/// The UI (<see cref="PartySelectorHud"/>, <see cref="PartySwapMeter"/>) only reads this.
 /// </summary>
 public class PartySwapInput : MonoBehaviour
 {
+    enum State { Idle, Selecting, Dissolving, Forming }
+
+    const GameplayLockChannels HeldChannels =
+        GameplayLockChannels.PlayerInput | GameplayLockChannels.Interact | GameplayLockChannels.Magic;
+
+    public static PartySwapInput Instance { get; private set; }
+
     [Header("Input")]
-    [Tooltip("InputAction asset reference. Bind L2 / Q / etc. inside the asset.")]
+    [Tooltip("Held to open the selector (L1 / Q).")]
     public InputActionReference swapAction;
 
-    [Header("Cooldown")]
-    [Tooltip("Seconds between swaps. Applied to Party.SwapCooldown on Awake.")]
-    public float cooldownSeconds = 1f;
+    [Header("Selector")]
+    [Tooltip("Game speed while choosing.")]
+    [Range(0.02f, 1f)] public float slowMotionScale = 0.12f;
 
-    [Header("Behaviour")]
-    [Tooltip("Block the swap while the menu is open.")]
-    public bool blockWhileMenuOpen = true;
+    [Tooltip("Real seconds a full charge lasts with the selector open.")]
+    [Min(0.1f)] public float selectSeconds = 2f;
 
-    [Tooltip("Block the swap while the game is paused (Time.timeScale = 0).")]
-    public bool blockWhilePaused = true;
+    [Tooltip("Seconds of play to refill the whole charge.")]
+    [Min(0.1f)] public float refillSeconds = 5f;
+
+    [Tooltip("Least part of the charge spent by closing the selector without a change.")]
+    [Range(0f, 1f)] public float unusedCost = 0.5f;
+
+    [Header("Change")]
+    [Tooltip("Real seconds the old sprite takes to dissolve, and the new one to form.")]
+    [Min(0.01f)] public float dissolveSeconds = 0.35f;
+    [ColorUsage(false, true)] public Color dissolveColor = new Color(0.4f, 0.9f, 0.87f, 1f);
 
     [Header("State Restrictions")]
     [Tooltip("Only allow swap when grounded (no jumping / falling).")]
@@ -61,128 +80,356 @@ public class PartySwapInput : MonoBehaviour
     public bool blockWhileClimbing = true;
 
     [Header("Audio (optional)")]
-    [Tooltip("Played when the swap succeeds.")]
+    [Tooltip("Played when the selector opens.")]
+    public AudioClip openSound;
+
+    [Tooltip("Played when another character is highlighted.")]
+    public AudioClip moveSound;
+
+    [Tooltip("Played when the change is made.")]
     public AudioClip swapSound;
 
-    [Tooltip("Played when the player tries to swap but it's on cooldown.")]
+    [Tooltip("Played when the charge is not full yet.")]
     public AudioClip cooldownDeniedSound;
-
-    [Tooltip("Played when the player tries to swap but the active is in a blocked state " +
-             "(jumping, rolling, attacking, taking damage, swimming).")]
-    public AudioClip stateDeniedSound;
-
-    [Tooltip("Played when the player tries to swap but there's only one member.")]
-    public AudioClip noSecondMemberSound;
 
     [Range(0f, 1f)] public float volume = 1f;
 
-    [Header("Debug")]
-    public bool debugLog = true;
+    static readonly int DissolveAmountId = Shader.PropertyToID("_DissolveAmount");
+    static readonly int DissolveColorId = Shader.PropertyToID("_DissolveColor");
+
+    // Own copy of swapAction. The first party member's PlayerInput uses the same asset and
+    // switches off every action in it when that member goes dormant, which would leave the
+    // swap dead after the first change of character.
+    InputAction hold;
+    InputAction left;
+    InputAction right;
+
+    readonly List<PlayerHealth> candidates = new List<PlayerHealth>();
+    readonly List<SpriteRenderer> dissolving = new List<SpriteRenderer>();
+    readonly List<AXVisibility> silhouettes = new List<AXVisibility>();
+    MaterialPropertyBlock block;
+
+    State state;
+    bool wantsToOpen;
+    float progress;
+    float normalFixedDeltaTime;
+    float groundedSince = -1f;
+
+    /// <summary>0 to 1. The selector opens only at 1.</summary>
+    public float Charge { get; private set; } = 1f;
+
+    /// <summary>Unscaled time of the last press refused because the charge was not full.</summary>
+    public float DeniedTime { get; private set; } = float.NegativeInfinity;
+
+    public bool IsSelecting => state == State.Selecting;
+
+    /// <summary>Characters in the selector, in party order.</summary>
+    public IReadOnlyList<PlayerHealth> Candidates => candidates;
+
+    public int SelectedIndex { get; private set; }
 
     void Awake()
     {
-        Party.SwapCooldown = cooldownSeconds;
+        normalFixedDeltaTime = Time.fixedDeltaTime;
+        block = new MaterialPropertyBlock();
+
+        if (swapAction != null && swapAction.action != null)
+            hold = swapAction.action.Clone();
+        else
+            Debug.LogWarning("[PartySwapInput] No swapAction assigned.", this);
+
+        left = Direction("SelectLeft", "<Gamepad>/dpad/left", "<Gamepad>/leftStick/left",
+            "<Keyboard>/leftArrow", "<Keyboard>/a");
+        right = Direction("SelectRight", "<Gamepad>/dpad/right", "<Gamepad>/leftStick/right",
+            "<Keyboard>/rightArrow", "<Keyboard>/d");
     }
 
-    float groundedSince = -1f;
-
-    void Update()
+    static InputAction Direction(string name, params string[] bindings)
     {
-        // Track how long the active player has been continuously grounded so
-        // we can require a brief settle after landing before allowing swap.
-        var active = Party.Active;
-        bool grounded = false;
-        if (active != null)
-        {
-            var jump = active.GetComponent<PlayerJump>();
-            if (jump != null) grounded = jump.IsGrounded;
-            else
-            {
-                var motor = active.GetComponent<PlayerMotor>();
-                if (motor != null) grounded = motor.IsGrounded();
-            }
-        }
-
-        if (grounded)
-        {
-            if (groundedSince < 0f) groundedSince = Time.unscaledTime;
-        }
-        else
-        {
-            groundedSince = -1f;
-        }
+        var action = new InputAction(name, InputActionType.Button);
+        for (int i = 0; i < bindings.Length; i++)
+            action.AddBinding(bindings[i]);
+        return action;
     }
 
     void OnEnable()
     {
-        if (swapAction != null && swapAction.action != null)
-        {
-            swapAction.action.performed += OnSwapPerformed;
-            swapAction.action.Enable();
-        }
-        else
-        {
-            Debug.LogWarning("[PartySwapInput] No swapAction assigned. " +
-                             "Drag an InputActionReference into the Inspector.", this);
-        }
+        // A duplicate PartyRoot is destroyed right after waking up: it must not take the place.
+        if (Instance == null)
+            Instance = this;
+        hold?.Enable();
+        left.Enable();
+        right.Enable();
     }
 
     void OnDisable()
     {
-        if (swapAction != null && swapAction.action != null)
+        hold?.Disable();
+        left.Disable();
+        right.Disable();
+        End();
+        if (Instance == this)
+            Instance = null;
+    }
+
+    void OnDestroy()
+    {
+        hold?.Dispose();
+        left.Dispose();
+        right.Dispose();
+    }
+
+    void Update()
+    {
+        TrackGrounded();
+
+        if (GamePause.IsPaused)
         {
-            swapAction.action.performed -= OnSwapPerformed;
-            swapAction.action.Disable();
+            wantsToOpen = false;
+            if (state == State.Selecting)
+                CloseUnused();
+            return;
+        }
+
+        switch (state)
+        {
+            case State.Idle:
+                Charge = Mathf.MoveTowards(Charge, 1f, Time.deltaTime / refillSeconds);
+                UpdateOpening();
+                break;
+            case State.Selecting:
+                UpdateSelecting();
+                break;
+            default:
+                UpdateChange();
+                break;
+        }
+
+        if (state != State.Idle)
+            SetTimeScale(slowMotionScale);
+    }
+
+    // ---------- SELECTOR ----------
+
+    void UpdateOpening()
+    {
+        if (hold == null)
+            return;
+
+        if (hold.WasPressedThisFrame())
+        {
+            wantsToOpen = Charge >= 1f;
+            if (!wantsToOpen && Party.MemberCount > 1)
+            {
+                DeniedTime = Time.unscaledTime;
+                Play(cooldownDeniedSound);
+            }
+        }
+
+        if (!hold.IsPressed())
+            wantsToOpen = false;
+
+        // Pressed a moment too early (landing, end of an attack): opens as soon as it can.
+        if (wantsToOpen && CanOpen())
+            Open();
+    }
+
+    bool CanOpen()
+    {
+        if (MenuManager.Instance != null && MenuManager.Instance.IsOpen)
+            return false;
+        if (GameplayLock.IsLocked(GameplayLockChannels.PartySwap | GameplayLockChannels.PlayerInput))
+            return false;
+        if (GetStateBlockReason() != null)
+            return false;
+
+        CollectCandidates();
+        return candidates.Count > 1 && SelectedIndex >= 0;
+    }
+
+    void CollectCandidates()
+    {
+        candidates.Clear();
+        var members = Party.Members;
+        for (int i = 0; i < members.Count; i++)
+        {
+            if (members[i] != null && members[i].currentHealth > 0)
+                candidates.Add(members[i]);
+        }
+        SelectedIndex = candidates.IndexOf(Party.Active);
+    }
+
+    void Open()
+    {
+        wantsToOpen = false;
+        state = State.Selecting;
+        GameplayLock.Acquire(this, HeldChannels);
+        Play(openSound);
+    }
+
+    void UpdateSelecting()
+    {
+        PlayerHealth active = Party.Active;
+        bool interrupted = active == null || active.currentHealth <= 0 || active.isTakingDamage
+            || GameplayLock.IsLocked(GameplayLockChannels.PartySwap)
+            || (MenuManager.Instance != null && MenuManager.Instance.IsOpen);
+        if (interrupted)
+        {
+            CloseUnused();
+            return;
+        }
+
+        Charge = Mathf.Max(0f, Charge - Time.unscaledDeltaTime / selectSeconds);
+
+        int step = (right.WasPressedThisFrame() ? 1 : 0) - (left.WasPressedThisFrame() ? 1 : 0);
+        if (step != 0)
+        {
+            SelectedIndex = (SelectedIndex + step + candidates.Count) % candidates.Count;
+            Play(moveSound);
+        }
+
+        if (hold.IsPressed() && Charge > 0f)
+            return;
+
+        PlayerHealth chosen = candidates[SelectedIndex];
+        if (chosen == null || chosen == active)
+            CloseUnused();
+        else
+            BeginChange(active);
+    }
+
+    void CloseUnused()
+    {
+        Charge = Mathf.Min(Charge, 1f - unusedCost);
+        End();
+    }
+
+    // ---------- CHANGE ----------
+
+    void BeginChange(PlayerHealth from)
+    {
+        Charge = 0f;
+        progress = 0f;
+        state = State.Dissolving;
+        CollectSprites(from);
+        Play(swapSound);
+    }
+
+    void UpdateChange()
+    {
+        progress += Time.unscaledDeltaTime / dissolveSeconds;
+
+        if (state == State.Dissolving)
+        {
+            PlayerHealth active = Party.Active;
+            PlayerHealth chosen = candidates[SelectedIndex];
+            if (active == null || active.currentHealth <= 0 || chosen == null)
+            {
+                End();
+                return;
+            }
+
+            SetDissolve(Mathf.Clamp01(progress));
+            if (progress < 1f)
+                return;
+
+            // The old sprite is gone. Leave it whole for the next time it is shown.
+            ReleaseSprites();
+            CollectSprites(chosen);
+            SetDissolve(1f);
+            Party.SetActive(chosen);
+            state = State.Forming;
+            progress = 0f;
+            return;
+        }
+
+        SetDissolve(1f - Mathf.Clamp01(progress));
+        if (progress >= 1f)
+            End();
+    }
+
+    void CollectSprites(PlayerHealth member)
+    {
+        member.GetComponentsInChildren(true, dissolving);
+
+        // The silhouette seen through walls draws the whole sprite, dissolved or not. Its
+        // component can be on another party member: what counts is the sprite it draws.
+        for (int i = 0; i < Party.Members.Count; i++)
+        {
+            foreach (var silhouette in Party.Members[i].GetComponentsInChildren<AXVisibility>(true))
+            {
+                if (!silhouette.enabled || !dissolving.Contains(silhouette.ax))
+                    continue;
+                silhouette.enabled = false;
+                silhouettes.Add(silhouette);
+            }
         }
     }
 
-    void OnSwapPerformed(InputAction.CallbackContext ctx)
+    void ReleaseSprites()
     {
-        if (blockWhileMenuOpen && MenuManager.Instance != null && MenuManager.Instance.IsOpen)
-            return;
+        SetDissolve(0f);
+        dissolving.Clear();
 
-        if (blockWhilePaused && GamePause.IsPaused)
-            return;
-
-        if (GameplayLock.IsLocked(GameplayLockChannels.PartySwap))
-            return;
-
-        if (Party.MemberCount < 2)
+        for (int i = 0; i < silhouettes.Count; i++)
         {
-            if (debugLog) Debug.Log("[PartySwapInput] Only one party member — nothing to swap to.");
-            if (noSecondMemberSound != null)
-                AudioManager.Play2DOrFallback(noSecondMemberSound, volume);
-            return;
+            if (silhouettes[i] != null)
+                silhouettes[i].enabled = true;
         }
+        silhouettes.Clear();
+    }
 
-        if (!Party.CanSwap)
+    void SetDissolve(float amount)
+    {
+        for (int i = 0; i < dissolving.Count; i++)
         {
-            if (debugLog) Debug.Log($"[PartySwapInput] Swap on cooldown ({Party.SwapCooldownRemaining:0.00}s remaining).");
-            if (cooldownDeniedSound != null)
-                AudioManager.Play2DOrFallback(cooldownDeniedSound, volume);
-            return;
-        }
+            if (dissolving[i] == null)
+                continue;
 
-        // Verify the active player isn't in a state that should block the swap.
-        string blockReason = GetStateBlockReason();
-        if (blockReason != null)
-        {
-            if (debugLog) Debug.Log($"[PartySwapInput] Swap blocked — {blockReason}.");
-            if (stateDeniedSound != null)
-                AudioManager.Play2DOrFallback(stateDeniedSound, volume);
-            return;
+            dissolving[i].GetPropertyBlock(block);
+            block.SetFloat(DissolveAmountId, amount);
+            block.SetColor(DissolveColorId, dissolveColor);
+            dissolving[i].SetPropertyBlock(block);
         }
+    }
 
-        if (Party.SwapNext())
-        {
-            if (debugLog)
-            {
-                string newName = Party.Active != null ? Party.Active.name : "?";
-                Debug.Log($"[PartySwapInput] Swapped to '{newName}'.");
-            }
-            if (swapSound != null)
-                AudioManager.Play2DOrFallback(swapSound, volume);
-        }
+    /// <summary>Back to normal play from any state.</summary>
+    void End()
+    {
+        if (state == State.Idle)
+            return;
+
+        state = State.Idle;
+        ReleaseSprites();
+        SetTimeScale(1f);
+        GameplayLock.Release(this);
+    }
+
+    // ---------- SHARED ----------
+
+    void SetTimeScale(float scale)
+    {
+        // While paused the time scale belongs to GamePause, which puts it back to 1.
+        if (!GamePause.IsPaused)
+            Time.timeScale = scale;
+        Time.fixedDeltaTime = normalFixedDeltaTime * scale;
+    }
+
+    void Play(AudioClip clip)
+    {
+        if (clip != null)
+            AudioManager.Play2DOrFallback(clip, volume);
+    }
+
+    /// <summary>How long the active player has been on the ground without a break.</summary>
+    void TrackGrounded()
+    {
+        var active = Party.Active;
+        var jump = active != null ? active.GetComponent<PlayerJump>() : null;
+        if (jump == null || !jump.IsGrounded)
+            groundedSince = -1f;
+        else if (groundedSince < 0f)
+            groundedSince = Time.unscaledTime;
     }
 
     /// <summary>

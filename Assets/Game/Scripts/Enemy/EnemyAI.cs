@@ -16,69 +16,6 @@ public class EnemyAI : MonoBehaviour
 {
     public EnemyMotor motor;
     public Transform player;
-    Animator animator;
-
-    EnemyCombatController melee;
-    EnemyRangedCombatController ranged;
-    EnemyPatrol patrol;
-    EnemyReactionChart reactions;
-
-    [Header("Behavior")]
-    [Tooltip("If true, this enemy only walks its EnemyPatrol route. Never notices, " +
-             "chases, or attacks the player. Use for ambient NPCs (e.g. a Soldier that just paces).")]
-    public bool patrolOnly;
-
-    [Header("Distances")]
-    [Tooltip("Notice range in the front half. The back half uses Detect Back Distance.")]
-    public float detectDistance = 6f;
-
-    [Tooltip("Notice range in the back half. Kept shorter than the front so the enemy is easier to approach from behind.")]
-    public float detectBackDistance = 3f;
-
-    [Tooltip("After the enemy has noticed the player, they keep chasing until the player is this far away.")]
-    public float disengageDistance = 12f;
-
-    [Header("Detection Share")]
-    [Tooltip("When this enemy spots the player itself, tell nearby allies so they can join the fight.")]
-    public bool broadcastDetection = true;
-
-    [Tooltip("When a nearby ally spots the player, join the chase even if this enemy has not seen them yet. " +
-             "Off = indifferent (keeps patrol until it notices the player on its own).")]
-    public bool shareDetection = true;
-
-    [Tooltip("Max planar distance between allies for a detection to be shared. Not scene-wide.")]
-    public float detectionShareRadius = 12f;
-
-    [Tooltip("How long an ally-call chase can last before requiring a real re-detect / disengage check.")]
-    public float allyCallDuration = 8f;
-
-    [Tooltip("Alert duration multiplier when joining because an ally spotted the player.")]
-    [Range(0f, 1f)]
-    public float allyCallAlertScale = 0.45f;
-
-    [Tooltip("Orbit radius. The enemy only approaches until it reaches this, then strafes here and the attack countdown starts. A reaction takes over before that countdown fires.")]
-    public float stopDistance = 1.5f;
-
-    [Tooltip("If true, this enemy takes a slot on a circle around the player " +
-             "(shared with every other engaging enemy of the same target) " +
-             "instead of pathing straight to the player's exact position. " +
-             "Stops enemies from stacking on top of each other when several " +
-             "are chasing at once. Disable for enemies that should always " +
-             "approach head-on (e.g. a solo boss).")]
-    public bool surroundPlayer = true;
-
-    [Header("Pack Spacing")]
-    [Tooltip("While orbiting/strafing, ease away from allies that get too close. " +
-             "Does not fight approach/rush toward the player. Off = allowed to clump.")]
-    public bool preferSeparation = true;
-
-    [Tooltip("Comfort bubble. Outside this distance: no separation force (the cushion). " +
-             "Inside: soft push that grows as they overlap.")]
-    public float separationComfort = 1.2f;
-
-    [Tooltip("How strongly the soft push blends into strafe move when fully overlapping.")]
-    [Range(0f, 1.25f)]
-    public float separationWeight = 0.55f;
 
     public enum EngageStyle
     {
@@ -88,70 +25,11 @@ public class EnemyAI : MonoBehaviour
         Push
     }
 
-    [Header("Engage Style")]
-    [Tooltip("Orbit: approach a surround slot, then strafe before attacking. " +
-             "Push: on first detect, one enemy is allowed to rush the player and swing ASAP; " +
-             "other pushers wait in surround so they don't all charge together.")]
-    public EngageStyle engageStyle = EngageStyle.Orbit;
-
-    [Tooltip("How long the opening rush may last before falling back to surround/strafe.")]
-    public float openingRushMaxTime = 2.2f;
-
-    [Tooltip("Alert duration multiplier while claiming an opening rush (Push only).")]
-    [Range(0f, 1f)]
-    public float openingRushAlertScale = 0.3f;
-
-    [Header("Speeds")]
-    [Tooltip("Speed used while patrolling (no player in sight).")]
-    public float patrolSpeed = 1.5f;
-
-    [Tooltip("Speed used while chasing the player. 0 or less = use EnemyMotor.moveSpeed.")]
-    public float chaseSpeed = 0f;
-
-    [Tooltip("Fraction of chase speed when the enemy is not closing in. That covers circling a surround slot, the hold sidestep, and stepping away.")]
-    [Range(0.1f, 1f)]
-    public float strafeSpeedScale = 0.25f;
-
-    [Header("Patrol Leash")]
-    [Tooltip("Max planar distance from the patrol home (waypoint centroid, or spawn) " +
-             "while chasing. Beyond this the enemy abandons the chase and returns. " +
-             "0 disables the leash.")]
-    public float patrolLeashRadius = 18f;
-
-    [Tooltip("Optional override for the leash center. Empty = waypoint centroid, else spawn position.")]
-    public Transform patrolHome;
-
-    [Header("Last Seen")]
-    [Tooltip("How close the enemy must get to a last-seen / trail point before taking the next one.")]
-    public float lastSeenArriveDistance = 0.7f;
-
-    [Tooltip("Seconds to wait on the final last-seen point before giving up and returning to patrol.")]
-    public float lastSeenWait = 0.55f;
-
-    [Tooltip("How often a breadcrumb is dropped while the player is visible.")]
-    public float trailRecordInterval = 0.2f;
-
     public enum DefendCoverage
     {
         Front,
         AllDirections
     }
-
-    [Header("Defense")]
-    [Tooltip("Shows Defend on the reaction chart. A Defend roll raises the guard. Off, and that column is hidden and its points fold back into Hold.")]
-    public bool canDefend = true;
-    [Tooltip("Front blocks the half in front of the direction they set the guard. All Directions blocks a hit from anywhere.")]
-    public DefendCoverage defendCoverage = DefendCoverage.Front;
-
-    [Header("Defense State")]
-    public bool isDefending;
-    public float defendDuration = 1.5f;
-
-    [Tooltip("How long the sprite jitters when a hit is blocked.")]
-    public float blockShakeDuration = 0.22f;
-
-    [Tooltip("How far the sprite jitters, in local units, when a hit is blocked.")]
-    public float blockShakeDistance = 0.24f;
 
     public enum MeleeAttackMode
     {
@@ -169,23 +47,6 @@ public class EnemyAI : MonoBehaviour
         CloseIn
     }
 
-    [Header("Melee Attack")]
-    [Tooltip("Yes swings at the melee attack distance. Only When Close swings inside Melee Close Distance. No never swings.")]
-    public MeleeAttackMode meleeAttack = MeleeAttackMode.Yes;
-
-    [Tooltip("Swing range when Melee Attack is Only When Close.")]
-    public float meleeCloseDistance = 1.5f;
-
-    [Tooltip("Used when this enemy shoots and can also swing. Keep Distance holds the shoot orbit and melees only if the close reaction says so. Close In chases, shoots every attack while the player is outside the punch, and inside the punch rolls melee or shot from Close In Melee Share.")]
-    public HybridEngage hybridEngage = HybridEngage.KeepDistance;
-
-    [Tooltip("Close In only. Out of every 10 attacks while the player is inside the punch, this many are melee. The rest are shots. Outside the punch every attack is a shot.")]
-    [Range(0, 10)]
-    public int closeInMeleeShare = 7;
-
-    bool hasCloseChoice;
-    bool closeChoiceIsMelee;
-
     public enum LongRangeFireMode
     {
         [InspectorName("Timed")]
@@ -194,12 +55,361 @@ public class EnemyAI : MonoBehaviour
         Reactive
     }
 
-    [Header("Long Range")]
+    [Header("Behavior")]
+    [Tooltip("If true, this enemy only walks its EnemyPatrol route. Never notices, " +
+             "chases, or attacks the player. Use for ambient NPCs (e.g. a Soldier that just paces).")]
+    public bool patrolOnly;
+
+    [Tooltip("If true, this enemy always knows where the player is: no notice cone, " +
+             "no disengage distance. Toggle per enemy in the Inspector.")]
+    public bool alwaysDetectPlayer;
+
+    [Header("Detection")]
+    [Tooltip("Notice range in the front half. The back half uses Detect Back Distance.")]
+    public float detectDistance = 6f;
+
+    [Tooltip("Notice range in the back half. Kept shorter than the front so the enemy is easier to approach from behind.")]
+    public float detectBackDistance = 3f;
+
+    [Tooltip("After the enemy has noticed the player, they keep chasing until the player is this far away.")]
+    public float disengageDistance = 12f;
+
+    [Header("Detection: Alert")]
+    [Tooltip("If true, the enemy freezes and shows alertIcon for alertDuration seconds the first time the player enters detectDistance.")]
+    public bool useAlert = true;
+
+    [Tooltip("Child GameObject (usually a '!' sprite) shown during the alert.")]
+    public GameObject alertIcon;
+
+    public float alertDuration = 1f;
+
+    [Tooltip("Grace time after losing sight before another alert can fire (prevents flicker at the edge of detect range).")]
+    public float reAlertGracePeriod = 0.5f;
+
+    [Tooltip("Time after losing sight (and finishing any combat action) before the enemy " +
+             "returns to non-combat anims (Idle / Move).")]
+    public float combatExitDelay = 3f;
+
+    [Header("Detection: Allies")]
+    [Tooltip("When this enemy spots the player itself, tell nearby allies so they can join the fight.")]
+    public bool broadcastDetection = true;
+
+    [Tooltip("When a nearby ally spots the player, join the chase even if this enemy has not seen them yet. " +
+             "Off = indifferent (keeps patrol until it notices the player on its own).")]
+    public bool shareDetection = true;
+
+    [Tooltip("Max planar distance between allies for a detection to be shared. Not scene-wide.")]
+    public float detectionShareRadius = 12f;
+
+    [Tooltip("How long an ally-call chase can last before requiring a real re-detect / disengage check.")]
+    public float allyCallDuration = 8f;
+
+    [Tooltip("Alert duration multiplier when joining because an ally spotted the player.")]
+    [Range(0f, 1f)]
+    public float allyCallAlertScale = 0.45f;
+
+    [Header("Speeds")]
+    [Tooltip("Speed while walking the route, with no player in sight.")]
+    public float patrolSpeed = 1.5f;
+
+    [Tooltip("Speed while chasing, rushing, or searching for the player. 0 = Move Speed on Enemy Motor.")]
+    public float chaseSpeed = 0f;
+
+    [Tooltip("Speed while returning home to the patrol route. 0 = chaseSpeed if set, else patrolSpeed × 1.5. " +
+             "When the route resumes, patrolSpeed applies again.")]
+    public float returnToPatrolSpeed = 0f;
+
+    [Tooltip("Fraction of chase speed when the enemy is not closing in. That covers circling a surround slot, the hold sidestep, and stepping away.")]
+    [Range(0.1f, 1f)]
+    public float strafeSpeedScale = 0.25f;
+
+    [Header("Movement: Around The Player")]
+    [Tooltip("Orbit radius. The enemy only approaches until it reaches this, then strafes here and the attack countdown starts. A reaction takes over before that countdown fires.")]
+    public float stopDistance = 1.5f;
+
+    [Tooltip("If true, this enemy takes a slot on a circle around the player " +
+             "(shared with every other engaging enemy of the same target) " +
+             "instead of pathing straight to the player's exact position. " +
+             "Stops enemies from stacking on top of each other when several " +
+             "are chasing at once. Disable for enemies that should always " +
+             "approach head-on (e.g. a solo boss).")]
+    public bool surroundPlayer = true;
+
+    [Tooltip("Orbit: approach a surround slot, then strafe before attacking. " +
+             "Push: on first detect, one enemy is allowed to rush the player and swing ASAP; " +
+             "other pushers wait in surround so they don't all charge together.")]
+    public EngageStyle engageStyle = EngageStyle.Orbit;
+
+    [Tooltip("How long the opening rush may last before falling back to surround/strafe.")]
+    public float openingRushMaxTime = 2.2f;
+
+    [Tooltip("Alert duration multiplier while claiming an opening rush (Push only).")]
+    [Range(0f, 1f)]
+    public float openingRushAlertScale = 0.3f;
+
+    [Header("Movement: Spacing Between Allies")]
+    [Tooltip("While orbiting/strafing, ease away from allies that get too close. " +
+             "Does not fight approach/rush toward the player. Off = allowed to clump.")]
+    public bool preferSeparation = true;
+
+    [Tooltip("Comfort bubble. Outside this distance: no separation force (the cushion). " +
+             "Inside: soft push that grows until the bodies touch. Measured between " +
+             "centers, so it must be larger than both body radii added together.")]
+    public float separationComfort = 1.2f;
+
+    [Tooltip("How strongly the soft push blends into strafe move when the bodies touch.")]
+    [Range(0f, 1.25f)]
+    public float separationWeight = 0.55f;
+
+    [Header("Movement: Player Lost")]
+    [Tooltip("How close the enemy must get to a last-seen / trail point before taking the next one.")]
+    public float lastSeenArriveDistance = 0.7f;
+
+    [Tooltip("Seconds to wait on the final last-seen point before giving up and returning to patrol.")]
+    public float lastSeenWait = 0.55f;
+
+    [Tooltip("How often a breadcrumb is dropped while the player is visible.")]
+    public float trailRecordInterval = 0.2f;
+
+    [Tooltip("When off, chase never steers to PlayerBreadcrumbTrail — live target / last-seen / home trail only.")]
+    public bool followPlayerBreadcrumbs = false;
+
+    [Tooltip("Start following crumbs when planar distance exceeds this.")]
+    public float breadcrumbFollowDistance = 4f;
+
+    [Tooltip("Also start crumbs when a mesh/collider blocks the bee-line to the player.")]
+    public bool breadcrumbFollowWhenOccluded = true;
+
+    [Tooltip("Must stay this close (× Follow Distance) with clear LOS before leaving crumbs for direct chase.")]
+    [Range(0.3f, 1f)]
+    public float breadcrumbReleaseDistanceScale = 0.65f;
+
+    [Tooltip("Seconds of clear+close required before switching from crumbs back to direct chase.")]
+    public float breadcrumbReleaseHold = 0.45f;
+
+    [Tooltip("After the player leaves detect range (once discovered), keep following their breadcrumbs for this long. 0 disables.")]
+    public float breadcrumbPursueAfterLostDuration = 2.5f;
+
+    [Header("Movement: Return To Patrol")]
+    [Tooltip("Max planar distance from the patrol home (waypoint centroid, or spawn) " +
+             "while chasing. Beyond this the enemy abandons the chase and returns. " +
+             "0 disables the leash.")]
+    public float patrolLeashRadius = 18f;
+
+    [Tooltip("Optional override for the leash center. Empty = waypoint centroid, else spawn position.")]
+    public Transform patrolHome;
+
+    [Tooltip("While away from patrol, remember own footsteps and walk them back on return. Only used where there is no NavMesh; with one, the agent plans the way home.")]
+    public bool useHomeTrail = true;
+
+    [Tooltip("Seconds between home-trail crumbs while chasing / investigating.")]
+    public float homeTrailRecordInterval = 0.35f;
+
+    [Tooltip("Minimum planar move before a new home crumb is stored.")]
+    public float homeTrailMinMove = 0.45f;
+
+    [Tooltip("How close to a home crumb before advancing to the previous one on the way back.")]
+    public float homeTrailArriveDistance = 0.85f;
+
+    [Header("Attacks: Melee")]
+    [Tooltip("Yes swings at the melee attack distance. Only When Close swings inside Melee Close Distance. No never swings.")]
+    public MeleeAttackMode meleeAttack = MeleeAttackMode.Yes;
+
+    [Tooltip("Swing range when Melee Attack is Only When Close.")]
+    public float meleeCloseDistance = 1.5f;
+
+    [Header("Attacks: Long Range")]
     [Tooltip("Shows the ranged attack and the directional shoot point. Mobile or Fixed stays on the motor.")]
     public bool longRangeAttacker;
 
     [Tooltip("Both modes shoot only after reaching the orbit, on cooldown. A Hold, Step Back, or Defend cancels a shot that has not started. Timed+Reactive also rolls Shoot on the chart.")]
     public LongRangeFireMode longRangeFire = LongRangeFireMode.Timed;
+
+    [Tooltip("Used when this enemy shoots and can also swing. Keep Distance holds the shoot orbit and melees only if the close reaction says so. Close In chases, shoots every attack while the player is outside the punch, and inside the punch rolls melee or shot from Close In Melee Share.")]
+    public HybridEngage hybridEngage = HybridEngage.KeepDistance;
+
+    [Tooltip("Close In only. Out of every 10 attacks while the player is inside the punch, this many are melee. The rest are shots. Outside the punch every attack is a shot.")]
+    [Range(0, 10)]
+    public int closeInMeleeShare = 7;
+
+    [Header("Defense")]
+    [Tooltip("Shows Defend on the reaction chart. A Defend roll raises the guard. Off, and that column is hidden and its points fold back into Hold.")]
+    public bool canDefend = true;
+
+    [Tooltip("Front blocks the half in front of the direction they set the guard. All Directions blocks a hit from anywhere.")]
+    public DefendCoverage defendCoverage = DefendCoverage.Front;
+
+    public float defendDuration = 1.5f;
+
+    [Tooltip("How long the sprite jitters when a hit is blocked.")]
+    public float blockShakeDuration = 0.22f;
+
+    [Tooltip("How far the sprite jitters, in local units, when a hit is blocked.")]
+    public float blockShakeDistance = 0.24f;
+
+    // ---------- Runtime state (shown live by the Inspector, never saved) ----------
+
+    /// <summary>What the body is doing. Exactly one per frame, set by the branch that owns the motor.</summary>
+    public enum Movement
+    {
+        None,
+        PatrolOnly,
+        EventHold,
+        Alert,
+        AlertRush,
+        Attack,
+        Defend,
+        Fixed,
+        ReturnToPatrol,
+        Breadcrumbs,
+        LastSeenTrail,
+        Patrol,
+        OpeningRush,
+        ReactionHold,
+        ReactionStepBack,
+        Strafe,
+        Chase
+    }
+
+    /// <summary>Which setting the current top speed comes from.</summary>
+    public enum SpeedSource
+    {
+        MotorMoveSpeed,
+        Patrol,
+        Chase,
+        ReturnToPatrol
+    }
+
+    public Movement ActiveMovement { get; private set; }
+    public SpeedSource ActiveSpeedSource { get; private set; }
+
+    [System.NonSerialized] public bool isDefending;
+    [System.NonSerialized] public bool isAlerting;
+    [System.NonSerialized] public bool isInCombat;
+
+    public bool IsChasing => chasing;
+    public bool IsReturningToPatrol => returningToPatrol;
+    public bool IsStrafing => strafing;
+    public bool IsOpeningRushing => openingRushing;
+
+    /// <summary>True while patrol-only or an event is holding combat off.</summary>
+    public bool IsCombatSuspended => patrolOnly || IsHeldByEvent;
+
+    /// <summary>Held on its own (Reveal Object) or with every enemy (an event with Stops Enemies).</summary>
+    public bool IsHeldByEvent => combatHeldByEvent || GameplayLock.IsLocked(GameplayLockChannels.Enemies);
+
+    static readonly List<EnemyAI> All = new List<EnemyAI>(32);
+
+    Animator animator;
+    EnemyCombatController melee;
+    EnemyRangedCombatController ranged;
+    EnemyPatrol patrol;
+    EnemyReactionChart reactions;
+
+    /// <summary>
+    /// Set by EventRunner actions (Reveal Enemies). Skips notice/chase/attack while held;
+    /// motor gravity still runs so they can fall into the scene.
+    /// </summary>
+    bool combatHeldByEvent;
+    float eventAlertUntil = -1f;
+    bool skipNextAlert;
+
+    // Detection
+    bool chasing;
+    bool sawPlayerLastFrame;
+    bool wasInsideNoticeShape;
+    bool allyCallActive;
+    float allyCallUntil;
+    float alertEndTime;
+    float nextAlertAllowedTime;
+    float exitCombatAt;
+
+    // Around the player
+    Transform lastRegisteredPlayer; // who we're currently registered with in EnemySurroundGroup
+    bool openingRushing;
+    float openingRushUntil;
+    bool strafing;
+    float strafeSign = 1f;
+    float strafePhase;
+    float strafeFlipAt;
+    float strafeStuck;
+    float approachStuck;
+    Vector3 approachStuckPos;
+
+    // Close In roll
+    bool hasCloseChoice;
+    bool closeChoiceIsMelee;
+
+    // Defense
+    float defendTimer;
+    Vector3 defendFacing;
+    Coroutine blockShakeRoutine;
+    Vector3 blockShakeRestLocal;
+    bool blockShakeHasRest;
+
+    // Player lost
+    bool investigatingLastSeen;
+    float nextTrailRecordTime;
+    float lastSeenWaitTimer;
+    int breadcrumbFollowSeq = -1; // cursor into PlayerBreadcrumbTrail, only advances forward
+    bool followingPlayerBreadcrumbs;
+    float breadcrumbReleaseTimer;
+    float lostDetectBreadcrumbUntil;
+
+    // Return to patrol
+    Vector3 spawnHome;
+    bool returningToPatrol;
+    float nextHomeTrailRecordTime;
+    int homeTrailAge; // crumb being walked to on return: 1 = newest, homeTrail.Count = closest to home
+    float homeTrailStuck;
+    Vector3 homeTrailStuckPos;
+
+    // Where the player was seen, newest first out.
+    readonly PositionTrail sightTrail = new PositionTrail(10);
+
+    // Own footsteps while away from patrol, walked back in reverse on return.
+    readonly PositionTrail homeTrail = new PositionTrail(40);
+
+    // ---------- Tuning shared by several branches (not per enemy) ----------
+
+    /// <summary>Return speed over Patrol Speed when Return To Patrol Speed and Chase Speed are both 0.</summary>
+    public const float ReturnSpeedOverPatrol = 1.5f;
+
+    /// <summary>Extra room past the orbit ring before a strafing enemy counts as outside it.</summary>
+    const float OrbitExitScale = 1.35f;
+    const float OrbitExitPadding = 0.25f;
+    const float OrbitEnterPadding = 0.2f;
+
+    /// <summary>Extra room past the punch before "close" ends, so the edge does not flicker.</summary>
+    const float PunchExitScale = 1.25f;
+    const float PunchExitPadding = 0.15f;
+
+    /// <summary>Strafe: how much is sideways, and how far the ring breathes in and out.</summary>
+    const float StrafeSideWeight = 1.15f;
+    const float StrafeRingMin = 0.94f;
+    const float StrafeRingMax = 1.02f;
+    const float StrafeBreatheRate = 0.35f;
+    const float StrafeFlipCooldown = 0.45f;
+    const float StrafeStuckTime = 0.2f;
+
+    /// <summary>Below this alignment with the player, a move counts as a sidestep and slows down.</summary>
+    const float ClosingInDot = 0.45f;
+
+    /// <summary>Step Back asks the agent for a point this far behind.</summary>
+    const float StepBackProbe = 2f;
+
+    /// <summary>Chasing without advancing: seconds before planning again, and what counts as advancing.</summary>
+    const float ApproachStuckTime = 0.85f;
+    const float ApproachStuckMove = 0.2f;
+
+    /// <summary>The same, while walking back over its own footsteps.</summary>
+    const float HomeTrailStuckTime = 0.55f;
+    const float HomeTrailStuckMove = 0.18f;
+
+    /// <summary>Without a route, this close to the spawn point counts as home.</summary>
+    const float HomeRadius = 1.25f;
+
+    // ---------- Weapon questions shared with the attack controllers and the chart ----------
 
     public bool ReactiveShooter => longRangeAttacker && longRangeFire == LongRangeFireMode.Reactive;
 
@@ -216,6 +426,9 @@ public class EnemyAI : MonoBehaviour
 
         return combat != null ? combat.attackDistance : meleeCloseDistance;
     }
+
+    /// <summary>Distance at which an enemy that was inside punch range counts as out of it.</summary>
+    public static float PunchExitRange(float range) => range * PunchExitScale + PunchExitPadding;
 
     public bool MeleeOwnsDistance(float dist, EnemyCombatController combat)
     {
@@ -259,9 +472,9 @@ public class EnemyAI : MonoBehaviour
         // Combat used to disarm the attack countdown whenever flat/3D distance
         // flickered above the exact orbit — enemies strafed forever without swinging.
         // Stay armed while circling, with a little hysteresis past the ring.
-        if (strafing && dist <= r * 1.35f + 0.25f)
+        if (strafing && dist <= r * OrbitExitScale + OrbitExitPadding)
             return true;
-        return dist <= r + 0.2f;
+        return dist <= r + OrbitEnterPadding;
     }
 
     public bool AttackCommitted()
@@ -274,6 +487,7 @@ public class EnemyAI : MonoBehaviour
     }
 
     public bool CloseInChoseMelee => hasCloseChoice && closeChoiceIsMelee;
+
     public bool CloseInChoseShoot => hasCloseChoice && !closeChoiceIsMelee;
 
     /// <summary>
@@ -289,12 +503,11 @@ public class EnemyAI : MonoBehaviour
         }
 
         float range = MeleeRange(melee);
-        float exitRange = range * 1.25f + 0.15f;
 
         // Latch the roll past the punch edge so a 0.05 m bob does not drop melee.
         if (hasCloseChoice)
         {
-            if (dist > exitRange)
+            if (dist > PunchExitRange(range))
                 hasCloseChoice = false;
             return;
         }
@@ -314,79 +527,42 @@ public class EnemyAI : MonoBehaviour
         hasCloseChoice = false;
     }
 
-    [Header("Alert (Spotted Player)")]
-    [Tooltip("If true, the enemy freezes and shows alertIcon for alertDuration seconds the first time the player enters detectDistance.")]
-    public bool useAlert = true;
-
-    [Tooltip("Child GameObject (usually a '!' sprite) shown during the alert.")]
-    public GameObject alertIcon;
-
-    public float alertDuration = 1f;
-
-    [Tooltip("Grace time after losing sight before another alert can fire (prevents flicker at the edge of detect range).")]
-    public float reAlertGracePeriod = 0.5f;
-
-    public bool isAlerting;
-    float alertEndTime;
-    float nextAlertAllowedTime;
-    bool sawPlayerLastFrame;
-
-    [Header("Combat State")]
-    [Tooltip("Time after losing sight (and finishing any combat action) before the enemy " +
-             "returns to non-combat anims (Idle / Move).")]
-    public float combatExitDelay = 3f;
-
-    [HideInInspector] public bool isInCombat;
-    float exitCombatAt;
-
-    float defendTimer;
-    Vector3 defendFacing;
-    Coroutine blockShakeRoutine;
-    Vector3 blockShakeRestLocal;
-    bool blockShakeHasRest;
-
-    Transform lastRegisteredPlayer; // who we're currently registered with in EnemySurroundGroup
-
-    bool chasing;
-    bool returningToPatrol;
-    bool investigatingLastSeen;
-    bool strafing;
-    float strafeSign = 1f;
-    float strafePhase;
-    float strafeFlipAt;
-    float strafeStuck;
-    float approachStuck;
-    Vector3 approachStuckPos;
-    Vector3 spawnHome;
-
-    const int TrailCapacity = 10;
-    readonly Vector3[] sightTrail = new Vector3[TrailCapacity];
-    int trailCount;
-    int trailHead; // next write index
-    float nextTrailRecordTime;
-    float lastSeenWaitTimer;
-    bool hasLastKnown;
-
-    public bool IsChasing => chasing;
-    public bool IsReturningToPatrol => returningToPatrol;
-    public bool IsStrafing => strafing;
-    public bool IsOpeningRushing => openingRushing;
-
-    bool openingRushing;
-    float openingRushUntil;
-
-    bool allyCallActive;
-    float allyCallUntil;
-
-    static readonly List<EnemyAI> All = new List<EnemyAI>(32);
-
-    void OnEnable()
+    /// <summary>EventRunner hold: clear chase state and stop planar move; gravity still applies.</summary>
+    public void SetCombatHeldByEvent(bool held)
     {
-        if (!All.Contains(this))
-            All.Add(this);
+        combatHeldByEvent = held;
+        if (!held)
+            return;
+
+        ResetEngagement();
+        sawPlayerLastFrame = false;
+
+        if (motor != null)
+        {
+            ResetSpeed();
+            motor.Stop();
+        }
     }
 
-    void TickPatrolOnly()
+    /// <summary>Shows the "!" for a while during an event hold. Only the icon: it does not notice the player.</summary>
+    public void ShowEventAlert(float seconds)
+    {
+        eventAlertUntil = Time.time + Mathf.Max(0f, seconds);
+    }
+
+    /// <summary>
+    /// From now on this enemy knows where the player is at any distance. It attacks as soon as
+    /// nothing holds it, without the spotting pause.
+    /// </summary>
+    public void EngagePlayer()
+    {
+        patrolOnly = false;
+        alwaysDetectPlayer = true;
+        skipNextAlert = true;
+    }
+
+    /// <summary>Forget the fight: no chase, strafe, rush, ally call, trails or surround slot.</summary>
+    void ResetEngagement()
     {
         chasing = false;
         strafing = false;
@@ -395,24 +571,122 @@ public class EnemyAI : MonoBehaviour
         allyCallActive = false;
         EndOpeningRush();
         ClearLastSeen();
+        ClearHomeTrail();
         isInCombat = false;
         approachStuck = 0f;
+        UnregisterSurroundIfAny();
+    }
 
-        if (lastRegisteredPlayer != null)
-        {
-            EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
-            lastRegisteredPlayer = null;
-        }
+    /// <summary>Drop whatever was under way, so no strike or guard stays up during the event.</summary>
+    void BeginEventHold()
+    {
+        sawPlayerLastFrame = false;
 
-        if (motor == null)
-            return;
+        if (melee != null)
+            melee.CancelAttack();
+        if (ranged != null)
+            ranged.CancelAttack();
+        if (isDefending)
+            EndDefense();
+    }
 
-        motor.activeSpeedOverride = patrolSpeed;
+    void TickEventCombatHold()
+    {
+        ResetEngagement();
+
+        if (isAlerting)
+            EndAlert();
+        else
+            SetAlertIcon(Time.time < eventAlertUntil);
+
+        if (motor != null)
+            motor.Stop();
+    }
+
+    void TickPatrolOnly()
+    {
+        ResetEngagement();
+
+        if (motor != null)
+            PatrolOrStand();
+    }
+
+    /// <summary>Walk the route at Patrol Speed, or stand still without one.</summary>
+    void PatrolOrStand()
+    {
+        SetSpeed(SpeedSource.Patrol);
 
         if (patrol != null && patrol.HasRoute)
             patrol.Tick(transform, motor);
         else
             motor.Stop();
+    }
+
+    // ---------- Speed: the only place that decides how fast this enemy moves ----------
+
+    /// <summary>Units per second each speed setting resolves to, fallbacks included.</summary>
+    public float ResolveSpeed(SpeedSource source)
+    {
+        float baseSpeed = motor != null ? motor.moveSpeed : 0f;
+        switch (source)
+        {
+            case SpeedSource.Patrol:
+                return patrolSpeed > 0f ? patrolSpeed : baseSpeed;
+            case SpeedSource.Chase:
+                return chaseSpeed > 0f ? chaseSpeed : baseSpeed;
+            case SpeedSource.ReturnToPatrol:
+                if (returnToPatrolSpeed > 0f)
+                    return returnToPatrolSpeed;
+                return chaseSpeed > 0f ? chaseSpeed : Mathf.Max(patrolSpeed * ReturnSpeedOverPatrol, 0.1f);
+            default:
+                return baseSpeed;
+        }
+    }
+
+    void SetSpeed(SpeedSource source)
+    {
+        ActiveSpeedSource = source;
+        motor.SetSpeed(ResolveSpeed(source));
+    }
+
+    void ResetSpeed()
+    {
+        ActiveSpeedSource = SpeedSource.MotorMoveSpeed;
+        motor.ResetSpeed(strafeSpeedScale);
+    }
+
+    /// <summary>
+    /// Closing in stays at chase speed. Sidesteps, backing away, and orbiting a slot do not.
+    /// Same cap for AI orbit and reaction Hold. Hold can go slower still when the
+    /// chart's hold fraction is below Strafe Speed.
+    /// </summary>
+    public float StrafeScale(bool holding)
+    {
+        float scale = strafeSpeedScale;
+        if (holding && reactions != null)
+            scale = Mathf.Min(scale, reactions.holdStrafeSpeed);
+        return Mathf.Clamp(scale, 0.1f, 1f);
+    }
+
+    void ApplyStrafeSpeed(bool holding = false)
+    {
+        motor.SetStrafeScale(StrafeScale(holding));
+    }
+
+    /// <summary>What moves the body right now. Knockback, hit stun and leaps win over the AI.</summary>
+    public string ActiveMovementLabel
+    {
+        get
+        {
+            if (motor != null)
+            {
+                if (motor.suppressLocomotion) return "Leap (motor suppressed)";
+                if (motor.IsInKnockback()) return "Knockback";
+                if (motor.IsInHitStun()) return "Hit Stun";
+                if (motor.IsMovementLocked()) return "Movement Lock";
+            }
+            return ActiveMovement.ToString();
+        }
     }
 
     void Awake()
@@ -438,23 +712,61 @@ public class EnemyAI : MonoBehaviour
         if (!player)
             player = ResolvePlayerTransform();
 
-        PropagatePlayerToCombat();
-        spawnHome = transform.position;
+        if (player != null)
+            PlayerBreadcrumbTrail.Resolve(player);
 
-        if (alertIcon != null)
-            alertIcon.SetActive(false);
+        PropagatePlayerToCombat();
+        spawnHome = motor != null ? motor.FeetPosition : transform.position;
+
+        ResolveAlertIcon();
+        ApplyAlertIconVisibility(forceHide: true);
     }
 
+    void OnEnable()
+    {
+        if (!All.Contains(this))
+            All.Add(this);
+
+        // Prefab children may start active; keep them off until a real alert.
+        ResolveAlertIcon();
+        if (!useAlert || !isAlerting)
+            ApplyAlertIconVisibility(forceHide: true);
+    }
+
+    void ResolveAlertIcon()
+    {
+        if (alertIcon != null)
+            return;
+
+        const string IconName = "EnemyDetection";
+        Transform found = transform.Find(IconName);
+        for (int i = 0; found == null && i < transform.childCount; i++)
+            found = transform.GetChild(i).Find(IconName);
+
+        if (found != null)
+            alertIcon = found.gameObject;
+    }
+
+    void ApplyAlertIconVisibility(bool forceHide)
+    {
+        SetAlertIcon(!forceHide && useAlert && isAlerting);
+    }
+
+    void SetAlertIcon(bool show)
+    {
+        if (alertIcon != null && alertIcon.activeSelf != show)
+            alertIcon.SetActive(show);
+    }
+
+    /// <summary>The weapons aim at the same player as the brain.</summary>
     void PropagatePlayerToCombat()
     {
-        // Share the resolved Player reference with the combat controllers so
-        // the user doesn't have to assign it twice.
         if (player == null) return;
 
-        if (melee != null && melee.player == null)
+        if (melee != null)
             melee.player = player;
 
-        if (ranged != null && ranged.player == null)
+        if (ranged != null)
             ranged.player = player;
     }
 
@@ -475,35 +787,41 @@ public class EnemyAI : MonoBehaviour
         if (HitStopperManager.Frozen)
             return;
 
+        // Fresh each AI tick; the branch that moves sets its speed below.
+        // Motor.Move already ran this frame on last frame's value.
         if (motor != null)
+            ResetSpeed();
+
+        // Event reveal / cinematic hold: idle (and fall), no notice or attack.
+        if (IsHeldByEvent)
         {
-            motor.speedScale = 1f;
-            // Default strafe cap. Hold can tighten it further before LooseStrafe.
-            motor.strafeSpeedMultiplier = strafeSpeedScale;
-            // Fresh each AI tick; chase/patrol paths set this again below.
-            // Motor.Move already ran this frame on last frame's value.
-            motor.activeSpeedOverride = -1f;
+            if (ActiveMovement != Movement.EventHold)
+                BeginEventHold();
+
+            ActiveMovement = Movement.EventHold;
+            TickEventCombatHold();
+            return;
         }
 
         // Ambient walker: ignore the player completely.
         if (patrolOnly)
         {
+            ActiveMovement = Movement.PatrolOnly;
             TickPatrolOnly();
             return;
         }
 
-        // No player found yet → patrol if we have a route, otherwise stay idle.
-        // (Doesn't return — keeps trying to re-find the player next frame.)
-        if (!player)
+        // Prefer the active party member every tick (swap must not leave a stale Transform).
+        Transform resolvedPlayer = ResolvePlayerTransform();
+        if (resolvedPlayer != null && resolvedPlayer != player)
         {
-            player = ResolvePlayerTransform();
-
-            if (player != null)
-                PropagatePlayerToCombat();
+            player = resolvedPlayer;
+            PropagatePlayerToCombat();
         }
 
         if (!player)
         {
+            ActiveMovement = Movement.PatrolOnly;
             TickPatrolOnly();
             return;
         }
@@ -511,7 +829,7 @@ public class EnemyAI : MonoBehaviour
         if (lastRegisteredPlayer != null && lastRegisteredPlayer != player)
             EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
 
-        float dist = FlatDistance(player.position, transform.position);
+        float dist = EnemyNavigation.FlatDistance(player.position, transform.position);
         TickCloseInMix(dist);
         bool seesPlayer = UpdateChase(player.position, dist);
 
@@ -519,8 +837,7 @@ public class EnemyAI : MonoBehaviour
         bool combatActionActive =
             isAlerting ||
             isDefending ||
-            (melee != null && melee.IsAttacking()) ||
-            (ranged != null && ranged.IsAttacking());
+            AttackCommitted();
 
         if (seesPlayer || combatActionActive)
         {
@@ -543,7 +860,12 @@ public class EnemyAI : MonoBehaviour
             BroadcastDetectionToAllies();
         }
 
-        if (useAlert && justSpotted && !isAlerting && EnemyClock.time >= nextAlertAllowedTime)
+        if (justSpotted && skipNextAlert)
+        {
+            skipNextAlert = false;
+            ApplyAlertIconVisibility(forceHide: true);
+        }
+        else if (useAlert && justSpotted && !isAlerting && EnemyClock.time >= nextAlertAllowedTime)
         {
             float scale = openingRushing ? openingRushAlertScale : 1f;
             StartAlert(alertDuration * scale);
@@ -554,25 +876,19 @@ public class EnemyAI : MonoBehaviour
             // Push rushers keep closing during a short alert instead of freezing.
             if (openingRushing && motor != null && motor.moveType != EnemyMotor.EnemyMoveType.Fixed)
             {
-                if (chaseSpeed > 0f)
-                    motor.activeSpeedOverride = chaseSpeed;
-                else
-                    motor.activeSpeedOverride = -1f;
+                ActiveMovement = Movement.AlertRush;
+                SetSpeed(SpeedSource.Chase);
                 TickOpeningRushApproach();
             }
             else
             {
+                ActiveMovement = Movement.Alert;
                 motor.Stop();
             }
 
             // Even while alerting, Fixed enemies snap to look at the player.
             if (motor != null && motor.moveType == EnemyMotor.EnemyMoveType.Fixed && seesPlayer)
-            {
-                Vector3 toPlayer = player.position - transform.position;
-                toPlayer.y = 0f;
-                if (toPlayer.sqrMagnitude > 0.001f)
-                    motor.RotateToward(toPlayer);
-            }
+                motor.RotateToward(player.position - transform.position);
 
             if (EnemyClock.time >= alertEndTime)
                 EndAlert();
@@ -588,6 +904,7 @@ public class EnemyAI : MonoBehaviour
 
         if (meleeLocking || rangedLocking)
         {
+            ActiveMovement = Movement.Attack;
             motor.Stop();
             return;
         }
@@ -596,6 +913,7 @@ public class EnemyAI : MonoBehaviour
         // frame it ends. The chart samples again on the next frame.
         if (isDefending)
         {
+            ActiveMovement = Movement.Defend;
             defendTimer -= EnemyClock.deltaTime;
             HoldDefendFacing();
 
@@ -621,26 +939,25 @@ public class EnemyAI : MonoBehaviour
         // ranged attacks / defense / hit reactions align correctly.
         if (motor != null && motor.moveType == EnemyMotor.EnemyMoveType.Fixed)
         {
+            ActiveMovement = Movement.Fixed;
             motor.Stop();
 
             if (seesPlayer)
-            {
-                Vector3 toPlayer = player.position - transform.position;
-                toPlayer.y = 0f;
-
-                if (toPlayer.sqrMagnitude > 0.001f)
-                    motor.RotateToward(toPlayer);
-            }
+                motor.RotateToward(player.position - transform.position);
 
             return;
         }
 
         // ===== NORMAL AI (Mobile) =====
+        // Locomotion owners (high → low), one writer per frame:
+        // While still in detect hysteresis (enter notice / exit disengage) → Chase wins.
+        // Only after leaving detect: ReturnToPatrol / breadcrumbs / last-seen / patrol.
+        // Alert / defend / attack already returned above.
 
-        bool hasLos = player != null
-            && EnemyNavigation.HasLineOfSight(transform.position, player.position, transform, player);
+        bool hasLos = EnemyNavigation.HasLineOfSight(transform.position, player.position, transform, player);
+        bool insideNotice = InsideNoticeShape(player.position, dist);
 
-        // While we can see the player, keep a breadcrumb trail on walkable ground.
+        // Player crumbs keep recording on the player; this is the enemy last-seen trail.
         if (seesPlayer && hasLos)
         {
             investigatingLastSeen = false;
@@ -648,48 +965,110 @@ public class EnemyAI : MonoBehaviour
             RecordSighting(player.position);
         }
 
-        // Leash: too far from home while engaged → force return to patrol.
-        if (returningToPatrol || (seesPlayer && IsBeyondPatrolLeash()))
+        if (!followPlayerBreadcrumbs)
         {
-            BeginReturnToPatrol();
+            ClearLostDetectBreadcrumbGrace();
+            StopFollowingPlayerBreadcrumbs();
+        }
+
+        // Edge: left notice cone after being discovered → short exclusive breadcrumb pursue.
+        // Only arms once chase hysteresis has also dropped (seesPlayer false).
+        if (followPlayerBreadcrumbs
+            && !seesPlayer
+            && wasInsideNoticeShape && !insideNotice && (chasing || followingPlayerBreadcrumbs))
+        {
+            float grace = Mathf.Max(0f, breadcrumbPursueAfterLostDuration);
+            if (grace > 0f)
+                lostDetectBreadcrumbUntil = EnemyClock.time + grace;
+        }
+
+        if (insideNotice || seesPlayer)
+            lostDetectBreadcrumbUntil = 0f;
+
+        wasInsideNoticeShape = insideNotice;
+
+        // ===== DETECT HYSTERESIS: CHASE AUTHORITY =====
+        // Enter: InsideNoticeShape (detect front/back). Exit: disengageDistance (UpdateChase).
+        // While seesPlayer, nothing else owns the motor — no leash peel, home return,
+        // last-seen investigate, or player-breadcrumb pursue.
+        // (Always Detect Player counts as seeing, so it never reaches the lost branches.)
+        if (seesPlayer)
+        {
+            returningToPatrol = false;
+            ClearLostDetectBreadcrumbGrace();
+            StopFollowingPlayerBreadcrumbs();
+            investigatingLastSeen = false;
+        }
+
+        // Leash / return only after leaving detect. Never interrupt an active chase.
+        if (!seesPlayer && returningToPatrol)
+        {
+            ActiveMovement = Movement.ReturnToPatrol;
+            lostDetectBreadcrumbUntil = 0f;
             TickReturnToPatrol();
+            return;
+        }
+
+        // Away from home: drop own footsteps for a walkable return path later.
+        if (useHomeTrail && (chasing || followingPlayerBreadcrumbs || investigatingLastSeen
+            || EnemyClock.time < lostDetectBreadcrumbUntil))
+            RecordHomeTrailStep();
+
+        bool lostDetectPursue = followPlayerBreadcrumbs
+            && !seesPlayer
+            && EnemyClock.time < lostDetectBreadcrumbUntil;
+
+        // Exclusive: left detect, follow player breadcrumbs only (no strafe / reactions move).
+        if (lostDetectPursue)
+        {
+            ActiveMovement = Movement.Breadcrumbs;
+            approachStuck = 0f;
+            strafing = false;
+            investigatingLastSeen = false;
+            UnregisterSurroundIfAny();
+
+            if (patrol != null)
+                patrol.OnPatrolPaused();
+
+            SetSpeed(SpeedSource.Chase);
+
+            TickLostDetectBreadcrumbPursue();
             return;
         }
 
         if (!seesPlayer)
         {
             approachStuck = 0f;
-
-            if (lastRegisteredPlayer != null)
-            {
-                EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
-                lastRegisteredPlayer = null;
-            }
+            UnregisterSurroundIfAny();
 
             // Lost detect range: finish the trail / last-seen before resuming patrol.
-            if (hasLastKnown)
+            if (sightTrail.Count > 0)
             {
-                if (chaseSpeed > 0f)
-                    motor.activeSpeedOverride = chaseSpeed;
-                else
-                    motor.activeSpeedOverride = -1f;
+                ActiveMovement = Movement.LastSeenTrail;
+                SetSpeed(SpeedSource.Chase);
 
-                TickFollowLastSeenTrail(lostPlayer: true);
+                TickFollowLastSeenTrail();
                 return;
             }
 
-            motor.activeSpeedOverride = patrolSpeed;
             investigatingLastSeen = false;
+            StopFollowingPlayerBreadcrumbs();
 
-            if (patrol != null && patrol.HasRoute)
-                patrol.Tick(transform, motor);
-            else
-                motor.Stop();
+            // Footsteps left from a chase: not back on the route yet.
+            if (useHomeTrail && homeTrail.Count > 0)
+            {
+                ActiveMovement = Movement.ReturnToPatrol;
+                BeginReturnToPatrol();
+                TickReturnToPatrol();
+                return;
+            }
+
+            ActiveMovement = Movement.Patrol;
+            PatrolOrStand();
             return;
         }
 
-        // Inside detect range → engaging. Tell patrol so it knows to restart later.
-        returningToPatrol = false;
+        // Inside chase/disengage → engaging. Tell patrol so it knows to restart later.
         if (patrol != null)
             patrol.OnPatrolPaused();
 
@@ -699,141 +1078,301 @@ public class EnemyAI : MonoBehaviour
             lastRegisteredPlayer = player;
         }
 
-        // Apply chase speed (or fall back to motor.moveSpeed if not configured).
-        if (chaseSpeed > 0f)
-            motor.activeSpeedOverride = chaseSpeed;
-        else
-            motor.activeSpeedOverride = -1f;
+        SetSpeed(SpeedSource.Chase);
 
-        bool holding = reactions != null && (reactions.CloseActive ? reactions.WantsCloseHold : reactions.WantsHold);
-        bool steppingBack = reactions != null && (reactions.CloseActive ? reactions.WantsCloseStepBack : reactions.WantsStepBack);
+        bool holding = reactions != null && reactions.MoveHold;
+        bool steppingBack = reactions != null && reactions.MoveStepBack;
         float orbit = EngageBand();
 
         if (openingRushing && (EnemyClock.time >= openingRushUntil || holding || steppingBack))
             EndOpeningRush();
 
-        // Push opener: run straight at the player and swing before orbiting.
-        // Only one enemy holds this claim per player (see EnemySurroundGroup).
-        if (openingRushing)
+        // Close-range owners only while still inside notice — outside notice we already
+        // handled lost-detect breadcrumbs above.
+        if (insideNotice)
         {
-            strafing = false;
-            TickOpeningRushApproach();
-            return;
-        }
-
-        // One owner at a time. A committed attack already returned above.
-        // Inside the engage band we ALWAYS orbit/strafe — even if a ring wall
-        // or floor lip broke LOS. Skipping this sent them walking into the player.
-        if (holding)
-        {
-            if (!strafing)
-                BeginStrafe();
-
-            ApplyStrafeSpeed(true);
-            LooseStrafe(player.position, orbit);
-            return;
-        }
-
-        if (steppingBack)
-        {
-            strafing = false;
-            float backTo = stopDistance + reactions.StepBackDistance;
-            if (dist >= backTo)
+            if (openingRushing)
             {
-                motor.Stop();
-                EnemyNavigation.ResetPath(motor);
+                ActiveMovement = Movement.OpeningRush;
+                strafing = false;
+                TickOpeningRushApproach();
                 return;
             }
 
-            Vector3 away = transform.position - player.position;
-            away.y = 0f;
-            ApplyStrafeSpeed(false);
-            if (EnemyNavigation.TrySteer(motor, transform.position, transform.position + away.normalized * 2f, out Vector3 backDir))
-                motor.SetMoveDirection(backDir);
-            else if (EnemyNavigation.TryUnblockedDir(motor, transform.position, away.normalized, out backDir))
-                motor.SetMoveDirection(backDir);
-            else
-                motor.Stop();
-            return;
-        }
-
-        // Stay in the ring while InOrbit hysteresis holds — do not thrash chase↔strafe
-        // when distance flickers around EngageBand.
-        if (strafing && InOrbit(dist))
-        {
-            ApplyStrafeSpeed(false);
-            LooseStrafe(player.position, orbit);
-            return;
-        }
-
-        if (dist <= orbit)
-        {
-            if (!strafing)
-                BeginStrafe();
-
-            ApplyStrafeSpeed(false);
-            LooseStrafe(player.position, orbit);
-            return;
-        }
-
-        // Outside the orbit with no LOS: follow last-seen trail, never the live
-        // player point (thin walls / door frames).
-        if (!hasLos)
-        {
-            strafing = false;
-            if (hasLastKnown)
+            if (holding)
             {
-                TickFollowLastSeenTrail(lostPlayer: false);
+                ActiveMovement = Movement.ReactionHold;
+                if (!strafing)
+                    BeginStrafe();
+
+                ApplyStrafeSpeed(holding: true);
+                LooseStrafe(player.position, orbit);
                 return;
             }
 
-            ApproachByPathCorners(player.position);
-            return;
+            if (steppingBack)
+            {
+                ActiveMovement = Movement.ReactionStepBack;
+                strafing = false;
+                if (dist >= reactions.StepBackUntil)
+                {
+                    motor.Stop();
+                    EnemyNavigation.ResetPath(motor);
+                    return;
+                }
+
+                Vector3 away = transform.position - player.position;
+                away.y = 0f;
+                ApplyStrafeSpeed();
+                if (EnemyNavigation.TrySteer(motor, transform.position, motor.FeetPosition + away.normalized * StepBackProbe, out Vector3 backDir))
+                    motor.SetMoveDirection(backDir);
+                else if (EnemyNavigation.TryUnblockedDir(motor, transform.position, away.normalized, out backDir))
+                    motor.SetMoveDirection(backDir);
+                else
+                    motor.Stop();
+                return;
+            }
+
+            if (dist <= orbit || (strafing && InOrbit(dist)))
+            {
+                ActiveMovement = Movement.Strafe;
+                if (!strafing)
+                    BeginStrafe();
+
+                ApplyStrafeSpeed();
+                LooseStrafe(player.position, orbit);
+                return;
+            }
         }
 
+        // Outside orbit (or outside notice cone but still inside disengage):
+        // chase the live player. Breadcrumbs / last-seen must not own the motor here.
+        ActiveMovement = Movement.Chase;
         strafing = false;
         ApproachChaseTarget(orbit);
     }
 
+    void UnregisterSurroundIfAny()
+    {
+        if (lastRegisteredPlayer == null)
+            return;
+
+        EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
+        lastRegisteredPlayer = null;
+    }
+
+    /// <summary>
+    /// Exclusive motor owner after leaving detect: player breadcrumbs only.
+    /// </summary>
+    void TickLostDetectBreadcrumbPursue()
+    {
+        if (!followingPlayerBreadcrumbs)
+        {
+            followingPlayerBreadcrumbs = true;
+            breadcrumbFollowSeq = -1;
+            breadcrumbReleaseTimer = 0f;
+        }
+
+        if (!TryGetBreadcrumbSteerTarget(out Vector3 crumb))
+        {
+            // No more crumbs — end grace and let next frame go investigate/patrol.
+            lostDetectBreadcrumbUntil = 0f;
+            StopFollowingPlayerBreadcrumbs();
+            motor.Stop();
+            return;
+        }
+
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, crumb);
+        if (EnemyNavigation.UsesFallback(status))
+            ApproachWithoutNavMesh(crumb);
+    }
+
     void ApproachChaseTarget(float orbit)
     {
-        Vector3 targetPos = player.position;
+        Vector3 liveTarget = player.position;
         if (surroundPlayer)
-            targetPos += EnemySurroundGroup.GetSurroundOffset(player, this, orbit);
+            liveTarget += EnemySurroundGroup.GetSurroundOffset(player, this, orbit);
+
+        float distToPlayer = EnemyNavigation.FlatDistance(transform.position, player.position);
+        UpdateBreadcrumbFollowState(distToPlayer, liveTarget);
+
+        Vector3 targetPos = liveTarget;
+
+        // Sticky crumb mode owns the steer target — never blend with live chase.
+        if (followingPlayerBreadcrumbs)
+        {
+            if (TryGetBreadcrumbSteerTarget(out Vector3 crumb))
+            {
+                targetPos = crumb;
+            }
+            else
+            {
+                // Trail empty: drop sticky and fall through to live chase.
+                StopFollowingPlayerBreadcrumbs();
+            }
+        }
+
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, targetPos);
 
         // BattleRing (and any scene without a bake): still close on surround slots
         // with physics probes so we can enter the strafe band.
-        if (!EnemyNavigation.HasAgent(motor))
+        if (EnemyNavigation.UsesFallback(status))
         {
             ApproachWithoutNavMesh(targetPos);
             return;
         }
 
-        if (!EnemyNavigation.SampleReachableFrom(transform.position, targetPos, out targetPos))
-        {
-            // Sample failed (partial mesh, ledge): fall back to probes instead of freezing.
-            ApproachWithoutNavMesh(player.position + (surroundPlayer
-                ? EnemySurroundGroup.GetSurroundOffset(player, this, orbit)
-                : Vector3.zero));
-            return;
-        }
+        // Judge the goal, not the path's current heading: rounding a corner is still
+        // closing in. Only sidestepping to a slot beside the player slows down.
+        if (EnemyNavigation.IsMoving(status) && MoveIsStrafe(targetPos - transform.position))
+            ApplyStrafeSpeed();
 
-        if (EnemyNavigation.TrySteer(motor, transform.position, targetPos, out Vector3 moveDir))
+        TickNavProgress(status);
+    }
+
+    /// <summary>
+    /// Stuck tracking for agent-driven moves. Moving counts only if the body actually
+    /// advances; Pending / Arrived are legitimate pauses, Invalid counts as stuck.
+    /// </summary>
+    void TickNavProgress(EnemyNavigation.NavStatus status)
+    {
+        switch (status)
         {
-            TickApproachStuck(false);
-            if (MoveIsStrafe(moveDir))
-                ApplyStrafeSpeed(false);
-            motor.SetMoveDirection(moveDir);
-        }
-        else
-        {
-            motor.Stop();
-            TickApproachStuck(true);
+            case EnemyNavigation.NavStatus.Pending:
+            case EnemyNavigation.NavStatus.Arrived:
+                TickApproachStuck(false);
+                break;
+            default:
+                TickApproachStuck(true);
+                break;
         }
     }
 
+    void UpdateBreadcrumbFollowState(float distToPlayer, Vector3 liveTarget)
+    {
+        if (!followPlayerBreadcrumbs)
+        {
+            if (followingPlayerBreadcrumbs)
+                StopFollowingPlayerBreadcrumbs();
+            return;
+        }
+
+        bool wantEnter = ShouldEnterBreadcrumbFollow(distToPlayer, liveTarget);
+
+        if (!followingPlayerBreadcrumbs)
+        {
+            breadcrumbReleaseTimer = 0f;
+            if (!wantEnter)
+                return;
+
+            var trail = PlayerBreadcrumbTrail.Resolve(player);
+            if (trail == null || trail.Count <= 0)
+                return;
+
+            followingPlayerBreadcrumbs = true;
+            breadcrumbFollowSeq = -1; // pick closest to last-seen on first query
+            return;
+        }
+
+        // Sticky exit: must be close AND clear for a hold time.
+        if (CanReleaseBreadcrumbFollow(distToPlayer, liveTarget))
+        {
+            breadcrumbReleaseTimer += EnemyClock.deltaTime;
+            if (breadcrumbReleaseTimer >= Mathf.Max(0.05f, breadcrumbReleaseHold))
+                StopFollowingPlayerBreadcrumbs();
+        }
+        else
+        {
+            breadcrumbReleaseTimer = 0f;
+        }
+    }
+
+    bool ShouldEnterBreadcrumbFollow(float distToPlayer, Vector3 liveTarget)
+    {
+        if (distToPlayer >= Mathf.Max(0.5f, breadcrumbFollowDistance))
+            return true;
+
+        if (!breadcrumbFollowWhenOccluded)
+            return false;
+
+        return EnemyNavigation.IsGeometryBlocked(
+            transform.position,
+            liveTarget,
+            transform,
+            player);
+    }
+
+    bool CanReleaseBreadcrumbFollow(float distToPlayer, Vector3 liveTarget)
+    {
+        float releaseDist = Mathf.Max(0.5f, breadcrumbFollowDistance)
+            * Mathf.Clamp(breadcrumbReleaseDistanceScale, 0.3f, 1f);
+
+        if (distToPlayer > releaseDist)
+            return false;
+
+        // Still blocked by geometry — keep crumbs.
+        if (breadcrumbFollowWhenOccluded
+            && EnemyNavigation.IsGeometryBlocked(
+                transform.position,
+                liveTarget,
+                transform,
+                player))
+            return false;
+
+        return true;
+    }
+
+    bool TryGetBreadcrumbSteerTarget(out Vector3 crumb)
+    {
+        crumb = default;
+        var trail = PlayerBreadcrumbTrail.Resolve(player);
+        if (trail == null || trail.Count <= 0)
+            return false;
+
+        Vector3 lastSeenHint = sightTrail.Count > 0 ? sightTrail.FromNewest(1) : player.position;
+
+        // Advance early so we don't pause on each dot before picking the next.
+        float arrive = Mathf.Max(0.9f, lastSeenArriveDistance * 1.75f);
+        if (trail.TryGetFollowTarget(
+            ref breadcrumbFollowSeq,
+            transform.position,
+            lastSeenHint,
+            arrive,
+            out crumb))
+            return true;
+
+        // Caught up to the tip: keep steering to the newest crumb (not the live body).
+        if (trail.TryGetBySeq(trail.LatestSeq, out crumb))
+        {
+            trail.SetDebugFocusSeq(trail.LatestSeq);
+            return true;
+        }
+
+        return false;
+    }
+
+    void StopFollowingPlayerBreadcrumbs()
+    {
+        followingPlayerBreadcrumbs = false;
+        breadcrumbFollowSeq = -1;
+        breadcrumbReleaseTimer = 0f;
+        if (PlayerBreadcrumbTrail.Instance != null)
+            PlayerBreadcrumbTrail.Instance.SetDebugFocusSeq(-1);
+    }
+
+    void ClearLostDetectBreadcrumbGrace()
+    {
+        lostDetectBreadcrumbUntil = 0f;
+    }
+
+    /// <summary>
+    /// Explicit fallback for scenes / agents without a usable NavMesh only
+    /// (NavStatus NoNavMesh / OffNavMesh). Never used for pending or partial paths.
+    /// </summary>
     void ApproachWithoutNavMesh(Vector3 targetPos)
     {
+        EnemyNavigationDebug.For(motor)?.RecordFallback("ApproachWithoutNavMesh");
+
         Vector3 flat = targetPos - transform.position;
         flat.y = 0f;
         if (flat.sqrMagnitude < 0.0001f)
@@ -846,8 +1385,8 @@ public class EnemyAI : MonoBehaviour
         if (EnemyNavigation.TryUnblockedDir(motor, transform.position, flat.normalized, out Vector3 moveDir))
         {
             TickApproachStuck(false);
-            if (MoveIsStrafe(moveDir))
-                ApplyStrafeSpeed(false);
+            if (MoveIsStrafe(flat))
+                ApplyStrafeSpeed();
             motor.SetMoveDirection(moveDir);
         }
         else
@@ -859,147 +1398,73 @@ public class EnemyAI : MonoBehaviour
 
     void RecordSighting(Vector3 worldPos)
     {
-        Vector3 point = worldPos;
-        if (!EnemyNavigation.SampleReachableFrom(transform.position, worldPos, out point))
-            point = worldPos;
+        EnemyNavigation.SnapToNavMesh(worldPos, out Vector3 point);
 
-        hasLastKnown = true;
         investigatingLastSeen = false;
 
-        if (EnemyClock.time < nextTrailRecordTime && trailCount > 0)
+        // Between recordings the newest point still follows the visible player.
+        if (EnemyClock.time < nextTrailRecordTime && sightTrail.Count > 0)
         {
-            // Still refresh the newest crumb so it tracks the visible player.
-            int last = (trailHead - 1 + TrailCapacity) % TrailCapacity;
-            sightTrail[last] = point;
+            sightTrail.MoveNewest(point);
             return;
         }
 
         nextTrailRecordTime = EnemyClock.time + Mathf.Max(0.05f, trailRecordInterval);
-        sightTrail[trailHead] = point;
-        trailHead = (trailHead + 1) % TrailCapacity;
-        if (trailCount < TrailCapacity)
-            trailCount++;
-    }
-
-    bool TryGetNewestTrailPoint(out Vector3 point)
-    {
-        point = default;
-        if (!hasLastKnown || trailCount <= 0)
-            return false;
-
-        int last = (trailHead - 1 + TrailCapacity) % TrailCapacity;
-        point = sightTrail[last];
-        return true;
-    }
-
-    void PopNewestTrailPoint()
-    {
-        if (trailCount <= 0)
-        {
-            hasLastKnown = false;
-            return;
-        }
-
-        trailHead = (trailHead - 1 + TrailCapacity) % TrailCapacity;
-        trailCount--;
-        if (trailCount <= 0)
-            hasLastKnown = false;
+        sightTrail.Add(point);
     }
 
     void ClearLastSeen()
     {
-        hasLastKnown = false;
         investigatingLastSeen = false;
-        trailCount = 0;
-        trailHead = 0;
+        sightTrail.Clear();
         lastSeenWaitTimer = 0f;
         nextTrailRecordTime = 0f;
+        ClearLostDetectBreadcrumbGrace();
+        StopFollowingPlayerBreadcrumbs();
     }
 
-    void TickFollowLastSeenTrail(bool lostPlayer)
+    /// <summary>
+    /// Walk to where the player was last seen, wait there once, then go home.
+    /// Older sightings are only used when the newest cannot be reached.
+    /// </summary>
+    void TickFollowLastSeenTrail()
     {
         investigatingLastSeen = true;
 
-        if (!TryGetNewestTrailPoint(out Vector3 goal))
-        {
-            ClearLastSeen();
-            if (lostPlayer)
-            {
-                motor.activeSpeedOverride = patrolSpeed;
-                if (patrol != null && patrol.HasRoute)
-                    patrol.Tick(transform, motor);
-                else
-                    motor.Stop();
-                return;
-            }
-
-            // Still detecting the player through a wall with an empty trail —
-            // fall back to corner pathing toward the live position.
-            if (player != null)
-                ApproachByPathCorners(player.position);
-            else
-                motor.Stop();
-            return;
-        }
-
-        Vector3 toGoal = goal - transform.position;
-        toGoal.y = 0f;
-        if (toGoal.magnitude <= Mathf.Max(0.35f, lastSeenArriveDistance))
+        Vector3 goal = sightTrail.FromNewest(1);
+        if (EnemyNavigation.FlatDistance(goal, transform.position) <= Mathf.Max(0.35f, lastSeenArriveDistance))
         {
             motor.Stop();
             EnemyNavigation.ResetPath(motor);
-
-            // Reacquired visibility at the crumb — drop investigate and let chase resume.
-            if (!lostPlayer && player != null
-                && EnemyNavigation.HasLineOfSight(transform.position, player.position, transform, player))
-            {
-                lastSeenWaitTimer = 0f;
-                investigatingLastSeen = false;
-                return;
-            }
 
             lastSeenWaitTimer += EnemyClock.deltaTime;
             if (lastSeenWaitTimer < Mathf.Max(0.05f, lastSeenWait))
                 return;
 
-            lastSeenWaitTimer = 0f;
-            PopNewestTrailPoint();
-
-            // Finished the trail with no reacquire → go home.
-            if (!hasLastKnown && lostPlayer)
-            {
-                investigatingLastSeen = false;
-                BeginReturnToPatrol();
-            }
+            ClearLastSeen();
+            BeginReturnToPatrol();
             return;
         }
 
         lastSeenWaitTimer = 0f;
-        if (EnemyNavigation.TrySteer(motor, transform.position, goal, out Vector3 moveDir))
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, goal);
+        if (EnemyNavigation.UsesFallback(status))
         {
-            TickApproachStuck(false);
-            motor.SetMoveDirection(moveDir);
-        }
-        else
-        {
-            // Can't path to this crumb — skip it.
-            TickApproachStuck(true);
-            PopNewestTrailPoint();
-            motor.Stop();
-        }
-    }
-
-    void ApproachByPathCorners(Vector3 worldGoal)
-    {
-        if (EnemyNavigation.TrySteerCornersOnly(motor, transform.position, worldGoal, out Vector3 moveDir))
-        {
-            TickApproachStuck(false);
-            motor.SetMoveDirection(moveDir);
+            ApproachWithoutNavMesh(goal);
             return;
         }
 
-        motor.Stop();
-        TickApproachStuck(true);
+        // Invalid, or the agent reached the end of a partial path short of the crumb:
+        // this crumb can't be reached — skip it.
+        if (status == EnemyNavigation.NavStatus.Invalid || status == EnemyNavigation.NavStatus.Arrived)
+        {
+            TickApproachStuck(true);
+            sightTrail.RemoveNewest();
+            motor.Stop();
+            return;
+        }
+
+        TickNavProgress(status);
     }
 
     Vector3 GetPatrolHome()
@@ -1016,11 +1481,18 @@ public class EnemyAI : MonoBehaviour
         if (patrolLeashRadius <= 0.01f)
             return false;
 
-        Vector3 home = GetPatrolHome();
-        Vector3 delta = transform.position - home;
-        delta.y = 0f;
-        return delta.magnitude > patrolLeashRadius;
+        return DistanceToHome() > patrolLeashRadius;
     }
+
+    float DistanceToHome() => EnemyNavigation.FlatDistance(transform.position, GetPatrolHome());
+
+    /// <summary>
+    /// With a route, home is any of its waypoints: the centroid can sit inside a wall or off
+    /// the NavMesh, so it only centers the leash. Without one, home is the spawn point.
+    /// </summary>
+    bool IsBackHome() => patrol != null && patrol.HasRoute
+        ? patrol.IsOnRoute
+        : DistanceToHome() <= HomeRadius;
 
     void TryBeginOpeningRushOnSpot()
     {
@@ -1068,33 +1540,25 @@ public class EnemyAI : MonoBehaviour
 
         // In strike range: stop pressing into the player while cooldown/scheduler
         // denies the swing. Still face them so the hit connects when it fires.
-        float dist = FlatDistance(player.position, transform.position);
+        float dist = EnemyNavigation.FlatDistance(player.position, transform.position);
         float strikeRange = MeleeRange(melee);
         if (dist <= strikeRange)
         {
             TickApproachStuck(false);
             motor.Stop();
-            Vector3 face = player.position - transform.position;
-            face.y = 0f;
-            if (face.sqrMagnitude > 0.001f)
-                motor.RotateToward(face);
+            motor.RotateToward(player.position - transform.position);
             return;
         }
 
         // Straight at the body — no surround offset during the opener.
-        if (!EnemyNavigation.HasAgent(motor))
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, player.position);
+        if (EnemyNavigation.UsesFallback(status))
         {
             ApproachWithoutNavMesh(player.position);
             return;
         }
 
-        if (EnemyNavigation.TrySteer(motor, transform.position, player.position, out Vector3 moveDir))
-        {
-            TickApproachStuck(false);
-            motor.SetMoveDirection(moveDir);
-        }
-        else
-            ApproachWithoutNavMesh(player.position);
+        TickNavProgress(status);
     }
 
     void BeginReturnToPatrol()
@@ -1102,18 +1566,32 @@ public class EnemyAI : MonoBehaviour
         if (returningToPatrol)
             return;
 
+        // Never peel off to home while still inside detect hysteresis.
+        if (player != null)
+        {
+            if (UpdateChase(player.position, EnemyNavigation.FlatDistance(player.position, transform.position)))
+                return;
+        }
+
         returningToPatrol = true;
         chasing = false;
         strafing = false;
         approachStuck = 0f;
+        homeTrailStuck = 0f;
+        homeTrailStuckPos = transform.position;
+        ClearLostDetectBreadcrumbGrace();
         EndOpeningRush();
         ClearLastSeen();
+        StopFollowingPlayerBreadcrumbs();
 
-        if (lastRegisteredPlayer != null)
+        // Drop a crumb at the turn-around point, then follow newest → oldest.
+        if (useHomeTrail)
         {
-            EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
-            lastRegisteredPlayer = null;
+            RecordHomeTrailStep(force: true);
+            homeTrailAge = 1;
         }
+
+        UnregisterSurroundIfAny();
 
         if (patrol != null && patrol.HasRoute)
             patrol.RequestNearestOnResume();
@@ -1121,41 +1599,165 @@ public class EnemyAI : MonoBehaviour
 
     void TickReturnToPatrol()
     {
-        motor.activeSpeedOverride = patrolSpeed;
+        // Faster walk home; patrolSpeed resumes once returningToPatrol clears.
+        SetSpeed(SpeedSource.ReturnToPatrol);
 
         // Re-detect during return: drop leash return and re-engage.
         if (player != null)
         {
-            float d = FlatDistance(player.position, transform.position);
+            float d = EnemyNavigation.FlatDistance(player.position, transform.position);
             if (InsideNoticeShape(player.position, d) && !IsBeyondPatrolLeash())
             {
                 returningToPatrol = false;
                 chasing = true;
+                // Keep home trail — may leave again and need the path back.
                 return;
             }
         }
 
+        // Without a NavMesh nothing can plan the way back: retrace own footsteps first.
+        if (useHomeTrail && !EnemyNavigation.HasAgent(motor) && TickHomeTrailReturn())
+            return;
+
+        // Nearest reachable waypoint; the route takes over from there.
         if (patrol != null && patrol.HasRoute)
         {
             patrol.Tick(transform, motor);
 
-            // Arrived back near home/route → clear return flag so normal patrol continues.
-            Vector3 home = GetPatrolHome();
-            Vector3 delta = transform.position - home;
-            delta.y = 0f;
-            if (delta.magnitude <= Mathf.Max(1.25f, patrol != null ? patrol.arriveDistance * 2f : 1.25f))
-                returningToPatrol = false;
+            if (IsBackHome())
+                FinishReturnToPatrol();
             return;
         }
 
-        // No route: walk home point, then idle.
-        if (EnemyNavigation.TrySteer(motor, transform.position, GetPatrolHome(), out Vector3 dir))
-            motor.SetMoveDirection(dir);
-        else
+        if (IsBackHome())
         {
             motor.Stop();
-            returningToPatrol = false;
+            FinishReturnToPatrol();
+            return;
         }
+
+        Vector3 homePoint = GetPatrolHome();
+        EnemyNavigation.NavStatus status = EnemyNavigation.TryNavigate(motor, homePoint);
+        if (EnemyNavigation.UsesFallback(status))
+        {
+            if (EnemyNavigation.TryUnblockedDir(motor, transform.position, homePoint - transform.position, out Vector3 dir))
+                motor.SetMoveDirection(dir);
+            else
+            {
+                motor.Stop();
+                FinishReturnToPatrol();
+            }
+            return;
+        }
+
+        if (status == EnemyNavigation.NavStatus.Invalid || status == EnemyNavigation.NavStatus.Arrived)
+        {
+            motor.Stop();
+            FinishReturnToPatrol();
+        }
+    }
+
+    void FinishReturnToPatrol()
+    {
+        returningToPatrol = false;
+        ClearHomeTrail();
+        SetSpeed(SpeedSource.Patrol);
+    }
+
+    void RecordHomeTrailStep(bool force = false)
+    {
+        if (!useHomeTrail)
+            return;
+
+        Vector3 pos = transform.position;
+        float minMove = Mathf.Max(0.15f, homeTrailMinMove);
+
+        if (!force && homeTrail.Count > 0
+            && EnemyNavigation.FlatDistance(pos, homeTrail.FromNewest(1)) < minMove)
+            return;
+
+        if (!force && EnemyClock.time < nextHomeTrailRecordTime && homeTrail.Count > 0)
+            return;
+
+        nextHomeTrailRecordTime = EnemyClock.time + Mathf.Max(0.1f, homeTrailRecordInterval);
+        homeTrail.Add(pos);
+    }
+
+    bool TryGetHomeTrailTarget(out Vector3 target)
+    {
+        target = default;
+        if (homeTrailAge < 1 || homeTrailAge > homeTrail.Count)
+            return false;
+
+        target = homeTrail.FromNewest(homeTrailAge);
+        return true;
+    }
+
+    void AdvanceHomeTrailTarget() => homeTrailAge++;
+
+    /// <summary>
+    /// Walk back over recorded footsteps, newest to oldest, where there is no NavMesh.
+    /// Returns true while still owning the motor this frame.
+    /// </summary>
+    bool TickHomeTrailReturn()
+    {
+        float arrive = Mathf.Max(0.4f, homeTrailArriveDistance);
+
+        // Skip crumbs we're already standing on / past.
+        int guard = 0;
+        while (guard++ < homeTrail.Capacity + 2 && TryGetHomeTrailTarget(out Vector3 skip))
+        {
+            if (EnemyNavigation.FlatDistance(skip, transform.position) > arrive)
+                break;
+            AdvanceHomeTrailTarget();
+        }
+
+        if (!TryGetHomeTrailTarget(out Vector3 crumb))
+            return false;
+
+        // Direct step toward the crumb (already walked once).
+        Vector3 toCrumb = crumb - transform.position;
+        toCrumb.y = 0f;
+        if (toCrumb.sqrMagnitude > 0.0001f
+            && EnemyNavigation.TryUnblockedDir(motor, transform.position, toCrumb.normalized, out Vector3 slid))
+        {
+            EnemyNavigationDebug.For(motor)?.RecordFallback("HomeTrail direct step (no NavMesh)");
+            motor.SetMoveDirection(slid);
+            TickHomeTrailStuck(moved: true);
+            return true;
+        }
+
+        motor.Stop();
+        TickHomeTrailStuck(moved: false);
+        return true;
+    }
+
+    void TickHomeTrailStuck(bool moved)
+    {
+        if (moved && EnemyNavigation.FlatDistance(transform.position, homeTrailStuckPos) > HomeTrailStuckMove)
+        {
+            homeTrailStuckPos = transform.position;
+            homeTrailStuck = 0f;
+            return;
+        }
+
+        homeTrailStuck += EnemyClock.deltaTime;
+        if (homeTrailStuck < HomeTrailStuckTime)
+            return;
+
+        // Stuck on a crumb → skip to an older one (further toward home).
+        homeTrailStuck = 0f;
+        homeTrailStuckPos = transform.position;
+        AdvanceHomeTrailTarget();
+        AdvanceHomeTrailTarget(); // skip an extra if still jammed
+    }
+
+    void ClearHomeTrail()
+    {
+        homeTrail.Clear();
+        homeTrailAge = 0;
+        nextHomeTrailRecordTime = 0f;
+        homeTrailStuck = 0f;
     }
 
     void TickApproachStuck(bool stuckNow)
@@ -1167,9 +1769,7 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        Vector3 delta = transform.position - approachStuckPos;
-        delta.y = 0f;
-        if (delta.magnitude > 0.2f)
+        if (EnemyNavigation.FlatDistance(transform.position, approachStuckPos) > ApproachStuckMove)
         {
             approachStuckPos = transform.position;
             approachStuck = 0f;
@@ -1177,33 +1777,28 @@ public class EnemyAI : MonoBehaviour
         }
 
         approachStuck += EnemyClock.deltaTime;
-        if (approachStuck < 0.85f)
+        if (approachStuck < ApproachStuckTime)
             return;
 
-        // Stuck too long while intending to approach: break off and return home.
         approachStuck = 0f;
+
+        // Still in detect hysteresis → chase keeps priority. With a NavMesh, drop the
+        // path and let the agent plan again (at most once per stuck window) instead of
+        // shoving at the player; physics probing is only for scenes without one.
+        if (player != null && (alwaysDetectPlayer || chasing))
+        {
+            if (EnemyNavigation.HasAgent(motor))
+            {
+                EnemyNavigation.ResetPath(motor);
+                EnemyNavigationDebug.For(motor)?.RecordFallback("Stuck: repath");
+            }
+            else
+                ApproachWithoutNavMesh(player.position);
+            return;
+        }
+
+        // Left detect and stuck while trying to close a non-chase goal: go home.
         BeginReturnToPatrol();
-    }
-
-    /// <summary>
-    /// Closing in stays at chase speed. Sidesteps, backing away, and orbiting a slot do not.
-    /// Same cap for AI orbit and reaction Hold. Hold can go slower still when the
-    /// chart's hold fraction is below Strafe Speed.
-    /// </summary>
-    float StrafeScale(bool holding)
-    {
-        float scale = strafeSpeedScale;
-        if (holding && reactions != null)
-            scale = Mathf.Min(scale, reactions.HoldStrafeSpeed);
-        return Mathf.Clamp(scale, 0.1f, 1f);
-    }
-
-    void ApplyStrafeSpeed(bool holding)
-    {
-        float scale = StrafeScale(holding);
-        // Keep the motor's sideways cap in sync; GetActiveSpeed uses the min of both.
-        motor.speedScale = scale;
-        motor.strafeSpeedMultiplier = scale;
     }
 
     bool MoveIsStrafe(Vector3 moveDir)
@@ -1217,11 +1812,18 @@ public class EnemyAI : MonoBehaviour
         if (toPlayer.sqrMagnitude < 0.0001f)
             return false;
 
-        return Vector3.Dot(moveDir.normalized, toPlayer.normalized) < 0.45f;
+        return Vector3.Dot(moveDir.normalized, toPlayer.normalized) < ClosingInDot;
     }
 
     bool UpdateChase(Vector3 playerPos, float dist)
     {
+        if (alwaysDetectPlayer)
+        {
+            chasing = true;
+            allyCallActive = false;
+            return true;
+        }
+
         if (allyCallActive && EnemyClock.time >= allyCallUntil)
             allyCallActive = false;
 
@@ -1234,11 +1836,8 @@ public class EnemyAI : MonoBehaviour
         {
             // Ally-call keeps pursuit alive a bit past normal disengage so hallway
             // partners can close in from outside their own notice cone.
-            if (!(allyCallActive && EnemyClock.time < allyCallUntil))
-            {
+            if (!allyCallActive)
                 chasing = false;
-                allyCallActive = false;
-            }
         }
 
         if (allyCallActive && InsideNoticeShape(playerPos, dist))
@@ -1249,7 +1848,7 @@ public class EnemyAI : MonoBehaviour
 
     void BroadcastDetectionToAllies()
     {
-        if (!broadcastDetection || player == null || patrolOnly)
+        if (!broadcastDetection || player == null || IsCombatSuspended)
             return;
 
         float radius = Mathf.Max(0.5f, detectionShareRadius);
@@ -1261,7 +1860,7 @@ public class EnemyAI : MonoBehaviour
             EnemyAI other = All[i];
             if (other == null || other == this || !other.isActiveAndEnabled)
                 continue;
-            if (!other.shareDetection || other.patrolOnly)
+            if (!other.shareDetection || other.IsCombatSuspended)
                 continue;
 
             Vector3 delta = other.transform.position - origin;
@@ -1279,7 +1878,7 @@ public class EnemyAI : MonoBehaviour
     /// </summary>
     public void ReceiveAllyDetection(EnemyAI source, Transform spottedPlayer)
     {
-        if (!shareDetection || patrolOnly || spottedPlayer == null)
+        if (!shareDetection || IsCombatSuspended || spottedPlayer == null)
             return;
         if (source == null || source == this)
             return;
@@ -1299,10 +1898,11 @@ public class EnemyAI : MonoBehaviour
 
         // Seed a last-seen crumb so they path toward the fight without LOS yet.
         RecordSighting(spottedPlayer.position);
-        if (source != null)
-            RecordSighting(source.transform.position);
+        RecordSighting(source.transform.position);
 
-        if (useAlert && !isAlerting && EnemyClock.time >= nextAlertAllowedTime)
+        if (skipNextAlert)
+            skipNextAlert = false;
+        else if (useAlert && EnemyClock.time >= nextAlertAllowedTime)
             StartAlert(alertDuration * allyCallAlertScale);
 
         // Push openers may still claim the single rush if nobody has it yet.
@@ -1332,18 +1932,18 @@ public class EnemyAI : MonoBehaviour
         if (EnemyClock.time >= strafeFlipAt && ShouldFlipStrafe(side))
         {
             strafeSign = -strafeSign;
-            strafeFlipAt = EnemyClock.time + 0.45f;
+            strafeFlipAt = EnemyClock.time + StrafeFlipCooldown;
             strafeStuck = 0f;
             side = -side;
         }
 
         // Stay on the orbit. A wide breathe used to walk them out of range,
         // and the approach would pull them straight back in.
-        float breathe = Mathf.Sin(EnemyClock.time * 0.35f + strafePhase);
-        float preferred = radius * Mathf.Lerp(0.94f, 1.02f, (breathe + 1f) * 0.5f);
+        float breathe = Mathf.Sin(EnemyClock.time * StrafeBreatheRate + strafePhase);
+        float preferred = radius * Mathf.Lerp(StrafeRingMin, StrafeRingMax, (breathe + 1f) * 0.5f);
         float inward = Mathf.Clamp((d - preferred) * 0.4f, -0.25f, 0.45f);
         // Side-weighted orbit: less radial shove so they don't skate into the player.
-        Vector3 move = side * 1.15f + radial * inward;
+        Vector3 move = side * StrafeSideWeight + radial * inward;
 
         // Soft pack spacing: only inside the comfort bubble, mostly along the orbit.
         Vector3 separate = SeparationSteer(radial, side);
@@ -1433,6 +2033,7 @@ public class EnemyAI : MonoBehaviour
 
         float comfort = Mathf.Max(0.25f, separationComfort);
         float comfortSq = comfort * comfort;
+        float selfRadius = motor.BodyRadius;
         Vector3 sum = Vector3.zero;
         int hits = 0;
 
@@ -1449,8 +2050,11 @@ public class EnemyAI : MonoBehaviour
                 continue;
 
             float dist = Mathf.Sqrt(distSq);
-            float t = 1f - (dist / comfort);
-            t *= t; // gentle until they really overlap
+            // 0 at the edge of the bubble, 1 when the bodies touch. Colliders never let
+            // the centers meet, so ramping down to zero distance would barely push.
+            float contact = selfRadius + other.motor.BodyRadius;
+            float t = Mathf.InverseLerp(comfort, contact, dist);
+            t *= t; // gentle until they are nearly touching
 
             Vector3 away = delta / dist;
             // Keep the push mostly tangential so they slide apart on the orbit
@@ -1476,7 +2080,7 @@ public class EnemyAI : MonoBehaviour
         if (hits == 0 || sum.sqrMagnitude < 0.0001f)
             return Vector3.zero;
 
-        return sum.normalized * separationWeight;
+        return Vector3.ClampMagnitude(sum, 1f) * separationWeight;
     }
 
     bool IsSeparationPeer(EnemyAI other)
@@ -1485,7 +2089,7 @@ public class EnemyAI : MonoBehaviour
             return false;
         if (!other.preferSeparation)
             return false;
-        if (other.patrolOnly || other.motor == null)
+        if (other.IsCombatSuspended || other.motor == null)
             return false;
         if (other.motor.moveType == EnemyMotor.EnemyMoveType.Fixed)
             return false;
@@ -1508,7 +2112,7 @@ public class EnemyAI : MonoBehaviour
         if (motor.GetSpeed() < 0.2f)
         {
             strafeStuck += EnemyClock.deltaTime;
-            if (strafeStuck > 0.2f && !StrafeBlocked(-side))
+            if (strafeStuck > StrafeStuckTime && !StrafeBlocked(-side))
                 return true;
         }
         else
@@ -1524,8 +2128,7 @@ public class EnemyAI : MonoBehaviour
         float body = 0.35f;
         if (motor.controller != null)
         {
-            float scale = Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
-            body = motor.controller.radius * scale + 0.12f;
+            body = motor.BodyRadius + 0.12f;
         }
 
         Vector3 origin = transform.position + Vector3.up * 0.45f + dir * body;
@@ -1547,6 +2150,9 @@ public class EnemyAI : MonoBehaviour
 
     bool InsideNoticeShape(Vector3 playerPos, float dist)
     {
+        if (alwaysDetectPlayer)
+            return true;
+
         Vector3 to = playerPos - transform.position;
         to.y = 0f;
         if (to.sqrMagnitude < 0.0001f)
@@ -1560,13 +2166,6 @@ public class EnemyAI : MonoBehaviour
         bool inFront = Vector3.Dot(fwd.normalized, to.normalized) >= 0f;
         float range = inFront ? detectDistance : detectBackDistance;
         return dist <= range;
-    }
-
-    static float FlatDistance(Vector3 a, Vector3 b)
-    {
-        a.y = 0f;
-        b.y = 0f;
-        return Vector3.Distance(a, b);
     }
 
     void OnValidate()
@@ -1664,36 +2263,30 @@ public class EnemyAI : MonoBehaviour
         chasing = false;
         allyCallActive = false;
         EndOpeningRush();
-        if (lastRegisteredPlayer != null)
-        {
-            EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
-            lastRegisteredPlayer = null;
-        }
-    }
-
-    void OnDestroy()
-    {
-        All.Remove(this);
-        if (lastRegisteredPlayer != null)
-            EnemySurroundGroup.Unregister(lastRegisteredPlayer, this);
+        UnregisterSurroundIfAny();
     }
 
     void StartAlert(float duration)
     {
+        if (!useAlert)
+        {
+            ApplyAlertIconVisibility(forceHide: true);
+            return;
+        }
+
+        ResolveAlertIcon();
         isAlerting = true;
         alertEndTime = EnemyClock.time + Mathf.Max(0f, duration);
 
-        if (alertIcon != null)
-            alertIcon.SetActive(alertDuration > 0.01f && duration > 0.01f);
+        bool showIcon = alertDuration > 0.01f && duration > 0.01f;
+        ApplyAlertIconVisibility(forceHide: !showIcon);
     }
 
     void EndAlert()
     {
         isAlerting = false;
         nextAlertAllowedTime = EnemyClock.time + reAlertGracePeriod;
-
-        if (alertIcon != null)
-            alertIcon.SetActive(false);
+        ApplyAlertIconVisibility(forceHide: true);
     }
 
     /// <summary>A hit was blocked. Jitters the sprite. Real damage does not call this.</summary>

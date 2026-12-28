@@ -45,6 +45,7 @@ public class PlayCharacterAnimationAction : EventAction
     bool owning;
     bool setInCombat;
     EventRunner holdRunner;
+    int npcReturnState;
 
     static readonly List<PlayCharacterAnimationAction> heldByEvents =
         new List<PlayCharacterAnimationAction>(8);
@@ -135,6 +136,7 @@ public class PlayCharacterAnimationAction : EventAction
             }
 
             owning = true;
+            npcReturnState = boundAnimator.GetCurrentAnimatorStateInfo(layer).fullPathHash;
         }
 
         // CombatIdle (and similar) exit instantly when InCombat is false.
@@ -264,13 +266,29 @@ public class PlayCharacterAnimationAction : EventAction
             boundDriver.enabled = true;
 
         if (boundNpc != null)
+        {
+            ReturnNpcToPreviousState();
             boundNpc.ReleaseAnimationOwner(this);
+        }
 
         ClearLocalBindings();
     }
 
+    /// <summary>
+    /// NPC controllers have no transitions out of event-only states, and ScriptedNpcMotor
+    /// only writes parameters, so without this the NPC would stay in the event pose.
+    /// </summary>
+    void ReturnNpcToPreviousState()
+    {
+        if (npcReturnState == 0 || boundAnimator == null || !boundAnimator.isActiveAndEnabled)
+            return;
+        if (boundAnimator.GetCurrentAnimatorStateInfo(layer).IsName(stateName))
+            boundAnimator.Play(npcReturnState, layer, 0f);
+    }
+
     void ClearLocalBindings()
     {
+        npcReturnState = 0;
         boundDriver = null;
         boundNpc = null;
         boundAnimator = null;

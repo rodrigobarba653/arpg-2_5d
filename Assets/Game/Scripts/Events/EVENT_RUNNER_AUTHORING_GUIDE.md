@@ -27,14 +27,16 @@ No es una ventana aparte. Es el **Inspector** del componente `EventRunner`.
    - **Execution Mode (Run Limit)** — cuántas veces puede _completar_ bien: **Once** o **Repeat**.
    - **Start Mode (How It Starts)** — qué dispara el intento: Manual / Trigger / Toggle Cross / Interact.
 4. **Start Mode** (vive en el propio EventRunner):
-   - **Manual Only** — solo Try Start / código.
+   - **Manual Only** — solo Try Start / Kill Gate / código. **No** es interact del player.
    - **Trigger On Enter** — al caminar dentro del volumen (usa el Collider del mismo GO; Is Trigger).
    - **Trigger On Exit** — al salir del volumen.
    - **Toggle Cross** — cada cruce del plano dispara ON / OFF (collider fino + cooldown). Suele ir con **Repeat**.
-   - **Interact** — pulsar Interact cerca (crea `WorldInteractable` + radios).
+   - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios). **Shape**: `Cylinder` (predeterminado; radio + **Height** total, mitad arriba y mitad abajo del punto) o `Sphere` (el radio también cuenta la altura). El gizmo dibuja la zona real.
+   - **Interact Silent** — igual que Interact (punto + radios + tecla Interact) pero **sin** prompt.
 5. Completá:
    - **Event Id** — id estable (ej. `intro_pontiff`). Obligatorio si usás Persist Once.
-   - **Seize Player Control** — casi siempre ON en cutscenes.
+   - **Seizes Player Control** — casi siempre ON en cutscenes. Detiene solo al jugador.
+   - **Stops Enemies** — todos los enemigos se quedan quietos, sin detectar ni atacar, hasta que el event termina o se cancela. Es independiente de Seizes Player Control. Sus disparos en vuelo se desvanecen sin hacer daño (los hechizos del jugador no). Al terminar, vuelven a detectar al jugador desde cero.
    - **Persist Once** — solo con Once; guarda el Completed en WorldState (save).
 
 ---
@@ -63,6 +65,7 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | Acción                        | Uso típico                                                                                                |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------- |
 | **Camera Shot**               | Corte o blend a un `CameraShotMarker` (Transition Cut / Blend)                                            |
+| **Camera Move** | Lleva la cámara dirigida hasta un marker. **Through**: markers por los que pasa sin detenerse (solo planos Fixed). Requiere un Camera Shot antes. |
 | **Camera Focus**              | Sin offset: follow gameplay al Target. Con offset: truck desde la **cámara** (X/Y/Z mundo), luego **sigue al Target** manteniendo ese encuadre. |
 | **Gameplay Follow Offset**    | Cambia el FollowOffset de gameplay (Apply / Restore). No usa lease. En Toggle OFF también sirve Camera Restore (ahora restaura follow). |
 | **Start Mode → Toggle Cross** | Plano fino + cooldown: 1er cruce = Actions (ON), 2º = Toggle OFF Actions. Preferí espesor ≤ 1.            |
@@ -78,6 +81,10 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Set / Clear Flag**          | WorldState                                                                                                |
 | **Open / Close Door**         | Puertas                                                                                                   |
 | **Move Object**               | Mueve un `MovableObject` (escalera, roca, puente…) Rest↔Active. Wait opcional. Persistencia en el componente. |
+| **Enemy Alert** | Muestra el "!" de un enemigo durante el evento. Usalo con **Stops Enemies** activo. |
+| **Engage Enemies** | Esos enemigos atacan al jugador a cualquier distancia, sin pausa de "!". Con **Stops Enemies**, arrancan al terminar el evento. |
+| **Drop Pickup** | Suelta un pickup de la escena (inactivo, con `PickupDropMotion`) donde murió el último enemigo de un `EncounterKillGate`. Con `PickupAbsorb`, el jugador lo absorbe al entrar en el radio de su trigger. |
+| **Menu Tutorial** | Enseña a equipar desde el menú, con cajas de diálogo y todo lo demás bloqueado. Un paso por pieza de arma o hechizo: el sistema busca solo cada botón (sección → personaje → slot → ítem). Textos con `{item}` y `{character}`; vacío = texto por defecto. El ítem ya debe estar en el inventario: antes usa **Grant Rewards** o **Grant Spell** con **Auto Equip** apagado. Al final cierra el menú y muestra el aviso (`Notice Text`). No va dentro de **Parallel**. |
 
 ---
 
@@ -95,7 +102,8 @@ Move / Face / Play Animation hacen **Seize** → se corta la ruta y (opcional) `
 
 Menú: **Tools → ARPG → Level Design → Create Ambient NPC Prefab**.
 
-No uses Soldier/`EnemyAI` para NPCs de historia. Enemigos son otro stack; el EventRunner aún no overridea su patrol.
+No uses Soldier/`EnemyAI` para NPCs de historia. Enemigos son otro stack.
+Para revelar enemigos en cutscene (caen, sin atacar hasta que termine el event): Add → **World → Reveal Enemies** (targets + Hold Combat Until Event Ends).
 
 ---
 
@@ -126,6 +134,7 @@ No hace falta crear a mano un “DelayedStart”: el Delay del Inspector lo arma
 ## 6. Asignar referencias
 
 - **Markers de cámara:** creá un GO + `CameraShotMarker` (posición/rotación/FOV del plano).
+  El desenfoque del nivel enfoca a la distancia de la cámara de gameplay. Si el plano está más cerca o más lejos, marcá **Disable Depth Of Field** en el marker.
 - **Destinos de walk:** un Transform vacío en el mundo.
 - **NPC scripted:** GO con `CharacterController` + `ScriptedNpcMotor` (+ Animator si querés Walk/Idle).
 - **Explicit character:** en Move/Face/Play, Source = Explicit y arrastrá el Transform del NPC.

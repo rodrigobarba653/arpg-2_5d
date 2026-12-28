@@ -15,13 +15,16 @@ public static class NotificationKitBuilder
     /// <summary>Shorter than chatbox (160–220). Fits notification art T/B borders at chatbox PPU.</summary>
     public const float DefaultHeight = 100f;
 
-    /// <summary>Max hug width.</summary>
-    public const float DefaultWidth = 720f;
+    /// <summary>Max hug width for a single-line banner.</summary>
+    public const float DefaultWidth = 1100f;
 
     public const float MinWidth = 320f;
 
     /// <summary>Extra space after the measured label before the right chrome.</summary>
     public const float ContentPadX = 18f;
+
+    /// <summary>Vertical pad used when the banner grows taller for wrapped text.</summary>
+    public const float ContentPadY = 16f;
 
     // Notification PNG borders (L B R T) — keep in sync with UiKitImportAndTestBuilder.
     const float BorderLeft = 230f;
@@ -114,7 +117,8 @@ public static class NotificationKitBuilder
     }
 
     /// <summary>
-    /// Resize banner width to hug the Label text (+ padding), clamped to [MinWidth, maxWidth].
+    /// Resize banner to hug the Label: widen for long lines; if still too long,
+    /// wrap and grow height so lines don't collide.
     /// </summary>
     public static void ApplyHugWidth(RectTransform banner, float maxWidth = DefaultWidth)
     {
@@ -129,18 +133,50 @@ public static class NotificationKitBuilder
         float rightChrome = BorderRight / SlicePpuMultiplier;
         float leftPad = leftChrome + 10f;
         float rightPad = Mathf.Max(24f, rightChrome * 0.35f) + ContentPadX;
+        float minHeight = Mathf.Max(DefaultHeight, banner.sizeDelta.y);
+        float cap = Mathf.Max(MinWidth, maxWidth);
+        string sample = string.IsNullOrEmpty(label.text) ? " " : label.text;
 
-        label.ForceMeshUpdate();
-        Vector2 pref = label.GetPreferredValues(
-            string.IsNullOrEmpty(label.text) ? " " : label.text,
-            4096f,
-            banner.sizeDelta.y);
+        // Measure the full string even if typewriter has maxVisibleCharacters = 0.
+        int prevVisible = label.maxVisibleCharacters;
+        label.maxVisibleCharacters = int.MaxValue;
+        label.enableWordWrapping = false;
+        label.overflowMode = TextOverflowModes.Overflow;
+        label.ForceMeshUpdate(true);
 
-        float hug = leftPad + pref.x + rightPad;
-        float width = Mathf.Clamp(hug, MinWidth, Mathf.Max(MinWidth, maxWidth));
-        banner.sizeDelta = new Vector2(width, banner.sizeDelta.y);
+        Vector2 prefSingle = label.GetPreferredValues(sample, 4096f, minHeight);
+        float hug = leftPad + prefSingle.x + rightPad;
 
-        // Keep hint (if any) matched to the new width.
+        float width;
+        float height = minHeight;
+        if (hug <= cap)
+        {
+            width = Mathf.Max(MinWidth, hug);
+            label.enableWordWrapping = false;
+        }
+        else
+        {
+            // Cap width, wrap, and grow height to fit all lines.
+            width = cap;
+            label.enableWordWrapping = true;
+            float contentW = Mathf.Max(32f, width - leftPad - rightPad);
+            label.ForceMeshUpdate(true);
+            Vector2 prefWrap = label.GetPreferredValues(sample, contentW, 4096f);
+            float vPad = Mathf.Max(ContentPadY, height * 0.08f);
+            height = Mathf.Max(minHeight, prefWrap.y + vPad * 2f);
+        }
+
+        banner.sizeDelta = new Vector2(width, height);
+
+        // Keep label insets in sync with the new height.
+        var lRt = label.rectTransform;
+        float vInset = Mathf.Max(6f, height * 0.08f);
+        lRt.offsetMin = new Vector2(leftPad, vInset);
+        lRt.offsetMax = new Vector2(-Mathf.Max(24f, rightChrome * 0.35f), -vInset);
+
+        label.maxVisibleCharacters = prevVisible;
+        label.ForceMeshUpdate(true);
+
         var hint = banner.Find("Hint") as RectTransform;
         if (hint != null)
             hint.sizeDelta = new Vector2(width, hint.sizeDelta.y);

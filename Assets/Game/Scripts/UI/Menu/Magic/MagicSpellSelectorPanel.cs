@@ -28,10 +28,7 @@ public class MagicSpellSelectorPanel : MonoBehaviour
 
     readonly List<MagicSpellListItemWidget> spawned = new List<MagicSpellListItemWidget>();
 
-    void Awake()
-    {
-        gameObject.SetActive(false);
-    }
+    // Keep the panel inactive in the prefab. Hiding it in Awake would run inside the first Open().
 
     public void Open(PlayerMagic magic, int slotIdx, Selectable focusOnClose)
     {
@@ -81,17 +78,8 @@ public class MagicSpellSelectorPanel : MonoBehaviour
         if (!gameObject.activeInHierarchy) return;
         if (closing) return;
 
-        if (UnityEngine.InputSystem.Keyboard.current != null &&
-            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
+        if (MenuInput.CancelPressed)
             Close();
-            return;
-        }
-        if (UnityEngine.InputSystem.Gamepad.current != null &&
-            UnityEngine.InputSystem.Gamepad.current.bButton.wasPressedThisFrame)
-        {
-            Close();
-        }
     }
 
     void Rebuild()
@@ -137,6 +125,15 @@ public class MagicSpellSelectorPanel : MonoBehaviour
         }
 
         SetupNavigation();
+    }
+
+    /// <summary>The row of a spell in the list on screen, or null.</summary>
+    public Selectable FindRow(SpellItem spell)
+    {
+        for (int i = 0; i < spawned.Count; i++)
+            if (spawned[i] != null && spawned[i].Spell == spell)
+                return spawned[i].GetComponent<Selectable>();
+        return null;
     }
 
     void SetupNavigation()

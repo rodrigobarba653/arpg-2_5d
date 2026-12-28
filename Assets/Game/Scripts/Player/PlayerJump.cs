@@ -13,8 +13,14 @@ public class PlayerJump : MonoBehaviour
     public float jumpForce = 7f;
 
     [Header("Landing")]
+    [Tooltip("Seconds the player stands still in the land pose.")]
     public float landingLockTime = 0.12f;
+
+    [Tooltip("Jumps shorter than this skip the land pose and its lock.")]
     public float minAirTimeForLanding = 0.5f;
+
+    [Tooltip("Same, for falls without a jump. Small drops go straight back to walking instead of stopping the player.")]
+    public float minLedgeAirTimeForLanding = 0.2f;
 
     [Header("Debug")]
     public bool debugLog = false;
@@ -35,7 +41,6 @@ public class PlayerJump : MonoBehaviour
     // can add/remove a lock so jumping is disabled while the player is inside
     // their zone. Multiple overlapping locks supported.
     int externalLockCount;
-    public bool IsExternallyLocked => externalLockCount > 0;
 
     void OnEnable()
     {
@@ -96,21 +101,6 @@ public class PlayerJump : MonoBehaviour
 
     public bool IsGrounded => isGrounded;
 
-    MovementDiagnostics diagnostics;
-    bool debugLandedThisFrame;
-    bool jumpProbeHit;
-    bool jumpProbeWalkable;
-    float jumpProbeAngle;
-    string jumpProbeCollider;
-    Vector3 jumpProbePoint;
-    Vector3 jumpProbeNormal;
-    bool animatorParamCached;
-    bool animatorHasInAir;
-    bool animatorHasIsGrounded;
-
-    /// <summary>True from the jump press until landing. Walking off a ledge does not set this.</summary>
-    public bool JumpedFromGround => jumpStartedFromGround;
-
     public bool WaterSplashPending => waterSplashPending;
 
     public void ConsumeWaterSplash()
@@ -137,107 +127,33 @@ public class PlayerJump : MonoBehaviour
 
         swim = GetComponent<PlayerSwimming>();
         climbing = GetComponent<PlayerClimbing>();
-        diagnostics = GetComponent<MovementDiagnostics>();
     }
 
     void Update()
-{
-    bool traceJump = diagnostics != null && diagnostics.IsRecording;
-    if (traceJump)
-        debugLandedThisFrame = false;
+    {
+        if (jumpLockTimer > 0f)
+            jumpLockTimer -= Time.deltaTime;
 
-    if (jumpLockTimer > 0f)
-        jumpLockTimer -= Time.deltaTime;
+        CheckGround();
+        HandleLanding();
+        HandleAirState();
+        UpdateWaterSplashPending();
 
-    CheckGround();
-    HandleLanding();
-    HandleAirState();
-    UpdateWaterSplashPending();
-    UpdateAnimator();
-
-    if (traceJump)
-        diagnostics.RecordJump(BuildJumpObservation());
-}
+        if (animator)
+            animator.SetBool("IsGrounded", isGrounded);
+    }
 
     void CheckGround()
     {
-        bool traceGround = diagnostics != null && diagnostics.IsRecording;
-        if (traceGround)
-            jumpProbeHit = false;
-
-        // While on the rungs we own vertical motion — don't treat CC contacts as ground.
-        // Bottom step-off is Idle on the floor, so it must still count as grounded.
-        if (climbing != null && climbing.IsOnLadderRungs())
-        {
-            isGrounded = false;
-            return;
-        }
-
-        CharacterController cc = motor != null ? motor.GetCharacterController() : null;
-
-        if (cc == null)
-        {
-            isGrounded = false;
-            return;
-        }
-
-        bool ccGrounded = cc.isGrounded;
-
-        float probeDistance = 0.35f;
-        float radius = Mathf.Max(0.05f, cc.radius * 0.9f);
-
-        Vector3 worldCenter = transform.position + cc.center;
-        Vector3 sphereOrigin = worldCenter + Vector3.up * 0.05f;
-
-        bool foundGround = Physics.SphereCast(
-            sphereOrigin,
-            radius,
-            Vector3.down,
-            out RaycastHit hit,
-            probeDistance,
-            ~0,
-            QueryTriggerInteraction.Ignore
-        );
-
-        bool slopeWalkable = false;
-        bool supportUnderFeet = false;
-
-        if (foundGround)
-        {
-            float slopeAngle = Vector3.Angle(hit.normal, Vector3.up);
-            slopeWalkable = slopeAngle <= cc.slopeLimit + 0.5f;
-            Vector3 flat = hit.point - worldCenter;
-            flat.y = 0f;
-            supportUnderFeet = slopeWalkable && flat.sqrMagnitude <= cc.radius * cc.radius;
-
-            if (debugLog)
-                Debug.Log($"Ground hit: {hit.collider.name} | slope: {slopeAngle:F2} | walkable: {slopeWalkable}");
-        }
-
-        if ((ccGrounded || supportUnderFeet) && motor.GetVerticalVelocity() <= 0.5f)
-            isGrounded = true;
-        else
-            isGrounded = false;
-
-        // Walking off a ledge: the probe can still hit the lip beside the body.
-        // A slope/flat seam drops CharacterController.isGrounded while the hit
-        // stays under the feet. That contact is still the floor, not a fall.
-        if (!jumpStartedFromGround && !ccGrounded && !supportUnderFeet && motor.GetVerticalVelocity() <= 0.5f)
-            isGrounded = false;
-
-        if (traceGround && foundGround)
-        {
-            jumpProbeHit = true;
-            jumpProbeWalkable = slopeWalkable;
-            jumpProbeAngle = Vector3.Angle(hit.normal, Vector3.up);
-            jumpProbePoint = hit.point;
-            jumpProbeNormal = hit.normal;
-            jumpProbeCollider = hit.collider != null ? hit.collider.name : "(no collider)";
-        }
+        // On a ladder the body is held: never falling, so no fall pose and no landing.
+        isGrounded = (climbing != null && climbing.IsClimbing()) || (motor != null && motor.IsSupported());
     }
 
     public void OnJump(InputAction.CallbackContext ctx)
     {
+        if (MagicCastInput.BlocksFaceButtons)
+            return;
+
         if (swim != null && swim.IsSwimming())
             return;
 
@@ -279,20 +195,33 @@ public class PlayerJump : MonoBehaviour
 
     void Jump()
     {
+        ForceJump(jumpForce);
+    }
+
+    /// <summary>
+    /// Scripted / event jump. Ignores input locks and jump cooldown, but still
+    /// refuses swim / climb. Used by Move Character during EventRunner walks.
+    /// </summary>
+    public bool ForceJump(float force)
+    {
         if (swim != null && swim.IsSwimming())
-            return;
+            return false;
 
         if (climbing != null && climbing.IsClimbing())
-            return;
+            return false;
+
+        if (motor == null)
+            return false;
 
         if (debugLog)
-            Debug.Log("Jump");
+            Debug.Log($"ForceJump force={force:0.##}");
 
-        motor.SetVerticalVelocity(jumpForce);
+        motor.SetVerticalVelocity(Mathf.Max(0.1f, force));
         jumpLockTimer = jumpCooldown;
         jumpStartedFromGround = true;
         waterSplashPending = true;
         groundedTime = 0f;
+        landingLock = false;
 
         if (animator)
         {
@@ -307,20 +236,26 @@ public class PlayerJump : MonoBehaviour
 
         isGrounded = false;
         wasGrounded = false;
+        return true;
+    }
+
+    /// <summary>Vertical launch speed for a peak height under the motor's gravity.</summary>
+    public static float ForceFromHeight(float height, float gravity)
+    {
+        float g = Mathf.Abs(gravity);
+        if (g < 0.01f)
+            g = 20f;
+        return Mathf.Sqrt(2f * g * Mathf.Max(0f, height));
     }
 
     void HandleLanding()
     {
-        bool landedThisFrame = !wasGrounded && isGrounded;
-        if (landedThisFrame && diagnostics != null && diagnostics.IsRecording)
-            debugLandedThisFrame = true;
-
-        if (landedThisFrame)
+        if (isGrounded && !wasGrounded)
         {
-            // Walking off a slope onto flat ground drops grounded for a few frames.
-            // That is not a landing, so it must not stop the walk or play the land pose.
-            bool slopeSeam = !jumpStartedFromGround && airTimer < 0.2f;
-            if (!slopeSeam && airTimer >= minAirTimeForLanding)
+            float minAirTime = jumpStartedFromGround ? minAirTimeForLanding : minLedgeAirTimeForLanding;
+            bool fullLanding = airTimer >= minAirTime;
+
+            if (fullLanding)
             {
                 landingLock = true;
                 landingTimer = landingLockTime;
@@ -330,26 +265,15 @@ public class PlayerJump : MonoBehaviour
 
                 if (animator)
                 {
-                    animator.SetBool("InAir", false);
                     animator.ResetTrigger("Jump");
                     animator.SetTrigger("Land");
                 }
-
-                if (debugLog)
-                    Debug.Log("Landing (valid)");
-            }
-            else
-            {
-                if (animator)
-                    animator.SetBool("InAir", false);
-
-                if (debugLog)
-                    Debug.Log("Landing ignored (too short)");
             }
 
-            inAir = false;
-            airTimer = 0f;
-            jumpStartedFromGround = false;
+            // Without Land the Animator leaves the fall pose when InAir turns off
+            // (HandleAirState, this same frame).
+            if (debugLog)
+                Debug.Log(fullLanding ? "Landing (valid)" : "Landing ignored (too short)");
         }
 
         if (landingLock)
@@ -410,6 +334,8 @@ public class PlayerJump : MonoBehaviour
 
                 if (animator)
                 {
+                    // A short jump can leave Land unused; it would cut this fall at once.
+                    animator.ResetTrigger("Land");
                     animator.SetBool("InAir", true);
 
                     if (debugLog)
@@ -430,69 +356,6 @@ public class PlayerJump : MonoBehaviour
             inAir = false;
             airTimer = 0f;
             jumpStartedFromGround = false;
-        }
-    }
-
-    void UpdateAnimator()
-    {
-        if (!animator)
-            return;
-
-        animator.SetBool("IsGrounded", isGrounded);
-    }
-
-    MovementDiagnostics.JumpObservation BuildJumpObservation()
-    {
-        MovementDiagnostics.JumpObservation observation = new MovementDiagnostics.JumpObservation
-        {
-            isGrounded = isGrounded,
-            jumpedFromGround = jumpStartedFromGround,
-            fallingPose = inAir,
-            landedThisFrame = debugLandedThisFrame,
-            landingLock = landingLock,
-            probeHit = jumpProbeHit,
-            probeCollider = jumpProbeCollider,
-            probePoint = jumpProbePoint,
-            probeNormal = jumpProbeNormal,
-            probeAngle = jumpProbeAngle,
-            probeWalkable = jumpProbeWalkable
-        };
-
-        if (animator == null)
-            return observation;
-
-        CacheAnimatorParams();
-        AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
-        observation.animatorNormalizedTime = state.normalizedTime;
-        AnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
-        if (clips != null && clips.Length > 0 && clips[0].clip != null)
-            observation.animatorClip = clips[0].clip.name;
-
-        if (animatorHasInAir || animatorHasIsGrounded)
-        {
-            observation.animatorParamsRead = true;
-            if (animatorHasInAir)
-                observation.animatorInAir = animator.GetBool("InAir");
-            if (animatorHasIsGrounded)
-                observation.animatorIsGrounded = animator.GetBool("IsGrounded");
-        }
-
-        return observation;
-    }
-
-    void CacheAnimatorParams()
-    {
-        if (animatorParamCached || animator == null)
-            return;
-
-        animatorParamCached = true;
-        AnimatorControllerParameter[] parameters = animator.parameters;
-        for (int i = 0; i < parameters.Length; i++)
-        {
-            if (parameters[i].name == "InAir")
-                animatorHasInAir = true;
-            else if (parameters[i].name == "IsGrounded")
-                animatorHasIsGrounded = true;
         }
     }
 
