@@ -75,6 +75,7 @@ public static class EventActionRegistry
         new Entry(typeof(PlayTimelineAction), "Timeline", "Play Timeline", true, true),
 
         // World / doors / flags
+        new Entry(typeof(LoadSceneAction), "World", "Load Scene", true, true),
         new Entry(typeof(SetFlagAction), "World", "Set Flag", false, false),
         new Entry(typeof(ClearFlagAction), "World", "Clear Flag", false, false),
         new Entry(typeof(MarkEventCompletedAction), "World", "Mark Event Completed", false, false),

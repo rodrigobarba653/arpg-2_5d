@@ -31,6 +31,9 @@ public class PlayTestBootstrapKickstarter : MonoBehaviour
 
     IEnumerator Start()
     {
+        // A party that is already in play came from another scene through an event: keep its progress.
+        bool continuesPlay = Party.Active != null && Party.Active.isActiveAndEnabled;
+
         // Let every other Awake in the scene (PartyRoot, SaveManager, etc.)
         // finish first.
         yield return null;
@@ -40,6 +43,12 @@ public class PlayTestBootstrapKickstarter : MonoBehaviour
             Debug.LogWarning("[PlayTestBootstrapKickstarter] No PartyRoot found — " +
                               "is this prefab set up correctly? Re-run Tools/ARPG/Level " +
                               "Design/Create Play Test Bootstrap Prefab.");
+            yield break;
+        }
+
+        if (continuesPlay)
+        {
+            GrantTestSpells();
             yield break;
         }
 

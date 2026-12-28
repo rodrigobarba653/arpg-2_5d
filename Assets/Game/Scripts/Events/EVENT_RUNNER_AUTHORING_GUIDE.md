@@ -93,6 +93,7 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Dissolve Character** | Disuelve al personaje como cuando muere un enemigo (tinte blanco y dither) y al final lo desactiva. Para actores que mueren dentro del event; los enemigos reales ya lo hacen solos al morir. Suele ir después de una caída con Play Animation en `Hold`. |
 | **Play VFX** | Crea un efecto (impacto, polvo, chispas) en un punto o en un personaje, con offset, dirección, escala y duración. No espera a que termine. |
 | **Lock Door (event)** | Cierra puertas y el jugador no puede abrirlas de ninguna forma (peleas cerradas). **Open Door** de un event sí las mueve. No se guarda: suéltalas con `Locked` apagado. |
+| **Load Scene** | Pasa a otra escena detrás de la pantalla de carga. El personaje, el inventario y los flags se conservan. Va al final del event, después de un **Fade To Black**. La escena debe estar en Build Settings. Para seguir la secuencia allá: un event con Start Mode **On Scene Start** y la condición **Event Is Completed** con el id de este. |
 | **Move Object → Instant** | Coloca el objeto sin animarlo, para preparar el escenario antes de una toma. |
 
 ---
