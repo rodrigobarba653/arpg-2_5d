@@ -53,7 +53,8 @@ public class EnemyRangedCombatController : EnemyAttackController
     [Tooltip("Looping effect at the muzzle while charging. Destroyed when the shot fires.")]
     public GameObject chargeVfxPrefab;
 
-    [Tooltip("World scale of the charge at the moment the shot fires. It grows up to this size.")]
+    [Tooltip("World scale of the charge at the moment the shot fires. It grows up to this size. " +
+             "With a Pixel Charge Vfx prefab, 1 draws it in pixels as big as the sprite's.")]
     public float chargeVfxScale = 0.22f;
 
     [Header("Beam")]
@@ -61,6 +62,7 @@ public class EnemyRangedCombatController : EnemyAttackController
     public bool fireBeam;
 
     public Color beamColor = new Color(1f, 0.35f, 0.28f, 1f);
+    [Tooltip("Seconds the drawn line takes to be erased, from the muzzle to the impact. The hit is instant.")]
     public float beamDuration = 0.14f;
     public float beamWidth = 0.08f;
 
@@ -99,6 +101,7 @@ public class EnemyRangedCombatController : EnemyAttackController
     bool hasLockedAimPoint;
     bool aimFrozen;
     GameObject chargeInstance;
+    PixelChargeVfx pixelCharge;
     LineRenderer aimRing;
 
     static readonly int AttackTrigger = Animator.StringToHash("RangeAttack");
@@ -162,6 +165,7 @@ public class EnemyRangedCombatController : EnemyAttackController
             reactions.Tick();
 
         bool reactionShot = reactions != null && reactions.WantsShoot;
+        bool firesFromAfar = ai != null && ai.TimedShotFromAfar;
         bool closeInShot = closesIn && insidePunch && (ai.CloseInChoseShoot || reactionShot);
 
         if (reactions != null)
@@ -172,7 +176,7 @@ public class EnemyRangedCombatController : EnemyAttackController
                 // Hold / Defend / Step Back pause the gun timer instead of wiping it.
                 // Close-owned melee still disarms so a later orbit starts fresh.
                 if (closeOwnsGun)
-                    DisarmOrbitCountdown();
+                    LeaveShootRange(firesFromAfar);
                 else
                     PauseOrbitCountdown();
                 return;
@@ -184,13 +188,13 @@ public class EnemyRangedCombatController : EnemyAttackController
         if (insidePunch && !closeInShot && (reactions == null || !reactions.WantsCloseShoot))
         {
             if (!closesIn)
-                DisarmOrbitCountdown();
+                LeaveShootRange(firesFromAfar);
             return;
         }
 
         bool mobile = motor != null && motor.moveType != EnemyMotor.EnemyMoveType.Fixed;
         bool openingRush = ai != null && ai.IsOpeningRushing;
-        bool holdFireUntilOrbit = mobile && (ai == null || !ai.ClosesIn) && !openingRush && !reactionShot;
+        bool holdFireUntilOrbit = mobile && (ai == null || !ai.ClosesIn) && !openingRush && !reactionShot && !firesFromAfar;
         if (holdFireUntilOrbit && ai != null && !ai.InOrbit(dist))
         {
             DisarmOrbitCountdown();
@@ -222,12 +226,31 @@ public class EnemyRangedCombatController : EnemyAttackController
             return;
         }
 
-        if (dist > attackDistance || !TakeShotSlot())
+        if (dist > attackDistance)
+            return;
+
+        // From the orbit the player is right there. From afar there may be a wall in between.
+        bool shootsFromAfar = firesFromAfar || (closesIn && !insidePunch);
+        if (shootsFromAfar && !EnemyNavigation.HasLineOfSight(transform.position, player.position, transform, player))
+            return;
+
+        if (!TakeShotSlot())
             return;
 
         StartAttack();
         if (closesIn && insidePunch)
             ai.ConsumeCloseInChoice();
+    }
+
+    /// <summary>
+    /// The player is at punch range. Someone who only shoots from the orbit starts the
+    /// countdown again later; with Timed Shot From Afar it keeps running, so the next
+    /// timed attack is a shot as soon as the player steps away.
+    /// </summary>
+    void LeaveShootRange(bool firesFromAfar)
+    {
+        if (!firesFromAfar)
+            DisarmOrbitCountdown();
     }
 
     bool TakeShotSlot() => bypassAttackScheduler || TakeAttackSlot();
@@ -271,6 +294,12 @@ public class EnemyRangedCombatController : EnemyAttackController
             return;
 
         chargeInstance = Instantiate(chargeVfxPrefab, shootPoint.position, Quaternion.identity);
+        if (chargeInstance.TryGetComponent(out pixelCharge))
+        {
+            pixelCharge.BeginAt(shootPoint, GetComponent<SpriteEyePoint>(), BodySprite(), chargeVfxScale);
+            return;
+        }
+
         chargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(0f, shootDelay, chargeVfxScale);
         HitStopVfx.Arm(chargeInstance, Mathf.Max(shootDelay, 0.1f) + 1f);
     }
@@ -279,6 +308,12 @@ public class EnemyRangedCombatController : EnemyAttackController
     {
         if (chargeInstance == null || shootPoint == null)
             return;
+
+        if (pixelCharge != null)
+        {
+            pixelCharge.SetProgress(elapsed / Mathf.Max(0.05f, shootDelay));
+            return;
+        }
 
         chargeInstance.transform.position = shootPoint.position;
         chargeInstance.transform.localScale = Vector3.one * ChargeVfxScale(elapsed, shootDelay, chargeVfxScale);
@@ -615,7 +650,7 @@ public class EnemyRangedCombatController : EnemyAttackController
                 DamageMarkedPlayer(dir, beamVictim);
         }
 
-        SpawnBeam(origin, end);
+        EnemyBeamTrail.Spawn(origin, end, beamWidth, beamColor, beamDuration);
 
         if (beamImpactPrefab != null)
         {
@@ -623,29 +658,6 @@ public class EnemyRangedCombatController : EnemyAttackController
             impact.transform.localScale = Vector3.one * Mathf.Max(0.05f, beamImpactScale);
             Destroy(impact, 1.5f);
         }
-    }
-
-    void SpawnBeam(Vector3 origin, Vector3 end)
-    {
-        var go = new GameObject("EnemyBeam");
-        var line = go.AddComponent<LineRenderer>();
-        line.positionCount = 2;
-        line.SetPosition(0, origin);
-        line.SetPosition(1, end);
-        line.startWidth = beamWidth;
-        line.endWidth = beamWidth;
-        line.useWorldSpace = true;
-        line.numCapVertices = 2;
-        Shader shader = Shader.Find("Sprites/Default");
-        if (shader != null)
-        {
-            var mat = new Material(shader);
-            line.material = mat;
-            Destroy(mat, beamDuration);
-        }
-        line.startColor = beamColor;
-        line.endColor = new Color(beamColor.r, beamColor.g, beamColor.b, 0.15f);
-        Destroy(go, beamDuration);
     }
 
     void PlayMuzzleFlash(Vector3 dir)

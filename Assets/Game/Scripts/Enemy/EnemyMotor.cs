@@ -29,6 +29,9 @@ public class EnemyMotor : MonoBehaviour
     // Speed for this frame. EnemyAI is the only writer: one speed, one scale.
     float requestedSpeed = -1f;
     float speedScale = 1f;
+
+    /// <summary>True while the AI asked for strafe speed this frame.</summary>
+    public bool IsStrafeSpeed { get; private set; }
     float strafeScale = 0.25f;
 
     /// <summary>Start of an AI frame: back to Move Speed, full scale, and this cap while strafing.</summary>
@@ -36,6 +39,7 @@ public class EnemyMotor : MonoBehaviour
     {
         requestedSpeed = -1f;
         speedScale = 1f;
+        IsStrafeSpeed = false;
         strafeScale = strafeCap;
     }
 
@@ -49,6 +53,7 @@ public class EnemyMotor : MonoBehaviour
     public void SetStrafeScale(float scale)
     {
         speedScale = scale;
+        IsStrafeSpeed = true;
         strafeScale = scale;
     }
 

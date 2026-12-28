@@ -225,6 +225,9 @@ public class EnemyAI : MonoBehaviour
     [Tooltip("Both modes shoot only after reaching the orbit, on cooldown. A Hold, Step Back, or Defend cancels a shot that has not started. Timed+Reactive also rolls Shoot on the chart.")]
     public LongRangeFireMode longRangeFire = LongRangeFireMode.Timed;
 
+    [Tooltip("Keep Distance only. The timed attack is also a shot while the player is outside the orbit, within the shot's Attack Distance and in sight. Off shoots on a timer only from the orbit.")]
+    public bool shootTimedFromAfar;
+
     [Tooltip("Used when this enemy shoots and can also swing. Keep Distance holds the shoot orbit and melees only if the close reaction says so. Close In chases, shoots every attack while the player is outside the punch, and inside the punch rolls melee or shot from Close In Melee Share.")]
     public HybridEngage hybridEngage = HybridEngage.KeepDistance;
 
@@ -290,6 +293,13 @@ public class EnemyAI : MonoBehaviour
     public bool IsChasing => chasing;
     public bool IsReturningToPatrol => returningToPatrol;
     public bool IsStrafing => strafing;
+
+    /// <summary>
+    /// Going after the player at full chase speed: chase, opening rush, breadcrumbs, last seen.
+    /// Patrol, strafe, stepping back and the way home walk.
+    /// </summary>
+    public bool IsRunning => ActiveSpeedSource == SpeedSource.Chase && motor != null && !motor.IsStrafeSpeed;
+
     public bool IsOpeningRushing => openingRushing;
 
     /// <summary>True while patrol-only or an event is holding combat off.</summary>
@@ -418,6 +428,9 @@ public class EnemyAI : MonoBehaviour
     public bool CanMixRangeAndMelee => longRangeAttacker && UsesMelee;
 
     public bool ClosesIn => CanMixRangeAndMelee && hybridEngage == HybridEngage.CloseIn;
+
+    /// <summary>Close In already shoots on a timer from any distance.</summary>
+    public bool TimedShotFromAfar => longRangeAttacker && shootTimedFromAfar && !ClosesIn;
 
     public float MeleeRange(EnemyCombatController combat)
     {

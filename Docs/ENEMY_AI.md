@@ -79,6 +79,10 @@ Las constantes de ajuste comunes a todos los enemigos están juntas y con nombre
 
 Solo el salto parabólico desactiva el motor (`suppressLocomotion`). En el paso y el dash plano, el motor sigue aplicando gravedad.
 
+Durante la preparación, el dash y el retroceso, el sprite mira en la dirección del golpe aunque el cuerpo se mueva hacia otro lado: `EnemyCombatController` la fija en `EnemyTopDownAnimDriver.FacingOverride` y la suelta al terminar.
+
+Los soldados tienen clips de Walk y Run en un mismo árbol (`SoldierX-Locomotion`, parámetro `RunBlend`). `EnemyAI.IsRunning` decide: Run al ir hacia el jugador a velocidad de persecución (persecución, embestida inicial, rastro y último punto visto); Walk en patrulla, strafe, paso atrás y regreso. `EnemyTopDownAnimDriver` espera 0.2 s antes de cambiar en movimiento, para que no parpadee en el borde de la órbita. Un Animator sin `RunBlend` no cambia.
+
 ## Distancias
 
 | Campo | Significado |
@@ -103,6 +107,12 @@ No existe un campo llamado "rango de reacción". `EnemyReactionChart` sortea has
 | VenomRoach | Propio | Veneno | 5 | No usa esta arquitectura |
 
 Los seis primeros comparten los mismos componentes en el mismo orden y se diferencian por configuración. Los waypoints son propios de cada instancia en la escena. `EnemyAffinity.isRobot` solo está activo en Crawling-Robot y Flying-Robot. `VenomRoach` (`Assets/Mathra/`) tiene su propia IA, movimiento y salud.
+
+Los robots disparan desde el ojo del sprite: `SpriteEyePoint` guarda su posición en píxeles por vista. Si se añaden o cambian frames de Idle o Walk, hay que agregarlos ahí. Los demás tiradores usan `DirectionalShootPoint`.
+
+El láser hace daño en el instante del disparo; `EnemyBeamTrail` solo borra la línea desde el ojo hasta el impacto.
+
+`shootTimedFromAfar` (activo en Flying-Robot): fuera del alcance del golpe, el ataque temporizado es un disparo, aunque el enemigo no haya llegado a su órbita. Requiere línea de visión y estar dentro del `attackDistance` del disparo. Sin esta opción, un tirador con Keep Distance solo dispara por tiempo desde la órbita. Con Close In (Crawling-Robot) ya se dispara por tiempo desde lejos, y también se requiere línea de visión fuera del alcance del golpe.
 
 ## Navegación
 

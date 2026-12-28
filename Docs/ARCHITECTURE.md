@@ -68,6 +68,7 @@ CameraDirector ─► Cinemachine
 | 0 | Resto, incluidos los controladores de combate |
 | 50 | `DirectionalShootPoint` |
 | 9990 a 10002 | `FeetBodyBootstrap`, `BillboardToCamera`, `WeaponPerspectiveAlignment`, `FeetBodyMirror` |
+| 10003 / 10004 | `SpriteEyePoint` / `PixelChargeVfx`: el disparo de los robots sigue al sprite ya colocado |
 
 `EnemyMotor` se ejecuta antes que `EnemyAI`: el cuerpo aplica la decisión del frame anterior.
 

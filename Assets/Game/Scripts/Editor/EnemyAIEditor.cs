@@ -84,6 +84,8 @@ public class EnemyAIEditor : Editor
                 return ai.meleeAttack == EnemyAI.MeleeAttackMode.OnlyWhenClose;
             case "longRangeFire":
                 return ai.longRangeAttacker;
+            case "shootTimedFromAfar":
+                return ai.longRangeAttacker && !ai.ClosesIn;
             case "hybridEngage":
                 return ai.CanMixRangeAndMelee;
             case "closeInMeleeShare":
