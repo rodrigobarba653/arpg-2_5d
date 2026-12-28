@@ -30,6 +30,7 @@
 | `TestLevel` | Sí | Pruebas. **Es el destino actual de New Game** |
 | `NaveTest`, `EnvTestJungle` | Sí | Pruebas |
 | `Valcyr_B1_Final` | Sí | Nivel principal en desarrollo: eventos, NavMesh, 32 enemigos y una VenomRoach |
+| `Valcyr_B1_Intro` | Sí | Copia de `Valcyr_B1_Final` solo para el intro, sin enemigos ni otros eventos. Al ganar la primera pelea carga `Valcyr_B1_Final`, donde sigue `Event-Intro-Arrival`. Los cambios de escenario no pasan de una a otra |
 | `BattleRing` | No | Arena de combate, sin NavMesh |
 | `EventSystem_TestLab`, `UIKit_VisualTest` | No | Laboratorios |
 | `AbandonedLab`, `Mapa` (249 MB), `EnvTest` | No | Entornos |
