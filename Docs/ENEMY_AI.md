@@ -81,6 +81,8 @@ Solo el salto parabólico desactiva el motor (`suppressLocomotion`). En el paso 
 
 Durante la preparación, el dash y el retroceso, el sprite mira en la dirección del golpe aunque el cuerpo se mueva hacia otro lado: `EnemyCombatController` la fija en `EnemyTopDownAnimDriver.FacingOverride` y la suelta al terminar.
 
+Los soldados tienen clips de Walk y Run en un mismo árbol (`SoldierX-Locomotion`, parámetro `RunBlend`). `EnemyAI.IsRunning` decide: Run al ir hacia el jugador a velocidad de persecución (persecución, embestida inicial, rastro y último punto visto); Walk en patrulla, strafe, paso atrás y regreso. `EnemyTopDownAnimDriver` espera 0.2 s antes de cambiar en movimiento, para que no parpadee en el borde de la órbita. Un Animator sin `RunBlend` no cambia.
+
 ## Distancias
 
 | Campo | Significado |

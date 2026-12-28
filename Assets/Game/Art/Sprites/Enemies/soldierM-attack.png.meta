@@ -114,7 +114,7 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 384
+        y: 512
         width: 128
         height: 128
       alignment: 7
@@ -136,7 +136,29 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 128
-        y: 384
+        y: 512
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 717c309cd2884e2780ddf7cd7d3fa261
+      internalID: 85640768
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_2
+      rect:
+        serializedVersion: 2
+        x: 256
+        y: 512
         width: 128
         height: 128
       alignment: 7
@@ -154,11 +176,11 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_2
+      name: soldierM-attack_3
       rect:
         serializedVersion: 2
-        x: 256
-        y: 384
+        x: 384
+        y: 512
         width: 128
         height: 128
       alignment: 7
@@ -176,10 +198,32 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_3
+      name: soldierM-attack_4
       rect:
         serializedVersion: 2
-        x: 384
+        x: 512
+        y: 512
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0cf7906ea02148c785183c5736184ad7
+      internalID: 96294616
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_5
+      rect:
+        serializedVersion: 2
+        x: 0
         y: 384
         width: 128
         height: 128
@@ -198,11 +242,11 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_4
+      name: soldierM-attack_6
       rect:
         serializedVersion: 2
-        x: 0
-        y: 256
+        x: 128
+        y: 384
         width: 128
         height: 128
       alignment: 7
@@ -220,11 +264,33 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_5
+      name: soldierM-attack_7
       rect:
         serializedVersion: 2
-        x: 128
-        y: 256
+        x: 256
+        y: 384
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 1539ce283de54b5f932e670b549ea99e
+      internalID: 84440036
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_8
+      rect:
+        serializedVersion: 2
+        x: 384
+        y: 384
         width: 128
         height: 128
       alignment: 7
@@ -242,11 +308,11 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_6
+      name: soldierM-attack_9
       rect:
         serializedVersion: 2
-        x: 256
-        y: 256
+        x: 512
+        y: 384
         width: 128
         height: 128
       alignment: 7
@@ -264,10 +330,32 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_7
+      name: soldierM-attack_10
       rect:
         serializedVersion: 2
-        x: 384
+        x: 0
+        y: 256
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 832cb0bed2a84b1bafd5595517cca7ab
+      internalID: -735883593
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_11
+      rect:
+        serializedVersion: 2
+        x: 128
         y: 256
         width: 128
         height: 128
@@ -286,11 +374,11 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_8
+      name: soldierM-attack_12
       rect:
         serializedVersion: 2
-        x: 0
-        y: 128
+        x: 256
+        y: 256
         width: 128
         height: 128
       alignment: 7
@@ -308,11 +396,33 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_9
+      name: soldierM-attack_13
       rect:
         serializedVersion: 2
-        x: 128
-        y: 128
+        x: 384
+        y: 256
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0100c4fa13b24d3fa8f147f2f7b19bd5
+      internalID: 1330294676
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_14
+      rect:
+        serializedVersion: 2
+        x: 512
+        y: 256
         width: 128
         height: 128
       alignment: 7
@@ -330,10 +440,10 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_10
+      name: soldierM-attack_15
       rect:
         serializedVersion: 2
-        x: 256
+        x: 0
         y: 128
         width: 128
         height: 128
@@ -352,10 +462,32 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_11
+      name: soldierM-attack_16
       rect:
         serializedVersion: 2
-        x: 384
+        x: 128
+        y: 128
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 05f37aec675a4fcfaf202c638766ae10
+      internalID: 1102157779
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_17
+      rect:
+        serializedVersion: 2
+        x: 256
         y: 128
         width: 128
         height: 128
@@ -374,11 +506,11 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_12
+      name: soldierM-attack_18
       rect:
         serializedVersion: 2
-        x: 0
-        y: 0
+        x: 384
+        y: 128
         width: 128
         height: 128
       alignment: 7
@@ -396,10 +528,32 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_13
+      name: soldierM-attack_19
       rect:
         serializedVersion: 2
-        x: 128
+        x: 512
+        y: 128
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d4af3b518ae849d1b548e0f443b2d939
+      internalID: -2025163321
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_20
+      rect:
+        serializedVersion: 2
+        x: 0
         y: 0
         width: 128
         height: 128
@@ -418,10 +572,10 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_14
+      name: soldierM-attack_21
       rect:
         serializedVersion: 2
-        x: 256
+        x: 128
         y: 0
         width: 128
         height: 128
@@ -440,7 +594,29 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: soldierM-attack_15
+      name: soldierM-attack_22
+      rect:
+        serializedVersion: 2
+        x: 256
+        y: 0
+        width: 128
+        height: 128
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 1690f2c0c69e47de8678279ab39cdad8
+      internalID: 1084731165
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: soldierM-attack_23
       rect:
         serializedVersion: 2
         x: 384
@@ -478,21 +654,29 @@ TextureImporter:
         value: '{"sliceOnImport":false,"gridCellCount":{"x":1.0,"y":1.0},"gridSpriteSize":{"x":128.0,"y":128.0},"gridSpriteOffset":{"x":0.0,"y":0.0},"gridSpritePadding":{"x":0.0,"y":0.0},"pivot":{"x":0.5,"y":0.0},"pivotPixels":{"x":0.0,"y":0.0},"autoSlicingMethod":0,"spriteAlignment":7,"pivotUnitMode":0,"slicingType":1,"keepEmptyRects":false,"isAlternate":false}'
     nameFileIdTable:
       soldierM-attack_0: 1472748560
-      soldierM-attack_1: 987543702
-      soldierM-attack_10: 1529940588
-      soldierM-attack_11: -1136744629
-      soldierM-attack_12: -1157579583
-      soldierM-attack_13: 375274056
-      soldierM-attack_14: 1055086273
-      soldierM-attack_15: -2109679715
-      soldierM-attack_2: 1997861362
-      soldierM-attack_3: 1492656842
-      soldierM-attack_4: 1440723243
-      soldierM-attack_5: 2090643387
-      soldierM-attack_6: 431263830
-      soldierM-attack_7: 1429722389
-      soldierM-attack_8: -546501557
-      soldierM-attack_9: -1938412331
+      soldierM-attack_1: 85640768
+      soldierM-attack_10: -735883593
+      soldierM-attack_11: 1429722389
+      soldierM-attack_12: -546501557
+      soldierM-attack_13: 1330294676
+      soldierM-attack_14: -1938412331
+      soldierM-attack_15: 1529940588
+      soldierM-attack_16: 1102157779
+      soldierM-attack_17: -1136744629
+      soldierM-attack_18: -1157579583
+      soldierM-attack_19: -2025163321
+      soldierM-attack_2: 987543702
+      soldierM-attack_20: 375274056
+      soldierM-attack_21: 1055086273
+      soldierM-attack_22: 1084731165
+      soldierM-attack_23: -2109679715
+      soldierM-attack_3: 1997861362
+      soldierM-attack_4: 96294616
+      soldierM-attack_5: 1492656842
+      soldierM-attack_6: 1440723243
+      soldierM-attack_7: 84440036
+      soldierM-attack_8: 2090643387
+      soldierM-attack_9: 431263830
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -293,6 +293,13 @@ public class EnemyAI : MonoBehaviour
     public bool IsChasing => chasing;
     public bool IsReturningToPatrol => returningToPatrol;
     public bool IsStrafing => strafing;
+
+    /// <summary>
+    /// Going after the player at full chase speed: chase, opening rush, breadcrumbs, last seen.
+    /// Patrol, strafe, stepping back and the way home walk.
+    /// </summary>
+    public bool IsRunning => ActiveSpeedSource == SpeedSource.Chase && motor != null && !motor.IsStrafeSpeed;
+
     public bool IsOpeningRushing => openingRushing;
 
     /// <summary>True while patrol-only or an event is holding combat off.</summary>
