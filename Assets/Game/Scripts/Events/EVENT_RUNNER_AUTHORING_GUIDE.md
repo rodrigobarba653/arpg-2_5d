@@ -243,6 +243,8 @@ Para props que **se desplazan** (no puertas):
 
 El `Ladder` de trepar no cambia: solo hace falta que el collider/trigger quede al alcance tras el move.
 
+**Elevadores:** enciende **Carry Player** en el `MovableObject` y el jugador activo viaja con él mientras se anima (no con **Instant**). Úsalo en events con **Seizes Player Control**. Ejemplo: `Event-Interact-ElevatorRide` en ElevatorRoom; su destino es el marker `ElevatorArrival` del paso **Teleport**.
+
 No hace falta un Set Flag aparte si Persist State está ON (el componente escribe el flag al llegar).
 
 ---

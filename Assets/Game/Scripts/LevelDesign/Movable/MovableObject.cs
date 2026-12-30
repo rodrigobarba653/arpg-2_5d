@@ -53,6 +53,10 @@ public class MovableObject : MonoBehaviour
     [Tooltip("Used when Ease = Curve.")]
     public AnimationCurve easeCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
 
+    [Header("Passenger")]
+    [Tooltip("The active player travels with the object while it moves, like on an elevator. For events that already hold the player.")]
+    public bool carryPlayer = false;
+
     [Header("Persistence")]
     [Tooltip("WorldState flag. True = Active (B), false/missing = Rest (A).")]
     public string flagId = "";
@@ -76,6 +80,7 @@ public class MovableObject : MonoBehaviour
     bool isAtActive;
     bool isMoving;
     Coroutine motionRoutine;
+    PlayerMotor passenger;
 
     Vector3 restPosition;
     Quaternion restRotation;
@@ -209,6 +214,7 @@ public class MovableObject : MonoBehaviour
             StopCoroutine(motionRoutine);
             motionRoutine = null;
         }
+        ReleasePassenger();
         isMoving = false;
     }
 
@@ -230,6 +236,9 @@ public class MovableObject : MonoBehaviour
             yield break;
         }
 
+        if (carryPlayer)
+            TakePassenger();
+
         float elapsed = 0f;
         while (elapsed < seconds)
         {
@@ -238,7 +247,12 @@ public class MovableObject : MonoBehaviour
             float w = EvaluateEase(t);
 
             if (movePosition)
+            {
+                Vector3 before = root.position;
                 root.position = Vector3.LerpUnclamped(fromPos, toPos, w);
+                if (passenger != null)
+                    passenger.transform.position += root.position - before;
+            }
             if (moveRotation)
                 root.rotation = Quaternion.SlerpUnclamped(fromRot, toRot, w);
 
@@ -251,6 +265,7 @@ public class MovableObject : MonoBehaviour
 
     void FinishMotion(bool toActive)
     {
+        ReleasePassenger();
         isAtActive = toActive;
         isMoving = false;
         motionRoutine = null;
@@ -260,6 +275,21 @@ public class MovableObject : MonoBehaviour
             onReachedActive?.Invoke();
         else
             onReachedRest?.Invoke();
+    }
+
+    void TakePassenger()
+    {
+        Transform player = Party.ActiveTransform;
+        passenger = player != null ? player.GetComponent<PlayerMotor>() : null;
+        if (passenger != null)
+            passenger.HoldBody(true);
+    }
+
+    void ReleasePassenger()
+    {
+        if (passenger != null)
+            passenger.HoldBody(false);
+        passenger = null;
     }
 
     float EvaluateEase(float t)

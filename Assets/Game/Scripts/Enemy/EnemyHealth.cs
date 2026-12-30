@@ -58,10 +58,11 @@ public class EnemyHealth : MonoBehaviour
 
     [Header("Flash")]
     [SerializeField] private float flashDuration = 0.08f;
-    [SerializeField] private float flashIntensity = 4f;
+    [Tooltip("How white the hit makes the enemy. Sprites: below 0.8 the sprite shows through, above 0.9 it glows with the scene bloom. Meshes: emission, can go over 1.")]
+    [SerializeField] private float flashIntensity = 0.83f;
 
     const float BlockFlashDuration = 0.05f;
-    static readonly Color BlockFlashColor = Color.gray * 2f;
+    static readonly Color BlockFlashColor = Color.white * 0.83f;
 
     [Header("Loot")]
     [Tooltip("What it leaves on the floor when it dies. Empty = nothing.")]

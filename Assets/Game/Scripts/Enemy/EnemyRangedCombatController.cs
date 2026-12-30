@@ -24,6 +24,9 @@ public class EnemyRangedCombatController : EnemyAttackController
 
     [Tooltip("How much faster the flash plays. 1 is the prefab's own speed.")]
     public float muzzleFlashSpeed = 0.5f;
+    [Tooltip("Multiplied into the colors of the muzzle flash. White leaves the prefab colors alone.")]
+    [ColorUsage(true, true)]
+    public Color muzzleFlashTint = Color.white;
 
     [Header("Attack")]
     public float attackDistance = 6f;
@@ -72,6 +75,9 @@ public class EnemyRangedCombatController : EnemyAttackController
     [Tooltip("Played where the beam ends.")]
     public GameObject beamImpactPrefab;
     public float beamImpactScale = 0.45f;
+    [Tooltip("Multiplied into the colors of the impact. White leaves the prefab colors alone.")]
+    [ColorUsage(true, true)]
+    public Color beamImpactTint = Color.white;
 
     [Header("Aim Marker")]
     [Tooltip("Circle on the ground around the player during the wind-up. Shrinks as a telegraph. Other shooters leave this off.")]
@@ -656,6 +662,7 @@ public class EnemyRangedCombatController : EnemyAttackController
         {
             GameObject impact = Instantiate(beamImpactPrefab, end, Quaternion.LookRotation(dir));
             impact.transform.localScale = Vector3.one * Mathf.Max(0.05f, beamImpactScale);
+            VfxTint.Apply(impact, beamImpactTint);
             Destroy(impact, 1.5f);
         }
     }
@@ -669,6 +676,7 @@ public class EnemyRangedCombatController : EnemyAttackController
         float scale = Mathf.Max(0.05f, muzzleFlashScale);
         GameObject flash = Instantiate(muzzleFlashPrefab, shootPoint.position, rot);
         flash.transform.localScale = Vector3.one * scale;
+        VfxTint.Apply(flash, muzzleFlashTint);
 
         float speed = Mathf.Max(0.1f, muzzleFlashSpeed);
         ParticleSystem[] systems = flash.GetComponentsInChildren<ParticleSystem>();

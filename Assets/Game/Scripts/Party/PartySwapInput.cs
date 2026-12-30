@@ -39,7 +39,7 @@ public class PartySwapInput : MonoBehaviour
     [Min(0.1f)] public float refillSeconds = 5f;
 
     [Tooltip("Least part of the charge spent by closing the selector without a change.")]
-    [Range(0f, 1f)] public float unusedCost = 0.5f;
+    [Range(0f, 1f)] public float unusedCost = 0.25f;
 
     [Header("Change")]
     [Tooltip("Real seconds the old sprite takes to dissolve, and the new one to form.")]

@@ -135,6 +135,17 @@ public class EnemyMotor : MonoBehaviour
     float hitFacingLockTimer;
     Vector3 hitFacingLockDirection;
 
+    // Set when the enemy appears, cleared once its feet stay on something. One touch is not
+    // enough: a body that appears against a ceiling reports ground for a frame.
+    bool dropping;
+    float dropTime;
+    float dropGroundedTime;
+    const float LandedSeconds = 0.08f;
+    const float MaxDropSeconds = 6f;
+
+    /// <summary>Appeared in the air (event reveal) and has not landed yet. EnemyAI waits for it.</summary>
+    public bool IsDropping => dropping && moveType == EnemyMoveType.Mobile;
+
     Vector3 verticalVelocity;
     Vector3 moveDirection;
     Vector3 aimDirection;
@@ -236,6 +247,13 @@ public class EnemyMotor : MonoBehaviour
                 body.isKinematic = true;
             }
         }
+    }
+
+    void OnEnable()
+    {
+        dropping = true;
+        dropTime = 0f;
+        dropGroundedTime = 0f;
     }
 
     void Start()
@@ -348,6 +366,14 @@ public class EnemyMotor : MonoBehaviour
     {
         planarVelocity.y = verticalVelocity.y;
         controller.Move(planarVelocity * EnemyClock.deltaTime);
+
+        if (dropping)
+        {
+            dropTime += EnemyClock.deltaTime;
+            dropGroundedTime = controller.isGrounded ? dropGroundedTime + EnemyClock.deltaTime : 0f;
+            if (dropGroundedTime >= LandedSeconds || dropTime > MaxDropSeconds)
+                dropping = false;
+        }
     }
 
     /// <summary>

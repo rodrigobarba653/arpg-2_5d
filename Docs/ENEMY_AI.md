@@ -26,7 +26,7 @@ Dentro de su rango, Reaction tiene prioridad sobre la persecución. Al salir, li
 
 ## Prioridad en `EnemyAI.Update`
 
-1. Solo patrulla / retenido por evento
+1. Solo patrulla / retenido por evento o cayendo al aparecer (`EnemyMotor.IsDropping`)
 2. Alerta
 3. Ataque en curso
 4. Defend activo
@@ -109,6 +109,8 @@ No existe un campo llamado "rango de reacción". `EnemyReactionChart` sortea has
 Los seis primeros comparten los mismos componentes en el mismo orden y se diferencian por configuración. Los waypoints son propios de cada instancia en la escena. `EnemyAffinity.isRobot` solo está activo en Crawling-Robot y Flying-Robot. `VenomRoach` (`Assets/Mathra/`) tiene su propia IA, movimiento y salud.
 
 Los robots disparan desde el ojo del sprite: `SpriteEyePoint` guarda su posición en píxeles por vista. Si se añaden o cambian frames de Idle o Walk, hay que agregarlos ahí. Los demás tiradores usan `DirectionalShootPoint`.
+
+`EnemyLegSteps` (Crawling-Robot) suena mientras camina en el piso: un golpe corto repetido, con tono e intervalo distintos en cada paso. Entre todos los robots suenan como máximo 5 pasos a la vez (`MaxStepsAtOnce`).
 
 El láser hace daño en el instante del disparo; `EnemyBeamTrail` solo borra la línea desde el ojo hasta el impacto.
 

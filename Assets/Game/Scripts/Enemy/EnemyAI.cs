@@ -806,7 +806,8 @@ public class EnemyAI : MonoBehaviour
             ResetSpeed();
 
         // Event reveal / cinematic hold: idle (and fall), no notice or attack.
-        if (IsHeldByEvent)
+        // An enemy dropped into the scene also waits until it lands, or it would walk in the air.
+        if (IsHeldByEvent || (motor != null && motor.IsDropping))
         {
             if (ActiveMovement != Movement.EventHold)
                 BeginEventHold();
