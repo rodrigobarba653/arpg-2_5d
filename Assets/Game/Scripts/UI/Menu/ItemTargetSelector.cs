@@ -153,8 +153,13 @@ public class ItemTargetSelector : MonoBehaviour
     {
         if (spawned.Count == 0 || EventSystem.current == null) return;
 
+        // Start on someone who can take the item.
+        ItemTargetEntryWidget first = spawned.Find(entry => entry.CanUseNow);
+        if (first == null)
+            first = spawned[0];
+
         EventSystem.current.SetSelectedGameObject(null);
-        EventSystem.current.SetSelectedGameObject(spawned[0].gameObject);
+        EventSystem.current.SetSelectedGameObject(first.gameObject);
     }
 
     void SetupNavigation()
@@ -184,6 +189,7 @@ public class ItemTargetSelector : MonoBehaviour
 
         if (pendingItem.CanUse(target))
         {
+            MenuManager.PlaySelectSound();
             onItemUsed?.Invoke(target);
             // Inventory's OnChanged will fire → HandleInventoryChanged refreshes or auto-closes.
         }

@@ -57,7 +57,8 @@ public class EventRunner : MonoBehaviour
              "Assign a child near the NPC/object so the radius is measured from the body.")]
     public Transform interactionPoint;
 
-    [Min(0.1f)]
+    [Tooltip("Range of the ? prompt. 0 = no discovery, only the ! inside Interaction Radius.")]
+    [Min(0f)]
     public float interactDiscoveryRadius = 3.5f;
 
     [Min(0.05f)]
@@ -152,7 +153,7 @@ public class EventRunner : MonoBehaviour
 
     void OnValidate()
     {
-        if (interactDiscoveryRadius < interactInteractionRadius)
+        if (interactDiscoveryRadius > 0f && interactDiscoveryRadius < interactInteractionRadius)
             interactDiscoveryRadius = interactInteractionRadius;
         // Never AddComponent in OnValidate — only mirror onto an existing interactable.
         SyncInteractableFromStartMode(createIfMissing: false);
@@ -190,9 +191,11 @@ public class EventRunner : MonoBehaviour
         interactable.useCentralDetector = true;
         interactable.promptMode = startMode == EventStartMode.InteractSilent
             ? InteractPromptMode.Hidden
-            : InteractPromptMode.DiscoveryAndInteraction;
+            : interactDiscoveryRadius > 0f
+                ? InteractPromptMode.DiscoveryAndInteraction
+                : InteractPromptMode.InteractionOnly;
         interactable.interactionPoint = interactionPoint;
-        interactable.discoveryRadius = Mathf.Max(0.1f, interactDiscoveryRadius);
+        interactable.discoveryRadius = Mathf.Max(0.1f, interactInteractionRadius, interactDiscoveryRadius);
         interactable.interactionRadius = Mathf.Max(0.05f, interactInteractionRadius);
         interactable.shape = interactShape;
         interactable.interactionHeight = Mathf.Max(0.1f, interactHeight);
@@ -778,6 +781,7 @@ public class EventRunner : MonoBehaviour
             RevealObjectAction.ReleaseHeldForRunner(this);
             ScreenFadeOverlay.ReleaseForRunner(this);
             HideHudAction.ReleaseForRunner(this);
+            ShowImageAction.ReleaseForRunner(this);
 
             if (holdsGameplayLock)
             {

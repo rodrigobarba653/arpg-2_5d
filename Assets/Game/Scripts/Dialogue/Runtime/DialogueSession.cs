@@ -14,6 +14,8 @@ public class DialogueSession
 {
     public DialogueAsset Asset { get; }
     public bool IsFinished { get; private set; }
+    /// <summary>Node id of the line on screen, or of the last one shown.</summary>
+    public string CurrentLineId { get; private set; } = "";
     public DialogueSessionOutcome Outcome { get; private set; } = DialogueSessionOutcome.None;
 
     /// <summary>True when this session holds <see cref="GameplayLockChannels.PlayerControl"/>.</summary>
@@ -218,6 +220,7 @@ public class DialogueSession
 
                 if (node is DialogueLineNode line)
                 {
+                    CurrentLineId = line.nodeId;
                     var play = PlayLine(line);
                     if (BeganWaiting(play, out var lineWait))
                     {

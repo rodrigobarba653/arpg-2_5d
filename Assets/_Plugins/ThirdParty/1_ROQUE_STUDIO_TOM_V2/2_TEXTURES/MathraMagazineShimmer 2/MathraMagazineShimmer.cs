@@ -100,7 +100,7 @@ public sealed class MathraMagazineShimmer : MonoBehaviour
     void TryFindPlayer()
     {
         if (player != null || !autoFindPlayerByTag) return;
-        // Only called on Start or when explicitly asked; never searched every frame.
+        // Only called when there is no active player to follow; never searched every frame.
         try
         {
             GameObject found = GameObject.FindGameObjectWithTag("Player");
@@ -114,6 +114,13 @@ public sealed class MathraMagazineShimmer : MonoBehaviour
 
     void CheckDistance()
     {
+        // The party swaps characters by deactivating them: follow whoever is active now.
+        if (autoFindPlayerByTag && (player == null || !player.gameObject.activeInHierarchy))
+        {
+            player = null;
+            TryFindPlayer();
+        }
+
         if (player == null)
         {
             if (requirePlayer) SetInRange(false);

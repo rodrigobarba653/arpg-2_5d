@@ -40,6 +40,8 @@ public static class EventActionRegistry
         new Entry(typeof(DebugLogAction), "Flow", "Debug Log", false, false),
         new Entry(typeof(UnityEventAction), "Flow", "Unity Event", false, false),
         new Entry(typeof(PlayAudioAction), "Audio", "Play Audio", false, false),
+        new Entry(typeof(StopAudioAction), "Audio", "Stop Audio", false, false),
+        new Entry(typeof(PlayMusicAction), "Audio", "Play Music", false, false),
         new Entry(typeof(PlayVfxAction), "World", "Play VFX", false, false),
         new Entry(typeof(ParallelActions), "Flow", "Parallel", true, true),
         // DelayedStart is created by Parallel delay UX — not listed in Add menus.
@@ -57,6 +59,8 @@ public static class EventActionRegistry
         new Entry(typeof(FadeToBlackAction), "Screen", "Fade To Black", true, false),
         new Entry(typeof(FadeFromBlackAction), "Screen", "Fade From Black", true, false),
         new Entry(typeof(HideHudAction), "Screen", "Hide HUD", true, false),
+        new Entry(typeof(ShowImageAction), "Screen", "Show Image", true, false),
+        new Entry(typeof(HideImageAction), "Screen", "Hide Image", true, false),
 
         // Characters
         new Entry(typeof(MoveCharacterAction), "Characters", "Move Character", false, false),

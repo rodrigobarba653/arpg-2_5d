@@ -42,7 +42,8 @@ MonoBehaviour:
         speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
-        text: This wall looks cracked... I might be able to break it somehow.
+        text: This wall looks pretty beat up. Maybe I can break through with the
+          right equipment.
         textVariants: []
         portraitMode: 0
         portraitExpression: Neutral

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: ValcyrB1-ClosedDoor-CenterDoor
   m_EditorClassIdentifier: Assembly-CSharp::DialogueAsset
   dialogueId: valcyrb1_closeddoor_centerdoor
-  entryNodeId: line_2
+  entryNodeId: line_1
   defaultTypewriterCharsPerSecond: 48
   lockGameplay: 1
   originKind: 0
@@ -30,57 +30,30 @@ MonoBehaviour:
   bubbleLifetime: 1
   keepRecentCount: 2
   nodes:
-  - rid: 1924403773340123517
-  - rid: 1924403773340123515
-  - rid: 1924403773340123518
+  - rid: 1924404409250087083
+  - rid: 1924404409250087084
   - rid: 1924403773340123516
   references:
     version: 2
     RefIds:
-    - rid: 1924403773340123515
-      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
-      data:
-        nodeId: line_1
-        speakerKind: 2
-        speakerId: soldier_melee_cc9672c5
-        speakerDisplayName: Commander Caiaphas
-        text: They must have closed when your hideout was compromised
-        textVariants:
-        - characterId: jyn
-          text: 
-        - characterId: ax
-          text: 
-        portraitMode: 1
-        portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
-        portraitVariants: []
-        nextNodeId: line_3
-        chatboxAim: 1
-        screenPositionMode: 1
-        screenCompass: 1
-        chatboxStyle: 1
-        typewriterCharsPerSecond: 0
-        ambientHoldSeconds: 0
-        voiceClip: {fileID: 0}
-        voiceVolume: 1
     - rid: 1924403773340123516
       type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: end
-    - rid: 1924403773340123517
+    - rid: 1924404409250087083
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
-        nodeId: line_2
+        nodeId: line_1
         speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
-        text: The door seem to be closed!
+        text: "Locked. Great\u2026"
         textVariants: []
         portraitMode: 0
         portraitExpression: Neutral
         portraitSprite: {fileID: 0}
         portraitVariants: []
-        nextNodeId: line_1
+        nextNodeId: line_2
         chatboxAim: 0
         screenPositionMode: 0
         screenCompass: 0
@@ -89,24 +62,24 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924403773340123518
+    - rid: 1924404409250087084
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
-        nodeId: line_3
-        speakerKind: 2
-        speakerId: soldier_melee_cc9672c5
-        speakerDisplayName: Commander Caiaphas
-        text: Look around and see if you can find a way to open it
+        nodeId: line_2
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: There has to be a way to open it somewhere nearby.
         textVariants: []
-        portraitMode: 1
+        portraitMode: 0
         portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitSprite: {fileID: 0}
         portraitVariants: []
         nextNodeId: end
-        chatboxAim: 1
-        screenPositionMode: 1
-        screenCompass: 1
-        chatboxStyle: 1
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
         typewriterCharsPerSecond: 0
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}

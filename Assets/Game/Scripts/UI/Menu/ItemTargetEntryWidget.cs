@@ -57,10 +57,10 @@ public class ItemTargetEntryWidget : MonoBehaviour
             nameText.text = def != null ? def.displayName : (player != null ? player.name : "?");
 
         if (hpText != null && player != null)
-            hpText.text = string.Format(statFormat, player.currentHealth, player.maxHealth);
+            hpText.text = "HP " + string.Format(statFormat, player.currentHealth, player.maxHealth);
 
         if (mpText != null && player != null)
-            mpText.text = string.Format(statFormat, player.currentMana, player.maxMana);
+            mpText.text = "MP " + string.Format(statFormat, player.currentMana, player.maxMana);
 
         canUseNow = pendingItem != null && pendingItem.CanUse(player);
 

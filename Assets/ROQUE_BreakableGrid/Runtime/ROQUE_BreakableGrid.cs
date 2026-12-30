@@ -28,6 +28,11 @@ namespace Roque.Earthborn
         [Range(0,1)] public float audioVolume=.83f;
         [Tooltip("Peak displacement in world units. Zero leaves the camera untouched.")]
         [Range(0,.18f)] public float cameraShakeIntensity=0;
+        [Header("Shimmer")]
+        [Tooltip("Shine that sweeps over the grid when the player is near, as on collectibles: shows that it can be broken.")]
+        public bool shimmer=true;
+        [Min(.1f)] public float shimmerDistance=9;
+        [Range(0,8)] public float shimmerBrightness=.3f;
         [Header("Crack")]
         [Tooltip("Light through the crack: shows the player that the vent can be broken. The crack grows with each hit.")]
         [Range(0,3)] public float glowIntensity=1;
@@ -52,6 +57,7 @@ namespace Roque.Earthborn
         GridDebris debris;
         GridEffects effects;
         GridCrack crack;
+        MathraMagazineShimmer shine;
         MeshFilter skin;
         Mesh body;
         Vector3[] vertices;
@@ -74,6 +80,16 @@ namespace Roque.Earthborn
             child.GetComponent<MeshRenderer>().sharedMaterials=steel;
             skin.gameObject.SetActive(false);
             Load(impactDirection.x>0);
+            if(shimmer)
+            {
+                // Added while the vent is inactive, so it reads these values when it wakes up.
+                shine=child.AddComponent<MathraMagazineShimmer>();
+                shine.localSweepAxis=new Vector3(1,1,0);
+                shine.activationDistance=shimmerDistance;
+                shine.brightness=shimmerBrightness;
+                shine.bandWidth=.15f;
+                shine.sweepDuration=1.4f;
+            }
             effects=new GridEffects(this);
             effects.SetChip(set.loose[6].mesh);
             debris=new GridDebris(this);
@@ -155,7 +171,11 @@ namespace Roque.Earthborn
             if(past && !released)
             {
                 released=true;
-                if(Stage==3) SetOpen(true);
+                if(Stage==3)
+                {
+                    SetOpen(true);
+                    if(shine) shine.enabled=false;
+                }
                 debris.Eject(set,Stage,contact,force);
                 effects.Rupture(contact,force,Stage,set.reversed);
                 Sound(Stage+2,contact,.48f+.09f*Stage,false);
@@ -210,6 +230,7 @@ namespace Roque.Earthborn
             debris.Clear();
             effects.Clear();
             crack?.Restart();
+            if(shine) shine.enabled=true;
             foreach(var a in voices) a.Stop();
             Unhook();
         }

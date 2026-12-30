@@ -82,6 +82,9 @@ public class TeleportAction : EventAction
     [Tooltip("If on, Character Offset is in the destination character's local space (XZ yaw).")]
     public bool characterOffsetInLocalSpace = true;
 
+    [Tooltip("Player/NPC land with their feet on the floor under the destination, even if its pivot floats above it.")]
+    public bool snapToGround = true;
+
     [Tooltip("How the body faces after the teleport. Face Destination = look at the marker/NPC you teleported to.")]
     public FacingMode facingMode = FacingMode.FaceDestination;
 
@@ -137,6 +140,9 @@ public class TeleportAction : EventAction
             ctx?.RequestStop(faceFail);
             yield break;
         }
+
+        if (snapToGround && (playerMotor != null || npcMotor != null))
+            pos = PlaceFeetOnGround(body, pos);
 
         if (playerMotor != null)
             playerMotor.EndScriptedMove(this);
@@ -447,6 +453,43 @@ public class TeleportAction : EventAction
         }
 
         return true;
+    }
+
+    const float GroundProbeUp = 0.5f;
+    const float GroundProbeDown = 3f;
+
+    static Vector3 PlaceFeetOnGround(Transform body, Vector3 pos)
+    {
+        var cc = body.GetComponentInChildren<CharacterController>();
+        if (cc == null)
+            return pos;
+
+        bool found = false;
+        RaycastHit ground = default;
+        foreach (RaycastHit hit in Physics.RaycastAll(pos + Vector3.up * GroundProbeUp, Vector3.down,
+                     GroundProbeUp + GroundProbeDown, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+        {
+            if ((!found || hit.distance < ground.distance) && !IsCharacter(hit.collider))
+            {
+                ground = hit;
+                found = true;
+            }
+        }
+        if (!found)
+            return pos;
+
+        Transform shape = cc.transform;
+        float feet = shape.TransformPoint(cc.center).y
+                     - Mathf.Max(cc.height * 0.5f * Mathf.Abs(shape.lossyScale.y),
+                         cc.radius * Mathf.Max(Mathf.Abs(shape.lossyScale.x), Mathf.Abs(shape.lossyScale.z)));
+        pos.y = ground.point.y + cc.skinWidth + (body.position.y - feet);
+        return pos;
+    }
+
+    static bool IsCharacter(Collider collider)
+    {
+        return collider.GetComponentInParent<CharacterController>() != null
+               || collider.GetComponentInParent<ScriptedNpcMotor>() != null;
     }
 
     static void SnapTransform(Transform body, Vector3 pos)

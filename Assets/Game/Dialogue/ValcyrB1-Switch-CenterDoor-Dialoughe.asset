@@ -42,7 +42,7 @@ MonoBehaviour:
         speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
-        text: It sounded like a door just open.
+        text: There we go!
         textVariants:
         - characterId: jyn
           text: 

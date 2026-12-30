@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: IndustrialGloveGear
   m_EditorClassIdentifier: Assembly-CSharp::WeaponItem
   id: IndustrialGloveGear
-  displayName: Industrial Glove Gear
+  displayName: Power Cell
   description: Heavy industrial gauntlets built for scrapyard work and close combat.
-  icon: {fileID: 21300000, guid: c6065a652a741ce4dae559fa5d10f518, type: 3}
+  icon: {fileID: 21300000, guid: 2ded5b88724bd47ec9468bae26c9b69d, type: 3}
+  showOwnIconInNotifications: 1
   stackable: 0
   maxStack: 1
   type: 4

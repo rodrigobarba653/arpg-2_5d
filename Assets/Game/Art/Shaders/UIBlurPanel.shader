@@ -6,6 +6,7 @@ Shader "Game/UI/BlurPanel"
     {
         [PerRendererData] _MainTex ("Sprite Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 1)
+        _Fade ("Fade (0 = hidden)", Range(0, 1)) = 1
 
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -78,6 +79,7 @@ Shader "Game/UI/BlurPanel"
 
             sampler2D _MainTex;
             fixed4 _Color;
+            float _Fade;
             fixed4 _TextureSampleAdd;
             float4 _ClipRect;
             float4 _MainTex_ST;
@@ -108,7 +110,7 @@ Shader "Game/UI/BlurPanel"
                 fixed4 tex = tex2D(_MainTex, i.texcoord) + _TextureSampleAdd;
                 fixed3 scene = tex2D(_UIBackgroundBlur, i.screenUV).rgb;
                 float cover = lerp(1, i.color.a, _UIBackgroundBlurReady);
-                fixed4 col = fixed4(lerp(scene, i.color.rgb, cover) * tex.rgb, tex.a);
+                fixed4 col = fixed4(lerp(scene, i.color.rgb, cover) * tex.rgb, tex.a * _Fade);
 
                 #ifdef UNITY_UI_CLIP_RECT
                 col.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);

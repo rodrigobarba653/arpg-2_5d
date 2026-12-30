@@ -32,6 +32,9 @@ public abstract class ItemDefinition : ScriptableObject
 
     public Sprite icon;
 
+    [Tooltip("Notifications show this item's own icon instead of the shared icon of its category.")]
+    public bool showOwnIconInNotifications;
+
     [Header("Stacking")]
     public bool stackable = true;
     public int maxStack = 99;

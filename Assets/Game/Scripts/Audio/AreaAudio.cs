@@ -22,6 +22,8 @@ public class AreaAudio : MonoBehaviour
 
     [Header("Clips")]
     public AudioClip bgmClip;
+    [Tooltip("Level of this music, on top of the BGM volume of the settings.")]
+    [Range(0f, 1f)] public float bgmVolume = 1f;
     public AudioClip ambientClip;
 
     [Header("Fade")]
@@ -93,7 +95,7 @@ public class AreaAudio : MonoBehaviour
 
         // BGM
         if (bgmClip != null)
-            AudioManager.Instance.PlayBGM(bgmClip, fadeTime);
+            AudioManager.Instance.PlayBGM(bgmClip, fadeTime, bgmVolume);
         else if (mode == Mode.OnStart && stopBgmIfNullOnStart)
             AudioManager.Instance.StopBGM(fadeTime);
 

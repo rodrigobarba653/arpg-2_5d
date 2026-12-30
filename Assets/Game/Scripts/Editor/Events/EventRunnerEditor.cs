@@ -396,7 +396,9 @@ public class EventRunnerEditor : Editor
             height = EditorGUILayout.FloatField(
                 new GUIContent("Height", "Total height, half above and half below the interaction point."),
                 height);
-        float discovery = EditorGUILayout.FloatField("Discovery Radius", runner.interactDiscoveryRadius);
+        float discovery = EditorGUILayout.FloatField(
+            new GUIContent("Discovery Radius", "Range of the ? prompt. 0 = no discovery, only the ! inside Interaction Radius."),
+            runner.interactDiscoveryRadius);
         float interaction = EditorGUILayout.FloatField("Interaction Radius", runner.interactInteractionRadius);
         if (EditorGUI.EndChangeCheck())
         {
@@ -404,9 +406,9 @@ public class EventRunnerEditor : Editor
             runner.interactionPoint = point;
             runner.interactShape = shape;
             runner.interactHeight = Mathf.Max(0.1f, height);
-            runner.interactDiscoveryRadius = Mathf.Max(0.1f, discovery);
+            runner.interactDiscoveryRadius = Mathf.Max(0f, discovery);
             runner.interactInteractionRadius = Mathf.Max(0.05f, interaction);
-            if (runner.interactDiscoveryRadius < runner.interactInteractionRadius)
+            if (runner.interactDiscoveryRadius > 0f && runner.interactDiscoveryRadius < runner.interactInteractionRadius)
                 runner.interactDiscoveryRadius = runner.interactInteractionRadius;
             EditorUtility.SetDirty(runner);
             runner.SyncInteractableFromStartMode(createIfMissing: true);
@@ -488,8 +490,6 @@ public class EventRunnerEditor : Editor
 
             case EventStartMode.Interact:
             case EventStartMode.InteractSilent:
-                if (runner.interactDiscoveryRadius < 0.1f)
-                    runner.interactDiscoveryRadius = 3.5f;
                 if (runner.interactInteractionRadius < 0.05f)
                     runner.interactInteractionRadius = 1.6f;
                 runner.SyncInteractableFromStartMode(createIfMissing: true);

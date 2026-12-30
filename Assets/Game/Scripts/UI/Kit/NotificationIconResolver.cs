@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// Picks the UI Kit category icon for notification teal boxes:
 /// Varium / Ether / gear (equipment) / potion (any other item).
-/// Keys show their own icon.
+/// Keys, and items that ask for it, show their own icon.
 /// </summary>
 public static class NotificationIconResolver
 {
@@ -21,6 +21,9 @@ public static class NotificationIconResolver
 
         if (item == null)
             return kit.notificationIconPotion;
+
+        if (item.showOwnIconInNotifications && item.icon != null)
+            return item.icon;
 
         switch (item.Category)
         {

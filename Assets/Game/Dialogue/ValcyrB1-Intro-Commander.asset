@@ -30,23 +30,34 @@ MonoBehaviour:
   bubbleLifetime: 1
   keepRecentCount: 2
   nodes:
-  - rid: 1924404251507294986
-  - rid: 1924404251507294987
-  - rid: 1924404251507294988
-  - rid: 1924404251507294989
-  - rid: 1924404251507294990
+  - rid: 1924404409250087071
+  - rid: 1924404409250087072
+  - rid: 1924404409250087073
+  - rid: 1924404409250087074
+  - rid: 1924404409250087075
+  - rid: 1924404409250087076
+  - rid: 1924404409250087077
+  - rid: 1924404409250087078
+  - rid: 1924404409250087079
+  - rid: 1924404409250087080
+  - rid: 1924404409250087081
+  - rid: 1924404409250087082
   - rid: 1924404251507294991
   references:
     version: 2
     RefIds:
-    - rid: 1924404251507294986
+    - rid: 1924404251507294991
+      type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: end
+    - rid: 1924404409250087071
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_1
         speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
-        text: Commander, they found me.
+        text: "Commander\u2026 Come in. Do you read me?"
         textVariants: []
         portraitMode: 0
         portraitExpression: Neutral
@@ -61,14 +72,14 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294987
+    - rid: 1924404409250087072
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_2
         speakerKind: 2
         speakerId: commander_caiaphas
         speakerDisplayName: Commander Caiaphas
-        text: Then we have no time to lose. You have to find the target.
+        text: Loud and clear, Jyn.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
@@ -83,20 +94,42 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294988
+    - rid: 1924404409250087073
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_3
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: What's your situation?
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_4
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087074
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_4
         speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
-        text: Yes, uncle.
+        text: My cover's been blown. They know I'm in the aircraft's basement.
         textVariants: []
         portraitMode: 0
         portraitExpression: Neutral
         portraitSprite: {fileID: 0}
         portraitVariants: []
-        nextNodeId: line_4
+        nextNodeId: line_5
         chatboxAim: 0
         screenPositionMode: 0
         screenCompass: 0
@@ -105,42 +138,20 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294989
-      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
-      data:
-        nodeId: line_4
-        speakerKind: 2
-        speakerId: commander_caiaphas
-        speakerDisplayName: Commander Caiaphas
-        text: You can't call me that. This is an official mission of the Rebellion.
-        textVariants: []
-        portraitMode: 1
-        portraitExpression: Neutral
-        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
-        portraitVariants: []
-        nextNodeId: line_5
-        chatboxAim: 1
-        screenPositionMode: 1
-        screenCompass: 1
-        chatboxStyle: 1
-        typewriterCharsPerSecond: 0
-        ambientHoldSeconds: 0
-        voiceClip: {fileID: 0}
-        voiceVolume: 1
-    - rid: 1924404251507294990
+    - rid: 1924404409250087075
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_5
         speakerKind: 2
         speakerId: commander_caiaphas
         speakerDisplayName: Commander Caiaphas
-        text: Find a way to infiltrate the next floor.
+        text: Easy, Cadet. We knew this might happen.
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
         portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
         portraitVariants: []
-        nextNodeId: end
+        nextNodeId: line_6
         chatboxAim: 1
         screenPositionMode: 1
         screenCompass: 1
@@ -149,7 +160,158 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294991
-      type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
+    - rid: 1924404409250087076
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
-        nodeId: end
+        nodeId: line_6
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: You know what to do. I've trained you for this.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_7
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087077
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_7
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: "Thanks, Uncle\u2026"
+        textVariants: []
+        portraitMode: 0
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_8
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087078
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_8
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: You can't call me Uncle while we're on a mission, kiddo.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_9
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087079
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_9
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: "Right\u2026 Sorry, Commander."
+        textVariants: []
+        portraitMode: 0
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_10
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087080
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_10
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: Now go place that bomb in the airship's reactor and bring these Valcyr
+          monsters down.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_11
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087081
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_11
+        speakerKind: 2
+        speakerId: commander_caiaphas
+        speakerDisplayName: Commander Caiaphas
+        text: Make the Rebellion proud, Cadet.
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: e940ad81add8e4106ad0f7441b3824e7, type: 3}
+        portraitVariants: []
+        nextNodeId: line_12
+        chatboxAim: 1
+        screenPositionMode: 1
+        screenCompass: 1
+        chatboxStyle: 1
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404409250087082
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_12
+        speakerKind: 0
+        speakerId: active_player
+        speakerDisplayName: 
+        text: You got it!
+        textVariants: []
+        portraitMode: 0
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: end
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1

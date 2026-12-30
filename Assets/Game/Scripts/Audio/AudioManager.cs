@@ -94,7 +94,7 @@ public class AudioManager : MonoBehaviour
         // Live-update volume when no fade is in progress (so inspector / UI
         // sliders take effect immediately for clips already playing).
         if (CurrentBgm != null && CurrentBgm.isPlaying && bgmFadeRoutine == null)
-            CurrentBgm.volume = bgmVolume * masterVolume;
+            CurrentBgm.volume = bgmVolume * masterVolume * bgmPlayScale;
 
         if (ambientSource != null && ambientSource.isPlaying && ambientFadeRoutine == null)
             ambientSource.volume = ambientVolume * masterVolume;
@@ -103,6 +103,7 @@ public class AudioManager : MonoBehaviour
             voiceSource.volume = voiceVolume * masterVolume * voicePlayScale;
     }
 
+    float bgmPlayScale = 1f;
     float voicePlayScale = 1f;
 
     void EnsureSources()
@@ -133,10 +134,13 @@ public class AudioManager : MonoBehaviour
     // ============================================================
 
     /// <summary>Crossfade to a new BGM clip. If the same clip is already
-    /// playing, does nothing.</summary>
-    public void PlayBGM(AudioClip clip, float fadeTime = -1f)
+    /// playing (also from the previous scene), it goes on without a cut.</summary>
+    /// <param name="volumeScale">Level of this clip, on top of the BGM volume of the settings.</param>
+    public void PlayBGM(AudioClip clip, float fadeTime = -1f, float volumeScale = 1f)
     {
         if (clip == null) return;
+
+        bgmPlayScale = Mathf.Clamp01(volumeScale);
         if (CurrentBgm.clip == clip && CurrentBgm.isPlaying) return;
 
         if (fadeTime < 0f) fadeTime = defaultFadeTime;
@@ -166,7 +170,7 @@ public class AudioManager : MonoBehaviour
 
         float t = 0f;
         float startOutVol = fadeOut.volume;
-        float targetVol = bgmVolume * masterVolume;
+        float targetVol = bgmVolume * masterVolume * bgmPlayScale;
 
         if (fadeTime <= 0f) fadeTime = 0.0001f;
 
@@ -321,6 +325,31 @@ public class AudioManager : MonoBehaviour
         src.Play();
         Destroy(go, clip.length + 0.15f);
         return src;
+    }
+
+    /// <summary>Stops every playing copy of a clip started with <see cref="PlaySFXManaged"/>.</summary>
+    public void StopSFXManaged(AudioClip clip, float fadeTime = 0f)
+    {
+        if (clip == null) return;
+
+        foreach (var src in GetComponentsInChildren<AudioSource>())
+        {
+            if (src.clip == clip && src.name.StartsWith("SFX2D_"))
+                StartCoroutine(FadeOutAndDestroy(src, fadeTime));
+        }
+    }
+
+    static IEnumerator FadeOutAndDestroy(AudioSource src, float fadeTime)
+    {
+        float startVol = src.volume;
+        for (float t = 0f; t < fadeTime && src != null; t += Time.unscaledDeltaTime)
+        {
+            src.volume = Mathf.Lerp(startVol, 0f, t / fadeTime);
+            yield return null;
+        }
+
+        if (src != null)
+            Destroy(src.gameObject);
     }
 
     /// <summary>

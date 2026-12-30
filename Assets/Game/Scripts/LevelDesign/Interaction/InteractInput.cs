@@ -9,7 +9,8 @@ using UnityEngine.InputSystem;
 ///   Keyboard: Enter, K  (K matches PlayerControls face-row: West=J, North=K, East=L)
 ///   Gamepad : ButtonNorth (Triangle on PlayStation, Y on Xbox)
 ///
-/// When <see cref="GameplayLock"/> holds the Interact channel, presses are ignored.
+/// When <see cref="GameplayLock"/> holds the Interact channel, or the game is paused
+/// (menu, notices), presses are ignored.
 /// </summary>
 public static class InteractInput
 {
@@ -39,6 +40,10 @@ public static class InteractInput
     /// </summary>
     public static bool WasPressedThisFrame(InputActionReference overrideAction)
     {
+        // Enter also accepts in the menus: it must not reach the world behind them.
+        if (GamePause.IsPaused)
+            return false;
+
         if (GameplayLock.IsLocked(GameplayLockChannels.Interact))
             return false;
 

@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: GauntletPlate
   m_EditorClassIdentifier: Assembly-CSharp::CraftItem
   id: GauntletPlate
-  displayName: Gauntlet Plate
-  description: Reinforced plate scavenged from the junkyard pipes. Needed with the industrial glove gear.
+  displayName: Industrial Gear Scrap
+  description: Reinforced plate scavenged from the junkyard pipes. Needed with the
+    industrial glove gear.
   icon: {fileID: 21300000, guid: 0790b6c83cdba49f9afdb3e514ac3da9, type: 3}
+  showOwnIconInNotifications: 1
   stackable: 0
   maxStack: 1
   materialTag: gauntlet

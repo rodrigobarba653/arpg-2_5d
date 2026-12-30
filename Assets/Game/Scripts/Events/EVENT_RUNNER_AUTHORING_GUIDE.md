@@ -31,7 +31,7 @@ No es una ventana aparte. Es el **Inspector** del componente `EventRunner`.
    - **Trigger On Enter** — al caminar dentro del volumen (usa el Collider del mismo GO; Is Trigger).
    - **Trigger On Exit** — al salir del volumen.
    - **Toggle Cross** — cada cruce del plano dispara ON / OFF (collider fino + cooldown). Suele ir con **Repeat**.
-   - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios). **Shape**: `Cylinder` (predeterminado; radio + **Height** total, mitad arriba y mitad abajo del punto) o `Sphere` (el radio también cuenta la altura). El gizmo dibuja la zona real.
+   - **Interact** — pulsar Interact cerca con prompt ?/! (`WorldInteractable` + Interaction Point + radios). **Shape**: `Cylinder` (predeterminado; radio + **Height** total, mitad arriba y mitad abajo del punto) o `Sphere` (el radio también cuenta la altura). El gizmo dibuja la zona real. **Discovery Radius** en `0` = sin descubrimiento: nunca sale `?`, solo `!` dentro del radio de interacción.
    - **Interact Silent** — igual que Interact (punto + radios + tecla Interact) pero **sin** prompt.
    - **On Scene Start** — arranca solo cuando el nivel ya cargó y la party está lista. La pantalla está en negro hasta entonces: pon la primera toma y luego **Fade From Black**. Para saltarlo al probar, apaga el GameObject.
 5. Completá:
@@ -72,11 +72,14 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Start Mode → Toggle Cross** | Plano fino + cooldown: 1er cruce = Actions (ON), 2º = Toggle OFF Actions. Preferí espesor ≤ 1.            |
 | **Camera Restore**            | Vuelve a gameplay: suelta lease (Shot/Focus) **y** restaura Gameplay Follow Offset si se aplicó. Blend 0 = cut. |
 | **Move Character**            | Jugador o NPC. Destino: **World Position**, **Marker**, o **Relative Offset** (ej. X=2 desde donde está). Hold Until Event Ends (NPC) deja el patrol pausado hasta fin del event. Con **Jump During Move**, **Jump Fall Gravity** mayor a 1 hace que caiga más rápido de lo que sube (golpes pesados) y el paso espera a que toque el piso. |
+| **Teleport** | Coloca al jugador, un NPC o un objeto en un marker, punto o personaje, sin caminar. **Snap To Ground** (encendido) apoya los pies en el piso aunque el destino flote; apágalo solo si debe aparecer en el aire. |
 | **Face Character**            | Mira un punto sin caminar (mismo seize en NPCs ambient)                                                   |
 | **Play Animation**            | Pose 2D. **Hold Until Event Ends** = se queda en la pose. **Play Once** = una vez y sigue. Sin crossfade. **Show Weapon** = deja visible el arma del jugador fuera de combate. |
 | **Start Dialogue**            | Diálogo interactivo. **Lock World**: Use Asset / Stop World / Keep Moving. Espera a que termine por defecto. |
 | **Wait**                      | Pausa en segundos                                                                                         |
 | **Play Audio**                | SFX 2D / SFX 3D (en el runner) / **Voice** (canal stoppable). `Wait Until Finished` opcional. Voces de diálogo por línea van en el Dialogue Editor, no aquí. |
+| **Stop Audio** | Corta un sonido que dejó sonando un **Play Audio** (SFX 2D con `Stop On Cancel`, o Voice con `Clip` vacío). Para cortarlo justo con la toma: dentro de **Parallel** con el Camera Shot y **On camera cut**. |
+| **Play Music** | Cambia la música (en loop) y sigue. `Clip` vacío = la detiene. La música no se corta al cambiar de escena si el `LevelMusic` (AreaAudio) de la otra escena tiene el mismo clip y volumen; otro clip la reemplaza y uno vacío la detiene. |
 | **Parallel**                  | Varios pasos a la vez (ver abajo)                                                                         |
 | **Play Timeline**             | Cinemática Timeline (opcional)                                                                            |
 | **Set / Clear Flag**          | WorldState                                                                                                |
@@ -88,6 +91,8 @@ Arriba de Actions. Todas deben pasar (AND) para que el event arranque (flags, �
 | **Menu Tutorial** | Enseña a equipar desde el menú, con cajas de diálogo y todo lo demás bloqueado. Un paso por pieza de arma o hechizo: el sistema busca solo cada botón (sección → personaje → slot → ítem). Textos con `{item}` y `{character}`; vacío = texto por defecto. El ítem ya debe estar en el inventario: antes usa **Grant Rewards** o **Grant Spell** con **Auto Equip** apagado. Al final cierra el menú y muestra el aviso (`Notice Text`). No va dentro de **Parallel**. |
 | **Tutorial Image** | Tarjeta con una columna por movimiento (sprites en loop, nombre, tecla y botón). Pausa el mundo hasta Confirm. No va dentro de **Parallel**. |
 | **Hide HUD** | Oculta el HUD del jugador hasta que el event termina. Los diálogos siguen visibles. |
+| **Show Image** | Oscurece y desenfoca el juego como el menú y muestra delante un sprite (`Image`) o un prefab 3D girando (`Model`). No pausa ni espera: pon **Start Dialogue** después para hablar con la imagen abierta (líneas con aim `Screen` y brújula `South`) y **Hide Image** al final. Si el event termina o se cancela, se cierra sola. El aspecto se cambia en el prefab `Resources/ImageViewPanel`. |
+| **Hide Image** | Cierra la imagen de **Show Image** y espera el fade. |
 | **Set Active Character** | Pone a Ax o Jyn en control. Úsalo al inicio de events escritos para un solo personaje. |
 | **Tint Character** | Multiplica el sprite por un color: negro = silueta en las sombras, blanco = normal. Con `Seconds` hace la transición. Si el event se cancela en ese paso, vuelve a normal. |
 | **Dissolve Character** | Disuelve al personaje como cuando muere un enemigo (tinte blanco y dither) y al final lo desactiva. Para actores que mueren dentro del event; los enemigos reales ya lo hacen solos al morir. Suele ir después de una caída con Play Animation en `Hold`. |
@@ -305,3 +310,28 @@ Para mostrar/ocultar props tras un flag, usá **FlagDrivenActive** en el objeto 
 - No convierte Actions ↔ clips de Timeline.
 - No mueve miembros dormidos de la party.
 - No anida Parallel dentro de Parallel.
+
+## Diálogo con timer mientras el jugador camina
+
+1. EventRunner con **Seizes Player Control** y **Stops Enemies** apagados.
+2. **Start Dialogue**: `Lock World` = Keep Moving, `Progression Mode` = Automatic y `Auto Advance Hold Seconds` = pausa después de escribir cada línea.
+3. Confirm completa la línea y luego pasa a la siguiente; Cancel quita el diálogo.
+4. Cancel detiene el event sin marcarlo como completado. Para que no se repita: **Persist Once** y, como primera acción, **Mark Event Completed** con el mismo `eventId`.
+
+## Mapa 3D del nivel
+
+`Tools → ARPG → Level Design → Build Level Map From NavMesh` crea o actualiza en `Assets/Game/Art/Models/LevelMaps` un mapa de la escena abierta, sin props ni interactuables. Úsalo en `Model` de **Show Image**. Vuelve a ejecutarlo si cambia el nivel (con el NavMesh ya horneado).
+
+### Marcas sobre el mapa
+
+En **Show Image → Annotations**: `Pin` (con texto), `Area` (pinta el mapa alrededor de un punto; una por mapa) y `Route` (línea punteada con flecha por todos los puntos). El pin y la ruta se dibujan en 3D con la misma malla de holograma del mapa; `Color` los distingue de él. `Points` son objetos de la escena puestos en el lugar real del nivel.
+
+- `Dialogue` + `Line Id`: aparece cuando ese diálogo muestra esa línea. Sin diálogo, aparece al abrir.
+- `Already Drawn Flag`: si ese flag está activo al abrir, ya sale dibujada. Úsalo con el flag que marca la primera visita (`Set Flags On Finished` de **Start Dialogue**).
+- `Start Angle` (de **Show Image**): lado del mapa que se ve al abrir. Elige uno donde la ruta no quede detrás del pin.
+
+Ejemplo: `Event-Interact-LevelMap` en Hallway06.
+
+## Piso sin escalones
+
+`Tools → ARPG → Level Design → Smooth Floor Steps` crea o actualiza `ENVIRONMENT/Floor Smoothing Collider`: un collider invisible que convierte los desniveles pequeños (hasta 42 cm) entre piezas del piso en pendientes suaves. Vuelve a ejecutarlo si mueves piezas del piso (con el NavMesh ya horneado).
