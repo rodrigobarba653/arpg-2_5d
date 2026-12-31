@@ -126,6 +126,24 @@ public class PlayerMotor : MonoBehaviour
     float knockbackSpeed;
     Vector3 knockbackDir;
 
+    // SLIDE OFF (rails that nobody can stand on)
+    const float SlideOffContactSeconds = 0.2f;
+    // No progress in this time: something blocks that side, so try another direction.
+    const float SlideOffRetrySeconds = 0.35f;
+    const float SlideOffMinProgress = 0.4f;
+    static readonly float[] SlideOffTurns = { 180f, 90f, -90f };
+    Vector3 slideOffFirstDirection;
+    Vector3 slideOffMark;
+    int slideOffAttempt;
+    float slideOffUntil = -1f;
+    float slideOffSince;
+    float slideOffPausedUntil;
+    Vector3 slideOffDirection;
+    SlideOffSurface slideOffSurface;
+
+    /// <summary>On top of a rail and being pushed off it. Not standing: no jump, no stick control.</summary>
+    bool SlidingOff => Time.time < slideOffUntil;
+
     Vector3 rollDirection;
     float rollMoveSpeed;
     float rollTimer;
@@ -155,12 +173,16 @@ public class PlayerMotor : MonoBehaviour
     public bool ScriptedMoveArrived => scriptedArrived;
     public object ScriptedMoveOwner => scriptedMoveOwner;
 
+    /// <summary>A roll, an attack lunge or a knockback is moving the body.</summary>
+    public bool IsCombatMoving => rollActive || attackLungeActive || attackLungePending || knockbackActive;
+
     void OnEnable()
     {
         // Reset transient state so a party-swap doesn't inherit stale locks.
         rollActive = false;
         movementLocked = false;
         bodyHeld = false;
+        slideOffUntil = -1f;
         facingLocked = false;
         verticalVelocity = Vector3.zero;
         ForceEndScriptedMove();
@@ -219,6 +241,57 @@ public class PlayerMotor : MonoBehaviour
         bodyHeld = held;
         verticalVelocity = Vector3.zero;
         airMoveDirection = Vector3.zero;
+    }
+
+    bool TryNextSlideOffDirection()
+    {
+        while (slideOffAttempt < SlideOffTurns.Length)
+        {
+            Vector3 direction = Quaternion.Euler(0f, SlideOffTurns[slideOffAttempt++], 0f) * slideOffFirstDirection;
+            if (!slideOffSurface.CanRetry(transform.TransformPoint(controller.center), direction))
+                continue;
+
+            slideOffDirection = direction;
+            return true;
+        }
+
+        return false;
+    }
+
+    void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        // Only the top edge, coming down. Against its side the rail is a normal wall.
+        if (hit.normal.y < 0.3f || verticalVelocity.y > RisingSpeed || Time.time < slideOffPausedUntil)
+            return;
+        if (!hit.collider.TryGetComponent(out SlideOffSurface surface) || !surface.enabled)
+            return;
+
+        // The side is chosen once per rail, so the push does not flip while crossing the top.
+        if (!SlidingOff || slideOffSurface != surface)
+        {
+            slideOffSurface = surface;
+            slideOffDirection = surface.NearestSide(transform.TransformPoint(controller.center));
+            slideOffFirstDirection = slideOffDirection;
+            slideOffAttempt = 0;
+            slideOffSince = Time.time;
+            slideOffMark = transform.position;
+        }
+        else if (Time.time - slideOffSince > SlideOffRetrySeconds)
+        {
+            bool moved = (transform.position - slideOffMark).sqrMagnitude > SlideOffMinProgress * SlideOffMinProgress;
+            if (!moved && !TryNextSlideOffDirection())
+            {
+                // Wedged with nowhere to land: give the control back for a moment.
+                slideOffUntil = -1f;
+                slideOffPausedUntil = Time.time + 1f;
+                return;
+            }
+
+            slideOffSince = Time.time;
+            slideOffMark = transform.position;
+        }
+
+        slideOffUntil = Time.time + SlideOffContactSeconds;
     }
 
     void Move()
@@ -333,6 +406,13 @@ public class PlayerMotor : MonoBehaviour
 
                 moveWorld = airMoveDirection;
             }
+        }
+
+        if (SlidingOff)
+        {
+            moveWorld = slideOffDirection;
+            speed = slideOffSurface != null ? slideOffSurface.slideSpeed : slopeSlideSpeed;
+            airMoveDirection = Vector3.zero;
         }
 
         // ---------- GRAVITY ----------
@@ -598,7 +678,7 @@ public class PlayerMotor : MonoBehaviour
         if (scriptedMoveActive && !ReferenceEquals(scriptedMoveOwner, owner))
             return false;
 
-        if (rollActive || attackLungeActive || attackLungePending || knockbackActive)
+        if (IsCombatMoving)
             return false;
 
         scriptedMoveActive = true;
@@ -791,7 +871,7 @@ public class PlayerMotor : MonoBehaviour
     public bool IsSupported()
     {
         ProbeGround();
-        return verticalVelocity.y <= RisingSpeed && (controller.isGrounded || ground.Walkable);
+        return !SlidingOff && verticalVelocity.y <= RisingSpeed && (controller.isGrounded || ground.Walkable);
     }
 
     /// <summary>Refreshes <see cref="ground"/>, once per frame and position.</summary>

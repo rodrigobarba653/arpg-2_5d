@@ -30,21 +30,20 @@ MonoBehaviour:
   bubbleLifetime: 1
   keepRecentCount: 2
   nodes:
-  - rid: 1924404251507294978
-  - rid: 1924404251507294979
-  - rid: 1924404251507294980
-  - rid: 1924404251507294981
+  - rid: 1924404251508100020
+  - rid: 1924404251508100021
+  - rid: 1924404251508100022
   references:
     version: 2
     RefIds:
-    - rid: 1924404251507294978
+    - rid: 1924404251508100020
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_1
         speakerKind: 1
         speakerId: intro_general
-        speakerDisplayName: General
-        text: Listen to me. No one goes up that elevator.
+        speakerDisplayName: Valcyr Officer
+        text: "Was I not clear, Soldier?! Find him and kill him!"
         textVariants: []
         portraitMode: 2
         portraitExpression: Neutral
@@ -59,36 +58,14 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294979
+    - rid: 1924404251508100021
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_2
         speakerKind: 1
-        speakerId: intro_general
-        speakerDisplayName: General
-        text: No one!
-        textVariants: []
-        portraitMode: 2
-        portraitExpression: Neutral
-        portraitSprite: {fileID: 0}
-        portraitVariants: []
-        nextNodeId: line_3
-        chatboxAim: 0
-        screenPositionMode: 0
-        screenCompass: 0
-        chatboxStyle: 0
-        typewriterCharsPerSecond: 0
-        ambientHoldSeconds: 0
-        voiceClip: {fileID: 0}
-        voiceVolume: 1
-    - rid: 1924404251507294980
-      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
-      data:
-        nodeId: line_3
-        speakerKind: 1
-        speakerId: intro_soldier_a
-        speakerDisplayName: Soldier
-        text: Y-yes... sir...
+        speakerId: intro_soldier_b
+        speakerDisplayName: All Soldiers
+        text: "YES, SIR!"
         textVariants: []
         portraitMode: 2
         portraitExpression: Neutral
@@ -103,7 +80,7 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294981
+    - rid: 1924404251508100022
       type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: end

@@ -86,7 +86,7 @@ public class MeleeHitbox : MonoBehaviour
     [SerializeField] private float breakableWorldFreeze = 3f;
 
     [Tooltip("Seconds before another breakable stage hit is accepted. Also locks player movement.")]
-    [SerializeField] private float breakableHitCooldown = 1.25f;
+    [SerializeField] private float breakableHitCooldown = 0.7f;
 
     [Header("Debug")]
     [SerializeField] private bool logDebug = true;
@@ -686,6 +686,7 @@ public class MeleeHitbox : MonoBehaviour
         float scale = Mathf.Max(0.01f, hitVfxScale);
         vfx.transform.localScale = hitVfxPrefab.transform.localScale * scale;
         VfxTint.Apply(vfx, hitVfxTint);
+        VfxSeeThrough.Apply(vfx);
         HitStopVfx.Arm(vfx, hitVfxLifetime);
     }
 

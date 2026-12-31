@@ -46,7 +46,7 @@ MonoBehaviour:
         speakerKind: 1
         speakerId: thedrifter_7d02bc74
         speakerDisplayName: The Drifter
-        text: Oh man! that was tubular, man.
+        text: "Whoa! Looks like you really shook those little guys up!"
         textVariants:
         - characterId: jyn
           text: 

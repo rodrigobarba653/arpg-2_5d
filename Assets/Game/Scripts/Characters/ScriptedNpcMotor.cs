@@ -185,6 +185,9 @@ public class ScriptedNpcMotor : MonoBehaviour
             {
                 planar = toDest / dist;
                 speed = scriptedSpeed > 0f ? scriptedSpeed : moveSpeed;
+                // On a long frame the step would pass the destination and swing around it until the move times out.
+                if (Time.deltaTime > 0f)
+                    speed = Mathf.Min(speed, dist / Time.deltaTime);
                 if (scriptedFaceMovement)
                     SetFacingFromWorld(planar);
                 movingAnim = true;

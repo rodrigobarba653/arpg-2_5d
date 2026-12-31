@@ -806,6 +806,7 @@ public class PlayerCombatController : MonoBehaviour
         GameObject vfx = Instantiate(finisherGroundVfx, pos, rot);
         float scale = Mathf.Max(0.01f, finisherGroundScale);
         vfx.transform.localScale = finisherGroundVfx.transform.localScale * scale;
+        VfxSeeThrough.Apply(vfx);
         HitStopVfx.Arm(vfx, finisherGroundLifetime);
     }
 
@@ -995,6 +996,30 @@ public class PlayerCombatController : MonoBehaviour
         motor?.LockMovement(false);
         motor?.UnlockFacing();
         ExitCombat();
+    }
+
+    /// <summary>
+    /// True when an event can move or pose this body. With <paramref name="takeOver"/> (the event
+    /// holds player control) a roll, an attack or a knockback in progress is ended at once.
+    /// Without it the caller waits: the player is still playing.
+    /// </summary>
+    public bool IsFreeForEvent(bool takeOver)
+    {
+        if (takeOver)
+        {
+            if (isAttacking || isRolling)
+                CancelCombatImmediate();
+
+            if (motor != null)
+            {
+                if (motor.rollActive)
+                    motor.EndRoll();
+                motor.CancelAttackLunge();
+                motor.CancelKnockback();
+            }
+        }
+
+        return !isAttacking && !isRolling && (motor == null || !motor.IsCombatMoving);
     }
 
     /// <summary>

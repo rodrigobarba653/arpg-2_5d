@@ -205,7 +205,7 @@ public class ProjectileSpellEffect : SpellEffect
     void Explode()
     {
         if (impactVfxPrefab != null)
-            Instantiate(impactVfxPrefab, transform.position, Quaternion.identity);
+            VfxSeeThrough.Apply(Instantiate(impactVfxPrefab, transform.position, Quaternion.identity));
         if (impactSound != null)
             AudioManager.PlaySfxOrFallback(impactSound, transform.position, 1f);
 

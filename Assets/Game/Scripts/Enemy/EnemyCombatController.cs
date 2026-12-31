@@ -829,6 +829,7 @@ public class EnemyCombatController : EnemyAttackController
             return;
 
         dashChargeInstance = Instantiate(dashChargeVfxPrefab, DashChargePosition(), Quaternion.identity);
+        VfxSeeThrough.Apply(dashChargeInstance);
         if (dashChargeInstance.TryGetComponent(out dashPixelCharge))
         {
             dashPixelCharge.BeginOnBody(BodySprite(), dashChargeVfxScale);
@@ -915,6 +916,7 @@ public class EnemyCombatController : EnemyAttackController
             return;
 
         dashVfxInstance = Instantiate(dashVfxPrefab, DashVfxPosition(), Quaternion.identity);
+        VfxSeeThrough.Apply(dashVfxInstance);
         dashVfxInstance.transform.localScale = Vector3.one * Mathf.Max(0.05f, dashVfxScale);
     }
 

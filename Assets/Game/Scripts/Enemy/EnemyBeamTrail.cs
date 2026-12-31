@@ -21,6 +21,7 @@ public class EnemyBeamTrail : MonoBehaviour
         trail.end = end;
         trail.duration = Mathf.Max(0.05f, duration);
         trail.Build(width, color);
+        VfxSeeThrough.Apply(trail.gameObject);
     }
 
     void Build(float width, Color color)

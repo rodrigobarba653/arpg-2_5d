@@ -41,8 +41,10 @@ MonoBehaviour:
   - rid: 1924403884394545595
   - rid: 1924403884394545596
   - rid: 1924403884394545597
+  - rid: 1924404251508200000
   - rid: 1924403884394545598
   - rid: 1924403884394545599
+  - rid: 1924404251508200002
   - rid: 1924403884394545600
   references:
     version: 2
@@ -244,7 +246,7 @@ MonoBehaviour:
         speakerKind: 0
         speakerId: active_player
         speakerDisplayName: 
-        text: Can't seem to find a way to the upper level of the aircraft.
+        text: "The elevator controls are on the other side of the ship. There must be another way to get there."
         textVariants: []
         portraitMode: 0
         portraitExpression: Neutral
@@ -266,8 +268,29 @@ MonoBehaviour:
         speakerKind: 1
         speakerId: thedrifter_652ef993
         speakerDisplayName: The Drifter
-        text: Sure thing! There's a ventilation door over there that takes you to
-          the wiring of the aircraft.
+        text: "Sure thing, smelly beast! Leave it to me. I know these old ships inside out."
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
+        portraitVariants: []
+        nextNodeId: line_9_b
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251508200000
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_9_b
+        speakerKind: 1
+        speakerId: thedrifter_652ef993
+        speakerDisplayName: The Drifter
+        text: "You can take the maintenance tunnel, the one with all the wiring. The way in is that ventilation door over there."
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
@@ -311,8 +334,29 @@ MonoBehaviour:
         speakerKind: 1
         speakerId: thedrifter_652ef993
         speakerDisplayName: The Drifter
-        text: I can enhace you mechanical so you can punch your way through it. There
-          should be some parts around this place.
+        text: "I can beef up that mechanical arm of yours."
+        textVariants: []
+        portraitMode: 1
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 21300000, guid: 28c2f30e24754959a6582839ccbe701a, type: 3}
+        portraitVariants: []
+        nextNodeId: line_11_b
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251508200002
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_11_b
+        speakerKind: 1
+        speakerId: thedrifter_652ef993
+        speakerDisplayName: The Drifter
+        text: "With the right upgrades, you'll be punching through walls like they're made of paper!"
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral
@@ -334,7 +378,7 @@ MonoBehaviour:
         speakerKind: 1
         speakerId: thedrifter_652ef993
         speakerDisplayName: The Drifter
-        text: Look for them and bring them to me so I can do my thing.
+        text: "I just need a few gears and spare parts. There should be plenty lying around this place."
         textVariants: []
         portraitMode: 1
         portraitExpression: Neutral

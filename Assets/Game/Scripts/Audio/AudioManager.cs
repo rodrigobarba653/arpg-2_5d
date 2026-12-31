@@ -94,7 +94,7 @@ public class AudioManager : MonoBehaviour
         // Live-update volume when no fade is in progress (so inspector / UI
         // sliders take effect immediately for clips already playing).
         if (CurrentBgm != null && CurrentBgm.isPlaying && bgmFadeRoutine == null)
-            CurrentBgm.volume = bgmVolume * masterVolume * bgmPlayScale;
+            CurrentBgm.volume = BgmLevel;
 
         if (ambientSource != null && ambientSource.isPlaying && ambientFadeRoutine == null)
             ambientSource.volume = ambientVolume * masterVolume;
@@ -104,6 +104,22 @@ public class AudioManager : MonoBehaviour
     }
 
     float bgmPlayScale = 1f;
+    float bgmZoneScale = 1f;
+
+    float BgmLevel => bgmVolume * masterVolume * bgmPlayScale * bgmZoneScale;
+
+    /// <summary>The music that is playing, or the one that is fading in.</summary>
+    public AudioClip CurrentBgmClip => CurrentBgm != null ? CurrentBgm.clip : null;
+
+    /// <summary>
+    /// Extra level that a place in the level gives to the current music, without touching the
+    /// settings. A different music starts again at 1.
+    /// </summary>
+    public void SetBgmZoneScale(float scale)
+    {
+        bgmZoneScale = Mathf.Clamp01(scale);
+    }
+
     float voicePlayScale = 1f;
 
     void EnsureSources()
@@ -143,6 +159,8 @@ public class AudioManager : MonoBehaviour
         bgmPlayScale = Mathf.Clamp01(volumeScale);
         if (CurrentBgm.clip == clip && CurrentBgm.isPlaying) return;
 
+        bgmZoneScale = 1f;
+
         if (fadeTime < 0f) fadeTime = defaultFadeTime;
 
         if (bgmFadeRoutine != null) StopCoroutine(bgmFadeRoutine);
@@ -170,7 +188,6 @@ public class AudioManager : MonoBehaviour
 
         float t = 0f;
         float startOutVol = fadeOut.volume;
-        float targetVol = bgmVolume * masterVolume * bgmPlayScale;
 
         if (fadeTime <= 0f) fadeTime = 0.0001f;
 
@@ -179,13 +196,13 @@ public class AudioManager : MonoBehaviour
             t += Time.unscaledDeltaTime;
             float k = Mathf.Clamp01(t / fadeTime);
 
-            fadeIn.volume  = Mathf.Lerp(0f,          targetVol, k);
+            fadeIn.volume  = Mathf.Lerp(0f,          BgmLevel,  k);
             fadeOut.volume = Mathf.Lerp(startOutVol, 0f,        k);
 
             yield return null;
         }
 
-        fadeIn.volume = targetVol;
+        fadeIn.volume = BgmLevel;
         fadeOut.Stop();
         fadeOut.clip = null;
 

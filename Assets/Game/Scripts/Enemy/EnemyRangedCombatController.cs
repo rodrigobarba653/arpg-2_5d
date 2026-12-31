@@ -300,6 +300,7 @@ public class EnemyRangedCombatController : EnemyAttackController
             return;
 
         chargeInstance = Instantiate(chargeVfxPrefab, shootPoint.position, Quaternion.identity);
+        VfxSeeThrough.Apply(chargeInstance);
         if (chargeInstance.TryGetComponent(out pixelCharge))
         {
             pixelCharge.BeginAt(shootPoint, GetComponent<SpriteEyePoint>(), BodySprite(), chargeVfxScale);
@@ -377,6 +378,8 @@ public class EnemyRangedCombatController : EnemyAttackController
             shootPoint.position,
             Quaternion.identity
         );
+
+        VfxSeeThrough.Apply(p);
 
         EnemyProjectile proj = p.GetComponent<EnemyProjectile>();
         if (proj)
@@ -663,6 +666,7 @@ public class EnemyRangedCombatController : EnemyAttackController
             GameObject impact = Instantiate(beamImpactPrefab, end, Quaternion.LookRotation(dir));
             impact.transform.localScale = Vector3.one * Mathf.Max(0.05f, beamImpactScale);
             VfxTint.Apply(impact, beamImpactTint);
+            VfxSeeThrough.Apply(impact);
             Destroy(impact, 1.5f);
         }
     }
@@ -677,6 +681,7 @@ public class EnemyRangedCombatController : EnemyAttackController
         GameObject flash = Instantiate(muzzleFlashPrefab, shootPoint.position, rot);
         flash.transform.localScale = Vector3.one * scale;
         VfxTint.Apply(flash, muzzleFlashTint);
+        VfxSeeThrough.Apply(flash);
 
         float speed = Mathf.Max(0.1f, muzzleFlashSpeed);
         ParticleSystem[] systems = flash.GetComponentsInChildren<ParticleSystem>();

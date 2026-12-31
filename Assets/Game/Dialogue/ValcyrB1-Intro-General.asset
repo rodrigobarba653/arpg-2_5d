@@ -30,21 +30,22 @@ MonoBehaviour:
   bubbleLifetime: 1
   keepRecentCount: 2
   nodes:
-  - rid: 1924404251507294974
-  - rid: 1924404251507294975
-  - rid: 1924404251507294976
-  - rid: 1924404251507294977
+  - rid: 1924404251508100000
+  - rid: 1924404251508100001
+  - rid: 1924404251508100002
+  - rid: 1924404251508100003
+  - rid: 1924404251508100004
   references:
     version: 2
     RefIds:
-    - rid: 1924404251507294974
+    - rid: 1924404251508100000
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_1
         speakerKind: 1
         speakerId: intro_general
-        speakerDisplayName: General
-        text: We have an intruder on this floor.
+        speakerDisplayName: Valcyr Officer
+        text: "Security cameras have picked up an intruder."
         textVariants: []
         portraitMode: 2
         portraitExpression: Neutral
@@ -59,15 +60,14 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294975
+    - rid: 1924404251508100001
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_2
         speakerKind: 1
         speakerId: intro_general
-        speakerDisplayName: General
-        text: The intruder cannot reach the next floor. If the Pontiff finds out,
-          he will have us all killed.
+        speakerDisplayName: Valcyr Officer
+        text: "Search every room. Find him."
         textVariants: []
         portraitMode: 2
         portraitExpression: Neutral
@@ -82,14 +82,36 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294976
+    - rid: 1924404251508100002
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_3
         speakerKind: 1
+        speakerId: intro_general
+        speakerDisplayName: Valcyr Officer
+        text: "Not a word about this gets out. If High Command finds out, we're finished."
+        textVariants: []
+        portraitMode: 2
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_4
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251508100003
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_4
+        speakerKind: 1
         speakerId: intro_soldier_a
-        speakerDisplayName: Soldier
-        text: But sir... how are we supposed to find them?
+        speakerDisplayName: Valcyr Soldier
+        text: "Should we notify Commander Balthazar?"
         textVariants: []
         portraitMode: 2
         portraitExpression: Neutral
@@ -104,7 +126,7 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294977
+    - rid: 1924404251508100004
       type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: end

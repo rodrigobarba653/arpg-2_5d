@@ -457,6 +457,8 @@ public class ThunderPunch : MonoBehaviour
         }
 
         fx.TriggerImpactAt(point, normal);
+        if (fx.LastInstance != null)
+            VfxSeeThrough.Apply(fx.LastInstance.gameObject);
     }
 
     RoqueElectroDomeEmitter EnsureElectroDome()

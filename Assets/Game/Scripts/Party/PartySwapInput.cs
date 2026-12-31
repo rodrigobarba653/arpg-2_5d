@@ -36,7 +36,7 @@ public class PartySwapInput : MonoBehaviour
     [Min(0.1f)] public float selectSeconds = 2f;
 
     [Tooltip("Seconds of play to refill the whole charge.")]
-    [Min(0.1f)] public float refillSeconds = 5f;
+    [Min(0.1f)] public float refillSeconds = 2.5f;
 
     [Tooltip("Least part of the charge spent by closing the selector without a change.")]
     [Range(0f, 1f)] public float unusedCost = 0.25f;

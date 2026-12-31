@@ -86,6 +86,9 @@ public class PlayCharacterAnimationAction : EventAction
         if (playerMotor != null)
         {
             var combat = body.GetComponent<PlayerCombatController>();
+            yield return MoveCharacterAction.WaitForFreeBody(playerMotor, ctx);
+            if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                yield break;
             if (combat != null && (combat.IsAttacking() || combat.IsRolling()))
             {
                 ctx?.RequestStop("animation rejected — combat owns the body");

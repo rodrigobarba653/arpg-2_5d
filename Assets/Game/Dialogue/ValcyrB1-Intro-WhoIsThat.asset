@@ -30,19 +30,42 @@ MonoBehaviour:
   bubbleLifetime: 1
   keepRecentCount: 2
   nodes:
-  - rid: 1924404251507294982
-  - rid: 1924404251507294983
+  - rid: 1924404251508100060
+  - rid: 1924404251508100061
+  - rid: 1924404251508100062
   references:
     version: 2
     RefIds:
-    - rid: 1924404251507294982
+    - rid: 1924404251508100060
       type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: line_1
         speakerKind: 1
         speakerId: intro_soldier_ambush
-        speakerDisplayName: Soldier
-        text: Who the hell is that?!
+        speakerDisplayName: Valcyr Soldier
+        text: "She's a rebel!"
+        textVariants: []
+        portraitMode: 2
+        portraitExpression: Neutral
+        portraitSprite: {fileID: 0}
+        portraitVariants: []
+        nextNodeId: line_2
+        chatboxAim: 0
+        screenPositionMode: 0
+        screenCompass: 0
+        chatboxStyle: 0
+        typewriterCharsPerSecond: 0
+        ambientHoldSeconds: 0
+        voiceClip: {fileID: 0}
+        voiceVolume: 1
+    - rid: 1924404251508100061
+      type: {class: DialogueLineNode, ns: , asm: Assembly-CSharp}
+      data:
+        nodeId: line_2
+        speakerKind: 1
+        speakerId: intro_soldier_ambush_2
+        speakerDisplayName: Valcyr Soldier
+        text: "Don't let her escape!"
         textVariants: []
         portraitMode: 2
         portraitExpression: Neutral
@@ -57,7 +80,7 @@ MonoBehaviour:
         ambientHoldSeconds: 0
         voiceClip: {fileID: 0}
         voiceVolume: 1
-    - rid: 1924404251507294983
+    - rid: 1924404251508100062
       type: {class: DialogueEndNode, ns: , asm: Assembly-CSharp}
       data:
         nodeId: end

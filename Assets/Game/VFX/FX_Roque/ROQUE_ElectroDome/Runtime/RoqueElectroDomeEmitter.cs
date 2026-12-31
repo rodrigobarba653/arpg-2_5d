@@ -157,6 +157,8 @@ namespace ROQUE.ElectroDome
         public float maximumDistance=85;
         readonly List<RoqueElectroDomeInstance> pool=new List<RoqueElectroDomeInstance>(3);
         readonly int[] recentIDs=new int[16]; int idCount,idCursor,serial,lastFrame=-1;
+        /// <summary>The last impact that was spawned. Pooled: reused by later impacts.</summary>
+        public RoqueElectroDomeInstance LastInstance { get; private set; }
         public void PlayElectroDome() => TriggerImpact();
         public void TriggerImpact()
         {
@@ -209,7 +211,7 @@ namespace ROQUE.ElectroDome
             float rate=speed*(useResonance ? art.resonance.speed : 1);
             if(useResonance) intensity*=art.resonance.power;
             fx.Begin(art,quality,cam,fixedSeed,rate,intensity,layers,reducedFlashing,reducedDarkening,externalTime,useResonance);
-            serial++; lastFrame=Time.frameCount; return fx;
+            serial++; lastFrame=Time.frameCount; LastInstance=fx; return fx;
         }
         void OnDisable()
         {

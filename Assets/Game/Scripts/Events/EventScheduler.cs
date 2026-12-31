@@ -34,6 +34,9 @@ public static class EventScheduler
         }
     }
 
+    /// <summary>A player-control event has just ended and new ones are still held back.</summary>
+    public static bool PlayerControlSuppressed => Time.unscaledTime < suppressPlayerControlUntil;
+
     public static bool TryBegin(EventRunner runner, out string rejectReason)
     {
         rejectReason = null;
@@ -45,7 +48,7 @@ public static class EventScheduler
 
         if (runner.seizesPlayerControl)
         {
-            if (Time.unscaledTime < suppressPlayerControlUntil)
+            if (PlayerControlSuppressed)
             {
                 rejectReason = "suppressed after prior player-control end";
                 return false;

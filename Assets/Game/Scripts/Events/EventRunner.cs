@@ -113,9 +113,17 @@ public class EventRunner : MonoBehaviour
     bool cleaningUp;
     bool runningToggleOff;
 
-    readonly Dictionary<Transform, int> triggerInsideCounts = new Dictionary<Transform, int>();
+    // Colliders inside the volume, per root. A collider that is switched off or teleported while
+    // inside never sends OnTriggerExit, so stale ones are dropped instead of counted.
+    readonly Dictionary<Transform, HashSet<Collider>> triggerInside = new Dictionary<Transform, HashSet<Collider>>();
     readonly Dictionary<Transform, float> toggleCrossLastSide = new Dictionary<Transform, float>();
+    readonly Dictionary<Transform, float> toggleCrossEntrySide = new Dictionary<Transform, float>();
+    const float SameVisitSeconds = 0.1f;
+    float lastInsideTime = -999f;
+    Collider volume;
+    Coroutine pendingStart;
     bool toggleCrossOn;
+    bool toggleCrossAppliedThisVisit;
     float lastToggleCrossUnscaled = -999f;
 
     public bool IsRunning => running != null;
@@ -206,8 +214,10 @@ public class EventRunner : MonoBehaviour
     void OnDisable()
     {
         WorldState.OnRestored -= SyncCompletedFromWorldState;
-        triggerInsideCounts.Clear();
+        triggerInside.Clear();
         toggleCrossLastSide.Clear();
+        toggleCrossEntrySide.Clear();
+        pendingStart = null;
         Cancel("OnDisable");
     }
 
@@ -219,15 +229,66 @@ public class EventRunner : MonoBehaviour
             return;
 
         Transform root = other.transform.root;
-        triggerInsideCounts.TryGetValue(root, out int count);
-        triggerInsideCounts[root] = count + 1;
-        if (count != 0)
+        if (!triggerInside.TryGetValue(root, out var inside))
+            triggerInside[root] = inside = new HashSet<Collider>();
+        DropStaleColliders(inside);
+        // A party swap inside the volume changes the colliders, but it is the same visit.
+        bool sameVisit = inside.Count > 0 || Time.time - lastInsideTime < SameVisitSeconds;
+        inside.Add(other);
+        lastInsideTime = Time.time;
+        if (sameVisit)
             return;
 
         if (startMode == EventStartMode.TriggerOnEnter)
-            TryStart();
+        {
+            if (!TryStart())
+                RetryWhenFree(root);
+        }
         else if (startMode == EventStartMode.ToggleCross)
+        {
+            toggleCrossAppliedThisVisit = false;
+            toggleCrossEntrySide[root] = SignedToggleCrossSide(other.transform.position);
             HandleToggleCross(other);
+        }
+    }
+
+    void DropStaleColliders(HashSet<Collider> inside)
+    {
+        if (volume == null)
+            volume = GetComponent<Collider>();
+
+        inside.RemoveWhere(c =>
+            c == null || !c.enabled || !c.gameObject.activeInHierarchy ||
+            (volume != null && !c.bounds.Intersects(volume.bounds)));
+    }
+
+    /// <summary>
+    /// The player came in while another event or a dialogue held control. Starts as soon as it
+    /// ends, if the player is still inside.
+    /// </summary>
+    void RetryWhenFree(Transform root)
+    {
+        if (pendingStart != null || !seizesPlayerControl || !PlayerControlBusy)
+            return;
+        pendingStart = StartCoroutine(RetryWhenFreeRoutine(root));
+    }
+
+    static bool PlayerControlBusy =>
+        EventScheduler.HasPlayerControllingEvent || EventScheduler.HasLockingInteractiveDialogue;
+
+    IEnumerator RetryWhenFreeRoutine(Transform root)
+    {
+        while (triggerInside.TryGetValue(root, out var inside))
+        {
+            DropStaleColliders(inside);
+            if (inside.Count == 0)
+                break;
+            if (!PlayerControlBusy && !EventScheduler.PlayerControlSuppressed && (TryStart() || !PlayerControlBusy))
+                break;
+            yield return null;
+        }
+
+        pendingStart = null;
     }
 
     void OnTriggerExit(Collider other)
@@ -241,20 +302,36 @@ public class EventRunner : MonoBehaviour
         if (startMode == EventStartMode.ToggleCross)
             toggleCrossLastSide[root] = SignedToggleCrossSide(other.transform.position);
 
-        if (!triggerInsideCounts.TryGetValue(root, out int count))
+        if (!triggerInside.TryGetValue(root, out var inside))
             return;
 
-        count--;
-        if (count <= 0)
-        {
-            triggerInsideCounts.Remove(root);
-            if (startMode == EventStartMode.TriggerOnExit)
-                TryStart();
-        }
-        else
-        {
-            triggerInsideCounts[root] = count;
-        }
+        inside.Remove(other);
+        DropStaleColliders(inside);
+        if (inside.Count > 0)
+            return;
+
+        triggerInside.Remove(root);
+        lastInsideTime = -999f;
+        if (startMode == EventStartMode.TriggerOnExit)
+            TryStart();
+        else if (startMode == EventStartMode.ToggleCross)
+            SettleToggleCross(root, other);
+    }
+
+    /// <summary>
+    /// The side the player leaves on is the truth. Fixes a guess that the direction on entry got
+    /// wrong (a roll, a jump or a turn back inside the volume), and applies the actions again
+    /// after a full cross whose way back skipped this volume (a drop from the floor above).
+    /// </summary>
+    void SettleToggleCross(Transform root, Collider other)
+    {
+        float side = SignedToggleCrossSide(other.transform.position);
+        bool desiredOn = toggleCrossInvert ? side < 0f : side >= 0f;
+        bool crossed = toggleCrossEntrySide.TryGetValue(root, out float entry) && CrossedTogglePlane(entry, side);
+        toggleCrossEntrySide.Remove(root);
+
+        if (toggleCrossOn != desiredOn || (crossed && !toggleCrossAppliedThisVisit))
+            ApplyToggleCrossState(desiredOn, force: true);
     }
 
     bool UsesVolumeTrigger =>
@@ -291,8 +368,9 @@ public class EventRunner : MonoBehaviour
 
         Transform root = other.transform.root;
         // Only the canonical inside root (same gate as Enter) may drive crosses.
-        if (!triggerInsideCounts.ContainsKey(root))
+        if (!triggerInside.ContainsKey(root))
             return;
+        lastInsideTime = Time.time;
 
         float side = SignedToggleCrossSide(other.transform.position);
         if (!toggleCrossLastSide.TryGetValue(root, out float prevSide))
@@ -306,7 +384,7 @@ public class EventRunner : MonoBehaviour
         {
             bool towardPositive = side > prevSide;
             bool desiredOn = toggleCrossInvert ? !towardPositive : towardPositive;
-            ApplyToggleCrossState(desiredOn);
+            ApplyToggleCrossState(desiredOn, force: !toggleCrossAppliedThisVisit);
         }
 
         toggleCrossLastSide[root] = side;
@@ -316,12 +394,12 @@ public class EventRunner : MonoBehaviour
     /// Directional override: force ON or OFF from travel direction. Reverse
     /// interrupts mid-blend; same-direction spam is cooldown-debounced.
     /// </summary>
-    void ApplyToggleCrossState(bool desiredOn)
+    void ApplyToggleCrossState(bool desiredOn, bool force = false)
     {
         bool alreadyRunningDesired =
             IsRunning && (desiredOn ? !runningToggleOff : runningToggleOff);
 
-        if (toggleCrossOn == desiredOn && (alreadyRunningDesired || !IsRunning))
+        if (toggleCrossOn == desiredOn && (alreadyRunningDesired || (!IsRunning && !force)))
             return;
 
         float now = Time.unscaledTime;
@@ -331,6 +409,7 @@ public class EventRunner : MonoBehaviour
             return;
 
         lastToggleCrossUnscaled = now;
+        toggleCrossAppliedThisVisit = true;
         toggleCrossOn = desiredOn;
 
         if (desiredOn)

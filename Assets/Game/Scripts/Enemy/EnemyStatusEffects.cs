@@ -231,6 +231,7 @@ public class EnemyStatusEffects : MonoBehaviour
             profile.vfxPrefab,
             transform.position + activeVfxOffset,
             activeVfxRotation);
+        VfxSeeThrough.Apply(activeVfx);
         activeVfx.name = $"EnemyStatusVfx_{profile.type}";
         activeVfx.transform.localScale = Vector3.one * activeVfxScale;
 

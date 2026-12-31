@@ -141,6 +141,13 @@ public class MoveCharacterAction : EventAction
             for (int i = 0; i < path.Count; i++)
             {
                 Vector3 dest = path[i];
+
+                // A roll, an attack or a knockback must not cancel the whole event.
+                if (playerMotor != null)
+                    yield return WaitForFreeBody(playerMotor, ctx);
+                if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                    yield break;
+
                 dest.y = body.position.y;
 
                 if (!StartLeg(dest, playerMotor, npcMotor, ctx, ref startedChannel))
@@ -212,6 +219,19 @@ public class MoveCharacterAction : EventAction
                     }
 
                     elapsed += Time.deltaTime;
+                    if (elapsed >= timeoutSeconds && boundPlayer != null)
+                    {
+                        // The player can be anywhere when an event starts (on a crate, behind a
+                        // prop). The rest of the event still has to run.
+                        Debug.LogWarning(
+                            $"[Event:{(ctx?.Runner != null ? ctx.Runner.name : "?")}] {DisplayName}: the player did not " +
+                            "arrive in time. The event goes on from here.",
+                            ctx?.Runner);
+                        boundPlayer.EndScriptedMove(this);
+                        arrived = true;
+                        break;
+                    }
+
                     if (elapsed >= timeoutSeconds)
                     {
                         ctx?.RequestStop(
@@ -318,6 +338,27 @@ public class MoveCharacterAction : EventAction
                 BeginHoldAfterArrive(ctx.Runner);
             else
                 ReleaseChannel();
+        }
+    }
+
+    /// <summary>
+    /// Waits until combat no longer moves the player. An event that holds player control takes the
+    /// body at once; any other waits for the action to end.
+    /// </summary>
+    public static IEnumerator WaitForFreeBody(PlayerMotor motor, EventContext ctx, float timeout = 3f)
+    {
+        var combat = motor != null ? motor.GetComponent<PlayerCombatController>() : null;
+        if (combat == null)
+            yield break;
+
+        bool takeOver = ctx?.Runner != null && ctx.Runner.seizesPlayerControl;
+        float waited = 0f;
+        while (!combat.IsFreeForEvent(takeOver) && waited < timeout)
+        {
+            if (ctx != null && (ctx.IsCancelled || ctx.StopRequested))
+                yield break;
+            waited += Time.deltaTime;
+            yield return null;
         }
     }
 
