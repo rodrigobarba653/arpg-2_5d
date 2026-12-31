@@ -33,7 +33,7 @@ Material:
     - _Brightness: 0.4
     - _CoreSharpness: 12
     - _Frames: 1
-    - _Pause: 1
+    - _Pause: 0.8
     - _SweepDuration: 1.1
     - _VeilStrength: 0.4
     m_Colors:

@@ -21,7 +21,7 @@ MonoBehaviour:
   - pickup: {fileID: 7674767853430478307, guid: 27bef0683c5c24253884279ee45b4790, type: 3}
     chance: 0.1
     min: 2
-    max: 2
+    max: 3
   - pickup: {fileID: 2025150395558248395, guid: 4ec9b1764b1474ee68b91413a241913f, type: 3}
     chance: 0.85
     min: 2

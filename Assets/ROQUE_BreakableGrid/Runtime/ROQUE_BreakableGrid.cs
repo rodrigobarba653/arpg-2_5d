@@ -31,7 +31,8 @@ namespace Roque.Earthborn
         [Header("Shimmer")]
         [Tooltip("Shine that sweeps over the grid when the player is near, as on collectibles: shows that it can be broken.")]
         public bool shimmer=true;
-        [Min(.1f)] public float shimmerDistance=9;
+        [Min(.1f)] public float shimmerDistance=12;
+        [Tooltip("Seconds between one sweep and the next.")] [Min(0)] public float shimmerPause=.8f;
         [Range(0,8)] public float shimmerBrightness=.3f;
         [Header("Crack")]
         [Tooltip("Light through the crack: shows the player that the vent can be broken. The crack grows with each hit.")]
@@ -89,6 +90,7 @@ namespace Roque.Earthborn
                 shine.brightness=shimmerBrightness;
                 shine.bandWidth=.15f;
                 shine.sweepDuration=1.4f;
+                shine.pauseBetweenSweeps=shimmerPause;
             }
             effects=new GridEffects(this);
             effects.SetChip(set.loose[6].mesh);
